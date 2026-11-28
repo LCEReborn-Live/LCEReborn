@@ -130,6 +130,21 @@ public:
             return true;
         }
 
+        // Beds are valid destinations themselves, including beds packed into a
+        // row with no empty floor beside the pillow. Navigation can step onto them.
+        if (mDestinationType == Destination::Home && mVillager->mLevel->getBlock(*home) == Blocks::bed)
+        {
+            std::unique_ptr<Path> path(mVillager->getNavigation()->createPath(*home));
+            const Node* end = path ? path->last() : nullptr;
+            if (end && BlockPos(end->x, end->y, end->z).distSqr(*home) <= 2)
+            {
+                mHome = *home;
+                mDestination = BlockPos(end->x, end->y, end->z);
+                mPath = std::move(path);
+                return true;
+            }
+        }
+
         for (int x = -1; x <= 1; ++x)
         {
             for (int z = -1; z <= 1; ++z)
@@ -1184,8 +1199,10 @@ void Villager::wakeUp()
 {
     if (!isSleeping())
         return;
+    const bool stillInBed = distanceToSqr(mSleepingBed.x + 0.5, mSleepingBed.y + 0.56,
+                                         mSleepingBed.z + 0.5) < 1.0;
     mEntityData->set(DATA_SLEEP_DIRECTION, 0, true);
-    if (!mLevel->mIsClientSide && mLevel->hasChunkAt(mSleepingBed, false)
+    if (stillInBed && !mLevel->mIsClientSide && mLevel->hasChunkAt(mSleepingBed, false)
         && mLevel->getBlock(mSleepingBed) == Blocks::bed)
     {
         std::unique_ptr<BlockPos> stand(BedBlock::findStandUpPosition(mLevel, mSleepingBed, 0));
@@ -1204,11 +1221,20 @@ void Villager::onSyncedDataUpdated(const EntityDataAccessor_Base* accessor)
 {
     AgableMob::onSyncedDataUpdated(accessor);
     if (accessor == DATA_SLEEP_DIRECTION)
+    {
         setSize(0.6f, isSleeping() ? 0.2f : 1.95f);
+        updateSize(isBaby());
+    }
 }
 
 void Villager::updateSchedule()
 {
+    if (isSleeping() && distanceToSqr(mSleepingBed.x + 0.5, mSleepingBed.y + 0.56,
+                                     mSleepingBed.z + 0.5) >= 1.0)
+    {
+        wakeUp();
+        return;
+    }
     const auto* home = getHomeForShelter();
     const bool canSleep = home && !isTakingShelter() && !isTrading() && !isInWater()
         && mLevel->mDimension->isHasSkyLight() && mLevel->getDayTime() % 24000 >= 12000;
@@ -1246,6 +1272,8 @@ void Villager::updateJobSite()
         {
             const Villages::Job current{getProfession(), static_cast<int>(getCareer())};
             site = villages->findOrClaimJobSite(getUUID(), BlockPos(this), mTradeLocked ? &current : nullptr);
+            if (site)
+                mLevel->broadcastEntityEvent(shared_from_this(), EntityEvent::VILLAGER_HAPPY, 0);
         }
     }
 
@@ -1307,7 +1335,13 @@ void Villager::customServerAiStep()
     {
         BlockPos pos(shared_from_this());
         const auto villages = mLevel->getVillages();
+        const auto* previousHome = villages->getHome(getUUID());
+        const bool hadHome = previousHome != nullptr;
+        const BlockPos previousBed = hadHome ? *previousHome : BlockPos();
         villages->findOrClaimHome(getUUID(), pos);
+        const auto* home = villages->getHome(getUUID());
+        if (home && (!hadHome || *home != previousBed))
+            mLevel->broadcastEntityEvent(shared_from_this(), EntityEvent::VILLAGER_HAPPY, 0);
         updateJobSite();
         tendFarm();
         villages->queryUpdateAround(pos);

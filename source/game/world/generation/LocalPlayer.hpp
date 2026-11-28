@@ -207,7 +207,6 @@ private:
     Minecraft* mMinecraft;
     int mSprintDelay;
     bool mSprintPending;
-    bool mFlyTogglePending;
     int mRightClickDelay;
     unsigned int mIdleTicks;
     int mSprinting;

@@ -4,6 +4,7 @@
 #include "game/client/render/ModelPart.hpp"
 #include "game/core/GlStateManager.hpp"
 #include "game/core/Mth.hpp"
+#include "game/world/generation/Villager.hpp"
 
 VillagerModel::VillagerModel(float scale, float yOffset, int texWidth, int texHeight,
                              const ModelDefinition& modelDefinition)
@@ -97,6 +98,13 @@ void VillagerModel::setupAnim(float limbSwing, float limbSwingAmount, float ageI
                               float headPitch, float scale, boost::shared_ptr<Entity> entity,
                               _SkinAdjustments skinAdjustments)
 {
+    if (auto* villager = dynamic_cast<Villager*>(entity.get()))
+    {
+        if (villager->isSleeping())
+        {
+            netHeadYaw = headPitch = limbSwingAmount = 0.0f;
+        }
+    }
     mHead->mYRot = netHeadYaw * Mth::DEG_TO_RAD;
     mHead->mXRot = headPitch * Mth::DEG_TO_RAD;
     mArms->mY = 3.0f;

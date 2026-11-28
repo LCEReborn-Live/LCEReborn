@@ -43,7 +43,7 @@ FlowerBlock::Flower* FlowerBlock::Flower::BLUE_ORCHID = new FlowerBlock::Flower(
 
 FlowerBlock::Flower* FlowerBlock::Flower::ALLIUM = new FlowerBlock::Flower(
     FlowerBlock::FlowerCategory::RED, 2, L"allium", IDS_TILE_ALLIUM, IDS_DESC_ALLIUM, L"flower_alium",
-    FlowerBlock::Flower::FLOWER_BLUE_ORCHID);
+    FlowerBlock::Flower::FLOWER_ALLIUM);
 
 FlowerBlock::Flower* FlowerBlock::Flower::HOUSTONIA = new FlowerBlock::Flower(
     FlowerBlock::FlowerCategory::RED, 3, L"houstonia", IDS_TILE_AZURE_BLUET, IDS_DESC_AZURE_BLUET, L"flower_houstonia",
@@ -331,7 +331,6 @@ void FlowerBlock::performBonemeal(Level* level, Random* random, const BlockPos& 
 bool FlowerBlock::performBonemeal(bool checkOnly, Level* level, Random* random, const BlockPos& pos,
                                   const BlockState* state)
 {
-    Random* levelRandom = level->mRandom;
     bool success = false;
 
     for (int distance = 16; distance < 64; ++distance)
@@ -344,26 +343,11 @@ bool FlowerBlock::performBonemeal(bool checkOnly, Level* level, Random* random, 
             continue;
         }
 
-        int roll = levelRandom->nextInt(8);
-        Block* flowerBlock = Blocks::red_flower;
-        if (roll == 0)
-        {
-            if (this == flowerBlock)
-            {
-                flowerBlock = Blocks::yellow_flower;
-            }
-        }
-        else if (this != flowerBlock)
-        {
-            flowerBlock = Blocks::yellow_flower;
-        }
-
-        if (flowerBlock != NULL && flowerBlock->canSurvive(level, flowerPos, state))
+        if (canSurvive(level, flowerPos, state))
         {
             if (!checkOnly)
             {
-                level->setBlockAndData(flowerPos.x, flowerPos.y, flowerPos.z, Block::getId(flowerBlock), 0,
-                                       Block::UPDATE_ALL);
+                level->setBlock(flowerPos, state, Block::UPDATE_ALL, false);
             }
 
             success = true;

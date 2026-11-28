@@ -65,12 +65,13 @@ bool DyeItem::growCrop(not_null_ptr<ItemInstance> itemInstance, Level* level, co
     {
         BonemealableBlock* crop = dynamic_cast<BonemealableBlock*>(block);
 
-        if (crop != NULL && crop->isValidBonemealTarget(level, pos, state, level->mIsClientSide)
-            && crop->isBonemealSuccess(level, level->mRandom, pos, state))
+        if (crop != NULL && crop->isValidBonemealTarget(level, pos, state, level->mIsClientSide))
         {
-            if (!simulate)
+            // Random growth and consumption are authoritative. Tooltip probes and
+            // client prediction must not roll independently or consume ghost items.
+            if (!simulate && !level->mIsClientSide)
             {
-                if (!level->mIsClientSide)
+                if (crop->isBonemealSuccess(level, level->mRandom, pos, state))
                 {
                     crop->performBonemeal(level, level->mRandom, pos, state);
                 }
@@ -104,7 +105,7 @@ InteractionResult::EInteractionResult DyeItem::useOn(boost::shared_ptr<Player> p
     {
         if (growCrop(itemInstance, level, blockPos, simulate))
         {
-            if (!level->mIsClientSide)
+            if (!simulate && !level->mIsClientSide)
             {
                 level->levelEvent(LevelEvent::PARTICLES_PLANT_GROWTH, blockPos, 0);
             }

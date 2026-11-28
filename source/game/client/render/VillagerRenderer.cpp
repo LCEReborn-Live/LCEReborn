@@ -384,6 +384,10 @@ void VillagerRenderer::setupRotations(boost::shared_ptr<LivingEntity>& entity, f
         return;
     }
     GlStateManager::rotatef(villager->getSleepRotation(), 0.0f, 1.0f, 0.0f);
+    // The entity is anchored at the pillow, but the model is anchored at its
+    // feet. Lay it towards the foot of the bed and above the mattress.
+    const float sleepScale = villager->isBaby() ? 0.5f : 1.0f;
+    GlStateManager::translatef(1.5f * sleepScale, 0.3f * sleepScale, 0.0f);
     GlStateManager::rotatef(90.0f, 0.0f, 0.0f, 1.0f);
     GlStateManager::rotatef(270.0f, 0.0f, 1.0f, 0.0f);
 }

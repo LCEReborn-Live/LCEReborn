@@ -924,7 +924,8 @@ void ServerGamePacketListenerImpl::handlePlayerCommand(boost::shared_ptr<Serverb
     }
     case ServerboundPlayerCommandPacket::START_FALL_FLYING:
     {
-        if (!mPlayer->mOnGround && mPlayer->mYd < 0.0 && !mPlayer->isFallFlying() && !mPlayer->isInWater())
+        if (!mPlayer->mOnGround && !mPlayer->isFallFlying() && !mPlayer->isInWater()
+            && !mPlayer->isPassenger() && !mPlayer->mAbilities.mFlying)
         {
             not_null_ptr<ItemInstance> chest = mPlayer->getItemSlot(EquipmentSlot::CHEST);
             if (chest->getItem() == Items::elytra && ElytraItem::isFlyEnabled(chest))

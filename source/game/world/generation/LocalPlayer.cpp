@@ -130,7 +130,6 @@ LocalPlayer::LocalPlayer(Minecraft* minecraft, Level* level, User* user, int dim
     : AbstractClientPlayer(level, user->name)
 {
     std::memset(mAwardedAchievements, 0, sizeof(mAwardedAchievements));
-    mFlyTogglePending = false;
     mRightClickDelay = 0;
     mHealthInitialized = false;
     mFallFlyingAlignmentO = 0.0f;
@@ -850,28 +849,19 @@ void LocalPlayer::aiStep()
 
     if (!isSleeping() && (mAbilities.mMayfly || isAllowedToFly()))
     {
-        if (!mInput->mJumping)
+        if (mInput->mJumping && !wasJumping && autoJumpTime <= 0)
         {
-            if (mJumpTriggerTime > 0 && mFlyTogglePending && !isSpectator())
+            if (mJumpTriggerTime > 0 && !isSpectator())
             {
                 mAbilities.mFlying = !mAbilities.mFlying;
                 onUpdateAbilities();
                 mJumpTriggerTime = 0;
-                mFlyTogglePending = false;
                 if (mAbilities.mFlying)
                     mInput->mSneaking = false;
             }
-        }
-        else if (!wasJumping && autoJumpTime <= 0)
-        {
-            if (mJumpTriggerTime == 0)
-            {
-                mFlyTogglePending = false;
-                mJumpTriggerTime = 10;
-            }
             else
             {
-                mFlyTogglePending = true;
+                mJumpTriggerTime = 7;
             }
         }
     }
@@ -887,12 +877,13 @@ void LocalPlayer::aiStep()
         const MiniGameDef* miniGame = Minecraft::GetInstance()->GetMiniGame();
         autoElytraRequested = miniGame->HasFeatureAutoElytraFly() && mFallDistance > 1.25f;
     }
-    if (!isSleeping() && autoElytraRequested && !wasJumping && !mOnGround && mYd < 0.0 && !isFallFlying()
-        && !mAbilities.mFlying)
+    if (!isSleeping() && autoElytraRequested && !wasJumping && !mOnGround && !isFallFlying()
+        && !mAbilities.mFlying && !isInWater() && !isPassenger())
     {
         not_null_ptr<ItemInstance> chestItem = getItemSlot(EquipmentSlot::CHEST);
         if (chestItem->getItem() == Items::elytra && ElytraItem::isFlyEnabled(chestItem))
         {
+            setSharedFlag(FLAG_FALL_FLYING, true);
             boost::shared_ptr<Entity> self = shared_from_this();
             boost::shared_ptr<Packet> packet(
                 new ServerboundPlayerCommandPacket(self, ServerboundPlayerCommandPacket::START_FALL_FLYING));

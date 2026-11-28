@@ -93,6 +93,9 @@ void FJ_TradingMenu::init(FJ_Event* event)
     makeSlotOverlays("Padlock_Small", m_offerLocks, m_slotWidth);
     makeSlotOverlays("AnvilCrossLarge", m_offerCrosses, m_slotWidth * 0.75f);
 
+    // Dynamic offer icons must stay behind the tooltip and its text.
+    mainPanel->addChild(offer);
+
     offer->setX(selector->getX() + selector->getWidth());
     offer->setY(selector->getY());
 

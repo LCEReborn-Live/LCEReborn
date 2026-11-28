@@ -97,6 +97,12 @@ static int RunUiLayoutRegression()
                 trading->SetSelectorSlot(2);
                 trading->SetOfferState(0, false, true);
                 trading->SetOfferState(2, true, false);
+                trading->SetOfferState(3, true, false);
+                trading->SetOfferDescription(L"<font color=\"#FFFFFF\">Pumpkin Pie</font>");
+                auto* mainPanel = trading->getChildByName("MainPanel");
+                auto* offerDescription = trading->getChildByName("MainPanel.OfferDescription");
+                if (mainPanel->getChildAt(mainPanel->getNumChildren() - 1) != offerDescription)
+                    return 10;
                 trading->SetTradeProgress(L"Level 2\nApprentice", 0.4f, 0.6f, true);
                 auto* label = trading->getChildByName("MainPanel.TradingLevelLabel");
                 if (!label || !label->isVisible() || !experience->isVisible() || !lock->isVisible()

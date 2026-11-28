@@ -63,8 +63,10 @@ bool BambooBlock::mayPlaceOn(Level*, const BlockPos&, const BlockState* state)
 const BlockState* BambooBlock::getStateForPlacement(Level* level, const BlockPos& pos, const Direction*,
                                                    float, float, float, int, boost::shared_ptr<LivingEntity>)
 {
-    if (level->getBlockState(pos.below())->getBlock() == this)
-        return getBlockState(ThinSmall);
+    const auto* below = level->getBlockState(pos.below());
+    if (below->getBlock() == this)
+        return getBlockState(below->getValue(STAGE) != Shoot && below->getValue(STAGE) % 2 == 0
+                                 ? ThickSmall : ThinSmall);
     return defaultBlockState();
 }
 
@@ -82,9 +84,18 @@ void BambooBlock::neighborChanged(const BlockState* state, Level* level, const B
                                   const BlockPos& from)
 {
     Bush::neighborChanged(state, level, pos, block, from);
-    if (!level->mIsClientSide && state->getValue(STAGE) == Shoot
-        && level->getBlockState(pos.above())->getBlock() == this)
-        level->setBlock(pos, getBlockState(Thin), Block::UPDATE_CLIENTS, false);
+    if (!level->mIsClientSide && level->getBlockState(pos)->getBlock() == this)
+    {
+        const auto* above = level->getBlockState(pos.above());
+        if (above->getBlock() == this)
+        {
+            const int stage = state->getValue(STAGE);
+            const bool thick = above->getValue(STAGE) != Shoot && above->getValue(STAGE) % 2 == 0;
+            if (stage == Shoot || (thick && stage % 2 != 0))
+                level->setBlock(pos, getBlockState(stage == Shoot ? (thick ? Thick : Thin) : stage + 1),
+                                Block::UPDATE_ALL, false);
+        }
+    }
 }
 
 BlockPos BambooBlock::findTop(Level* level, const BlockPos& pos)
@@ -114,10 +125,20 @@ bool BambooBlock::grow(Level* level, const BlockPos& top)
     const auto* previous = level->getBlockState(top.below());
     const bool leafy = previous->getBlock() == this && previous->getValue(STAGE) >= ThinSmall;
     if (state->getBlock() == this)
-        level->setBlock(top, getBlockState(state->getValue(STAGE) == Shoot ? Thin : ThickSmall),
+        level->setBlock(top, getBlockState(state->getValue(STAGE) == Shoot ? Thick : ThickSmall),
                         Block::UPDATE_CLIENTS, false);
     if (leafy)
         level->setBlock(top.below(), getBlockState(Thick), Block::UPDATE_CLIENTS, false);
+    // Also repair the thin base of stalks grown by older versions.
+    for (BlockPos below = top.below(); below.y >= 0; below = below.below())
+    {
+        const auto* segment = level->getBlockState(below);
+        if (segment->getBlock() != this)
+            break;
+        const int stage = segment->getValue(STAGE);
+        if (stage == Shoot || stage % 2 != 0)
+            level->setBlock(below, getBlockState(stage == Shoot ? Thick : stage + 1), Block::UPDATE_CLIENTS, false);
+    }
     return true;
 }
 

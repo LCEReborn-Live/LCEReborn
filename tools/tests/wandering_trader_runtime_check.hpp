@@ -6,7 +6,9 @@
 
 #include "game/client/render/EntityRenderDispatcher.hpp"
 #include "game/client/render/EntityRenderer.hpp"
+#include "game/client/render/ModelPart.hpp"
 #include "game/client/render/Textures.hpp"
+#include "game/client/render/VillagerModel.hpp"
 #include "game/core/BufferedImage.hpp"
 #include "game/core/Difficulty.hpp"
 #include "game/core/CMinecraftApp.hpp"
@@ -178,7 +180,11 @@ inline int RunWanderingTraderRegression()
     if (!robes || robes->getWidth() != 64 || robes->getHeight() != 64 ||
         !carpet || carpet->getWidth() != 128 || carpet->getHeight() != 64)
         return 118;
-    std::puts("PASS: renderer resolves both TU80 trader textures");
+    const auto* model = dynamic_cast<VillagerModel*>(renderer->getModel());
+    if (!model || std::none_of(model->mHead->mChildren.begin(), model->mHead->mChildren.end(),
+        [](const ModelPart* part) { return part->mXTexOffs == 32 && part->mYTexOffs == 0 && !part->mCubes.empty(); }))
+        return 132;
+    std::puts("PASS: both TU80 trader textures resolve and the hood uses the second head layer");
 
     CompoundTag visit;
     villages->save(&visit);
@@ -218,10 +224,12 @@ inline int RunWanderingTraderRegression()
     trader->setTradingPlayer({});
     std::puts("PASS: interaction opens merchant and offer stock survives entity NBT reload");
 
+    trader->moveTo(head.x + 0.5, head.y + 0.56, head.z + 0.5, 0.0f, 0.0f);
+    level->setDayTime(13000);
     level->setSkyDarken(11);
     trader->serverAiStep();
     if (trader->hasEffect(MobEffects::INVISIBILITY) || !trader->isUsingItem()
-        || trader->getMainHandItem()->getItem() != Items::potion)
+        || trader->getMainHandItem()->getItem() != Items::potion || trader->isSleeping())
         return 112;
     for (int i = 0; i < 31; ++i)
         trader->updatingUsingItem();
@@ -231,6 +239,10 @@ inline int RunWanderingTraderRegression()
     if (!trader->hasEffect(MobEffects::INVISIBILITY) || trader->isUsingItem()
         || !trader->getMainHandItem()->isEmpty())
         return 122;
+    if (trader->isSleeping() || level->getBlockState(head)->getValue(BedBlock::OCCUPIED))
+        return 133;
+    std::puts("PASS: trader drinks invisibility on a bed at night without sleeping or occupying it");
+    level->setDayTime(0);
     level->setSkyDarken(0);
     trader->serverAiStep();
     if (!trader->hasEffect(MobEffects::INVISIBILITY) || !trader->isUsingItem()

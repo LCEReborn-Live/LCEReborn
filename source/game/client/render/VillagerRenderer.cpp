@@ -15,6 +15,7 @@
 #include "game/client/render/Textures.hpp"
 #include "game/client/render/VillagerModel.hpp"
 #include "game/client/render/ModelPart.hpp"
+#include "game/client/render/ModelPartSkin.hpp"
 #include "game/client/render/RenderLayer.hpp"
 #include "game/client/render/ItemInHandRenderer.hpp"
 #include "game/item/ItemTransforms.hpp"
@@ -49,7 +50,17 @@ class WanderingTraderModel : public VillagerModel
 {
 public:
     explicit WanderingTraderModel(const ModelDefinition& definition = ModelDefinition())
-        : VillagerModel(0.0f, definition) {}
+        : VillagerModel(0.0f, definition)
+    {
+        if (definition.DoesOverrideModel())
+            return;
+
+        // The trader texture stores the hood trim in the second head layer.
+        auto* hood = new ModelPartSkin(this, 32, 0, 64, 64);
+        hood->addBox(-4.0f, -10.0f, -4.0f, 8, 10, 8, 0.5f);
+        mHead->addChild(hood);
+        compileSkinnedDrawlist();
+    }
 
     void setupAnim(float swing, float amount, float age, float yaw, float pitch, float scale,
                    boost::shared_ptr<Entity> entity, _SkinAdjustments adjustments) override

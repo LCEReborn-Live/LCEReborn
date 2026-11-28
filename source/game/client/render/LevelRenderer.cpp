@@ -2821,7 +2821,13 @@ unsigned int LevelRenderer::updateDirtyChunks(unsigned int* count)
 
     mDestroyedBlocks->updatedChunkAt(chunk->mLevel, BlockPos(chunk->mX, chunk->mZ, chunk->mDimension), nearCount);
 
+#if LCE_PLATFORM_PC
+    // Report completed work even for distant sections, allowing the worker
+    // to fill its time budget instead of stopping after one section per frame.
+    return 1;
+#else
     return 0;
+#endif
 }
 
 void LevelRenderer::renderHit(boost::shared_ptr<Player> player, const HitResult* hit, int pass,

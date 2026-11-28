@@ -21,6 +21,7 @@ class ProgressListener;
 class ServerChunkCache : public ChunkSource
 {
 public:
+    bool isNearSurfaceStructure(const BlockPos& pos, int margin) override;
     bool isCreatingOnRequest() const { return m_createOnRequest; }
     ServerChunkCache(ServerLevel* level, ChunkStorage* storage, ChunkGenerator* generator);
     virtual ~ServerChunkCache();

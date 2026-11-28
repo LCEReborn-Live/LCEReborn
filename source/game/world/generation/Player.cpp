@@ -125,6 +125,7 @@ const EntityDataAccessor<unsigned char>* Player::DATA_PLAYER_MODE_CUSTOMISATION 
 const EntityDataAccessor<unsigned char>* Player::DATA_MAIN_HAND = NULL;
 const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_LEFT = NULL;
 const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_RIGHT = NULL;
+const EntityDataAccessor<bool>* Player::DATA_SEATED = NULL;
 std::vector<unsigned int> Player::sDlcSkinIds;
 
 Player::ChatVisiblity::ChatVisiblity(int id) : mId(id)
@@ -224,6 +225,8 @@ void Player::staticCtor()
                                                      EntityDataSerializers::COMPOUND_TAG);
     DATA_SHOULDER_RIGHT = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
                                                       EntityDataSerializers::COMPOUND_TAG);
+    DATA_SEATED = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
+                                             EntityDataSerializers::BOOLEAN);
 
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin00000107"));
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin20000107"));
@@ -265,6 +268,7 @@ void Player::defineSynchedData()
     mEntityData->define(DATA_MAIN_HAND, static_cast<unsigned char>(1));
     mEntityData->define(DATA_SHOULDER_LEFT, new CompoundTag());
     mEntityData->define(DATA_SHOULDER_RIGHT, new CompoundTag());
+    mEntityData->define(DATA_SEATED, false);
 }
 
 bool Player::shouldRenderAtSqrDistance(double distance)
@@ -1788,6 +1792,8 @@ NonNullList<not_null_ptr<ItemInstance> > Player::getArmorSlots()
 
 float Player::getEyeHeight()
 {
+    if (isSeated())
+        return 1.0f;
     float height = 1.62f;
     if (isSleeping())
     {
@@ -2224,6 +2230,7 @@ void Player::_init()
 
 void Player::tick()
 {
+    updateSeatedPose();
     // The authoritative server uses the existing sneak and item-use entity flags.
     if (!mLevel->mIsClientSide)
         ShieldItem::updateCrouchBlocking(this);
@@ -2422,6 +2429,38 @@ void Player::tick()
         mLevel->addParticle(PARTICLE_MOB_SPELL, mX, y, mZ, static_cast<float>((colour >> 16) & 0xff) / 255.0f,
                             static_cast<float>((colour >> 8) & 0xff) / 255.0f,
                             static_cast<float>(colour & 0xff) / 255.0f, arrayWithLength<int>());
+    }
+}
+
+bool Player::isSeated()
+{
+    return mEntityData->get(DATA_SEATED);
+}
+
+bool Player::canSit()
+{
+    return isAlive() && mOnGround && !isSpectator() && !isSleeping() && !isPassenger()
+        && !isInWater() && !isInLava() && !mAbilities.mFlying && !isFallFlying() && !isSneaking();
+}
+
+void Player::setSeated(bool seated)
+{
+    mEntityData->set(DATA_SEATED, seated, true);
+    if (seated)
+    {
+        mSeatX = mX;
+        mSeatY = mY;
+        mSeatZ = mZ;
+    }
+}
+
+void Player::updateSeatedPose()
+{
+    if (!mLevel->mIsClientSide && isSeated())
+    {
+        const double dx = mX - mSeatX, dy = mY - mSeatY, dz = mZ - mSeatZ;
+        if (!canSit() || dx * dx + dy * dy + dz * dz > 0.0025)
+            setSeated(false);
     }
 }
 

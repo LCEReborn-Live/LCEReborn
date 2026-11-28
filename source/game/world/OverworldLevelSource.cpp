@@ -632,7 +632,7 @@ void OverworldLevelSource::postProcess(int chunkX, int chunkZ)
     }
     PIXEndNamedEvent();
     PIXBeginNamedEvent(0.0f, "Lava");
-    if (!villageGenerated && mPopulationRandom.nextInt(mSettings->lavaLakeChance / 10) == 0 && mSettings->useLavaLakes)
+    if (!villageGenerated && !outpostGenerated && mPopulationRandom.nextInt(mSettings->lavaLakeChance / 10) == 0 && mSettings->useLavaLakes)
     {
         const int x = mPopulationRandom.nextInt(16) + 8;
         const int y = mPopulationRandom.nextInt(mPopulationRandom.nextInt(120) + 8);
@@ -731,6 +731,13 @@ bool OverworldLevelSource::isPosInFeature(Level*, const std::wstring& feature, c
     if (LargeFeature::RUIN.compare(feature) == 0 && mOceanRuin != NULL)
         return mOceanRuin->isInsideFeature(pos);
     return false;
+}
+
+bool OverworldLevelSource::isNearSurfaceStructure(const BlockPos& pos, int margin)
+{
+    return mGenerateStructures
+        && ((mSettings->useVillages && mVillage->isNearPiece(mLevel, pos, margin))
+            || mOutpost->isNearPiece(mLevel, pos, margin));
 }
 
 BlockPos* OverworldLevelSource::findNearestMapFeature(Level* level, const std::wstring& feature, const BlockPos& pos,

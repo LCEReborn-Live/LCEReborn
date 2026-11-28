@@ -51,6 +51,7 @@ public:
     bool isPlacingWaterBelowSeaLevel() const;
     std::function<int(const BlockPos&)> verticalOffset;
     bool findSafeMobPosition = false;
+    bool preserveTerrain = false;
 
     void setChunkPos(ChunkPos* chunkPos);
     void setSeed(long long seed);

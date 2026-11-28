@@ -187,10 +187,8 @@ void PlayerRenderer::setModelProperties(boost::shared_ptr<Player> player, float 
         model->mHead->mShow = false;
         model->mHat->mShow = false;
     }
-    if ((player->getSkinAdjustments().mAnimFlags & 8) != 0)
-    {
-        model->mSitting = player->isIdle();
-    }
+    model->mSitting = player->isSeated()
+        || ((player->getSkinAdjustments().mAnimFlags & 8) != 0 && player->isIdle());
 }
 
 void PlayerRenderer::hideAdditionalModelParts(boost::shared_ptr<Player> player)

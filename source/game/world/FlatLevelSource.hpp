@@ -27,6 +27,7 @@ class SuperflatConfig;
 class FlatLevelSource : public ChunkGenerator, public GenericOverworldLevelSource
 {
 public:
+    bool isNearSurfaceStructure(const BlockPos& pos, int margin) override;
     typedef boost::unordered_map<std::wstring, StructureFeature*> StructureMap;
 
     FlatLevelSource(Level* level, long long seed, bool generateStructures, SuperflatConfig* config);

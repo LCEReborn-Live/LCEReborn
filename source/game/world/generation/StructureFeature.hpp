@@ -58,6 +58,7 @@ public:
                                                          bool skipExistingChunks);
     bool canPlaceFeatureInChunk(bool defaultValue, EFeatureTypes type, int chunkX, int chunkZ);
     bool hasStructureAt(const BlockPos& pos);
+    bool isNearPiece(Level* world, const BlockPos& pos, int margin);
 
 protected:
     virtual bool isLocatableChunk(int chunkX, int chunkZ);

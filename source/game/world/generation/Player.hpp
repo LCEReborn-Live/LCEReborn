@@ -105,7 +105,16 @@ public:
     static const EntityDataAccessor<unsigned char>* DATA_MAIN_HAND;
     static const EntityDataAccessor<CompoundTag*>* DATA_SHOULDER_LEFT;
     static const EntityDataAccessor<CompoundTag*>* DATA_SHOULDER_RIGHT;
+    static const EntityDataAccessor<bool>* DATA_SEATED;
+    bool isSeated();
+    bool canSit();
+    void setSeated(bool seated);
+    void updateSeatedPose();
     static std::vector<unsigned int> sDlcSkinIds;
+
+private:
+    double mSeatX = 0, mSeatY = 0, mSeatZ = 0;
+public:
 
 
     class ChatVisiblity

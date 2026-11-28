@@ -8,6 +8,7 @@
 #include "game/world/block/Material.hpp"
 #include "game/util/Random.hpp"
 #include "game/world/Level.hpp"
+#include "game/world/chunk/ChunkSource.hpp"
 #include "game/world/LevelData.hpp"
 #include "game/world/biome/Biome.hpp"
 #include "game/world/block/Block.hpp"
@@ -278,7 +279,7 @@ void BiomeDecorator::decorate(Biome* biome, Level* level, Random* random)
         AbstractTreeFeature* tree = biome->getTreeFeature(*random);
         tree->init();
         BlockPos pos = level->getHeightmapPos(position.offset(x + 8, 0, z + 8));
-        if (tree->place(level, *random, pos))
+        if (!level->getChunkSource()->isNearSurfaceStructure(pos, 8) && tree->place(level, *random, pos))
             tree->postPlaceTree(level, *random, pos);
         delete tree;
     }

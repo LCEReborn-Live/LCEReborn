@@ -780,6 +780,11 @@ bool ServerChunkCache::isPosInFeature(Level* level, const std::wstring& feature,
     return m_source != NULL && m_source->isPosInFeature(level, feature, pos);
 }
 
+bool ServerChunkCache::isNearSurfaceStructure(const BlockPos& pos, int margin)
+{
+    return m_source && m_source->isNearSurfaceStructure(pos, margin);
+}
+
 LevelChunk* ServerChunkCache::getChunkAt(const BlockPos& pos)
 {
     return getChunk(pos.x >> 4, pos.z >> 4);

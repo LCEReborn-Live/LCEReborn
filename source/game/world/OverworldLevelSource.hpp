@@ -39,6 +39,7 @@ class WoodlandMansionFeature;
 class OverworldLevelSource : public ChunkGenerator, public GenericOverworldLevelSource
 {
 public:
+    bool isNearSurfaceStructure(const BlockPos& pos, int margin) override;
     OverworldLevelSource(Level* level, long long seed, bool generateStructures, SuperflatConfig* config);
     virtual ~OverworldLevelSource();
 

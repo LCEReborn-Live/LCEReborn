@@ -177,6 +177,21 @@ bool StructureFeature::isInsideFeature(const BlockPos& pos)
     return getStructureAt(pos) != NULL;
 }
 
+bool StructureFeature::isNearPiece(Level* world, const BlockPos& pos, int margin)
+{
+    restoreSavedData(world);
+    for (const auto& entry : mStructureMap)
+        if (entry.second->isValid())
+            for (auto* piece : *entry.second->getPieces())
+            {
+                const auto* box = piece->getBoundingBox();
+                if (box && pos.x >= box->x0 - margin && pos.x <= box->x1 + margin
+                    && pos.z >= box->z0 - margin && pos.z <= box->z1 + margin)
+                    return true;
+            }
+    return false;
+}
+
 bool StructureFeature::isInsideBoundingFeature(Level* level, const BlockPos& pos)
 {
     restoreSavedData(level);

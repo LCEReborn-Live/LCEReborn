@@ -3,6 +3,7 @@
 #include <boost/shared_ptr.hpp>
 
 #include "game/client/render/PlayerModel.hpp"
+#include "game/client/render/ModelPart.hpp"
 #include "game/client/render/PlayerModelPart.hpp"
 #include "game/client/render/PlayerRenderer.hpp"
 #include "game/core/EquipmentSlot.hpp"
@@ -48,7 +49,14 @@ void CapeLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwing,
     }
 
     GlStateManager::pushMatrix();
-    GlStateManager::translatef(0.0f, 0.0f, 0.125f);
+    PlayerModel* model = static_cast<PlayerModel*>(mRenderer->getModel());
+    ModelPart* body = model->mBody;
+    const bool crouching = model->mCrouching && player->getFallFlyingTicks() <= 4;
+    // Attach before applying the cape's swing, so the anchor cannot orbit
+    // around the standing origin when the body sits down or crouches.
+    GlStateManager::translatef(body->mX * scale,
+        (body->mY - 2.0f * Mth::sin(body->mXRot)) * scale + (crouching ? 0.2f : 0.0f),
+        (body->mZ + 2.0f * Mth::cos(body->mXRot)) * scale);
 
     double capeX = (player->mPrevChasingPosX + (player->mChasingPosX - player->mPrevChasingPosX) * partialTicks)
                    - (player->mXo + (player->mX - player->mXo) * partialTicks);
@@ -72,12 +80,14 @@ void CapeLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwing,
     float walkDist = player->mWalkDistO + (player->mWalkDist - player->mWalkDistO) * partialTicks;
     vertical += Mth::sin(walkDist * 6.0f) * 32.0f * cameraYaw;
 
-    if (player->isSneaking())
-    {
-        vertical += 25.0f;
-    }
+    vertical += body->mXRot / Mth::DEG_TO_RAD;
 
     float capeRotation = forward * 0.5f + 6.0f + vertical;
+    if (model->mSitting && !model->mRiding && !crouching && player->getFallFlyingTicks() <= 4)
+    {
+        // The full cape is longer than the seated torso's ground clearance.
+        capeRotation = std::max(capeRotation, 35.0f);
+    }
 
     if (capeRotation > 64.0f)
     {
@@ -88,7 +98,7 @@ void CapeLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwing,
     GlStateManager::rotatef(horizontal * 0.5f, 0.0f, 0.0f, 1.0f);
     GlStateManager::rotatef(-(horizontal * 0.5f), 0.0f, 1.0f, 0.0f);
     GlStateManager::rotatef(180.0f, 0.0f, 1.0f, 0.0f);
-    static_cast<PlayerModel*>(mRenderer->getModel())->renderCloak(0.0625f);
+    model->renderCloak(scale);
     GlStateManager::popMatrix();
 }
 

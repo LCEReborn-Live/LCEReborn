@@ -123,6 +123,7 @@ public:
             return true;
 
         StructurePlaceSettings settings;
+        settings.preserveTerrain = true;
         const bool embeddedGolem = mName == L"feature_cage1" && !mTemplate->getEntities().empty();
         settings.setRotation(mRotation)->setBoundingBox(clip)->setIgnoreEntities(!embeddedGolem)
             ->setIgnoreBlock(Blocks::structure_void);
@@ -213,15 +214,11 @@ private:
         if (world.getDifficulty() == Difficulty::PEACEFUL)
             return;
 
-        const auto captain = worldPos(BlockPos(7, 14, 3));
-        if (clip.isInside(captain))
-            spawnResident(world, captain, EntityType::PILLAGER, true);
-
-        for (const BlockPos& local : {BlockPos(4, 6, 4), BlockPos(7, 1, 7)})
+        for (const BlockPos& local : {BlockPos(7, 14, 3), BlockPos(4, 6, 4), BlockPos(7, 1, 7)})
         {
             const auto guard = worldPos(local);
             if (clip.isInside(guard))
-                spawnResident(world, guard, EntityType::PILLAGER, false);
+                spawnResident(world, guard, EntityType::PILLAGER, local.y != 1);
         }
     }
 
@@ -251,21 +248,21 @@ std::unique_ptr<OutpostPiece> makePiece(StructureManager& manager, StructureTerr
     if (box->x0 < -limit + 2 || box->z0 < -limit + 2 || box->x1 >= limit - 2 || box->z1 >= limit - 2)
         return nullptr;
 
-    std::array<int, 9> ground;
-    size_t index = 0;
-    for (const int x : {box->x0, center.x, box->x1})
-        for (const int z : {box->z0, center.z, box->z1})
+    std::vector<int> ground;
+    for (int x = box->x0; x <= box->x1; ++x)
+        for (int z = box->z0; z <= box->z1; ++z)
         {
             const auto surface = terrain.surface(x, z);
             if (surface.flooded || surface.ground < 5)
                 return nullptr;
-            ground[index++] = surface.ground;
+            ground.push_back(surface.ground);
         }
 
     std::sort(ground.begin(), ground.end());
-    if (ground.back() - ground.front() > (isTower(name) ? 10 : 5))
+    if (ground.back() - ground.front() > 3)
         return nullptr;
-    center.y = ground[ground.size() / 2];
+    // Outpost templates start with posts/props, not a buried ground layer.
+    center.y = ground.back() + 1;
     if (center.y + structure->getSize().y > world.getMaxBuildHeight())
         return nullptr;
     return std::make_unique<OutpostPiece>(name, structure, center, rotation);
@@ -397,6 +394,44 @@ bool PillagerOutpostFeature::isFeatureChunk(int chunkX, int chunkZ, bool flatWor
 {
     if (flatWorld || !level)
         return false;
+    selectGuaranteedOutpost();
+    return (mHasGuaranteedOutpost && chunkX == mGuaranteedX && chunkZ == mGuaranteedZ)
+        || isCandidateChunk(chunkX, chunkZ, true);
+}
+
+void PillagerOutpostFeature::selectGuaranteedOutpost()
+{
+    if (mSelectionWorld == level)
+        return;
+    mSelectionWorld = level;
+    mHasGuaranteedOutpost = false;
+    const int halfSize = level->getLevelData()->getXZSize() / 2;
+    const int searchRadius = std::min(halfSize - 2, 25);
+    // Keep ordinary placements whenever one fits. Otherwise search the finite
+    // world for a dry plot, using the same terrain and village-clearance rules.
+    for (bool regular : {true, false})
+        for (int radius = 0; radius < searchRadius; ++radius)
+            for (int x = -radius; x <= radius; ++x)
+                for (int z = -radius; z <= radius; ++z)
+                {
+                    if (std::max(std::abs(x), std::abs(z)) != radius
+                        || !isCandidateChunk(x, z, regular))
+                        continue;
+                    Random seeded(level->getSeed());
+                    setupChunkSeed(level->getSeed(), seeded, x, z);
+                    seeded.nextInt();
+                    OutpostStart candidate(*level, mTerrain, seeded, x, z);
+                    if (!candidate.isValid())
+                        continue;
+                    mGuaranteedX = x;
+                    mGuaranteedZ = z;
+                    mHasGuaranteedOutpost = true;
+                    return;
+                }
+}
+
+bool PillagerOutpostFeature::isCandidateChunk(int chunkX, int chunkZ, bool regular)
+{
     const int halfSize = level->getLevelData()->getXZSize() / 2;
     if (chunkX < -halfSize + 2 || chunkZ < -halfSize + 2 || chunkX >= halfSize - 2 || chunkZ >= halfSize - 2)
         return false;
@@ -405,23 +440,23 @@ bool PillagerOutpostFeature::isFeatureChunk(int chunkX, int chunkZ, bool flatWor
     auto* candidates = level->getRandomFor(rx, rz, salt);
     const int x = rx * spacing + candidates->nextInt(spacing - separation);
     const int z = rz * spacing + candidates->nextInt(spacing - separation);
-    if (x != chunkX || z != chunkZ)
+    if (regular && (x != chunkX || z != chunkZ))
         return false;
     const auto& biomes = VillageFeature::allowedBiomes;
-    if (!level->getBiomeSource()->containsOnly(x * 16 + 8, z * 16 + 8, 0, biomes))
+    if (regular && !level->getBiomeSource()->containsOnly(chunkX * 16 + 8, chunkZ * 16 + 8, 0, biomes))
         return false;
 
     if (mVillagesEnabled)
     {
         constexpr int villageSpacing = 16;
         constexpr int buffer = 5;
-        for (int vx = regionAt(x - buffer, villageSpacing); vx <= regionAt(x + buffer, villageSpacing); ++vx)
-            for (int vz = regionAt(z - buffer, villageSpacing); vz <= regionAt(z + buffer, villageSpacing); ++vz)
+        for (int vx = regionAt(chunkX - buffer, villageSpacing); vx <= regionAt(chunkX + buffer, villageSpacing); ++vx)
+            for (int vz = regionAt(chunkZ - buffer, villageSpacing); vz <= regionAt(chunkZ + buffer, villageSpacing); ++vz)
             {
                 auto* villageRandom = level->getRandomFor(vx, vz, 10387312);
                 const int cx = vx * villageSpacing + villageRandom->nextInt(8);
                 const int cz = vz * villageSpacing + villageRandom->nextInt(8);
-                if (std::abs(x - cx) <= buffer && std::abs(z - cz) <= buffer
+                if (std::abs(chunkX - cx) <= buffer && std::abs(chunkZ - cz) <= buffer
                     && level->getBiomeSource()->containsOnly(cx * 16 + 8, cz * 16 + 8, 0, biomes))
                     return false;
             }

@@ -1,5 +1,6 @@
 #include "game/world/generation/VillageFeature.hpp"
 
+#include <algorithm>
 #include <cwchar>
 #include <vector>
 
@@ -32,7 +33,10 @@ VillageFeature::VillageFeature(SuperflatConfig* config, int size) : StructureFea
     FlatGeneratorInfo generatorInfo(config, false);
     _init(size);
     mVillageSize = generatorInfo.getVillageSize();
-    mSpacing = generatorInfo.getVillageDistance();
+    // Saved flat-world options can contain zero or distances below separation.
+    // Both coordinate division and nextInt(spacing - separation) need a
+    // positive range. Normalize here so generation and locating use it alike.
+    mSpacing = std::max(mSeparation + 1, generatorInfo.getVillageDistance());
 }
 
 void VillageFeature::staticCtor()

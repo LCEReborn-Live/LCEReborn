@@ -388,6 +388,12 @@ bool FlatLevelSource::isPosInFeature(Level*, const std::wstring& featureName, co
     return false;
 }
 
+bool FlatLevelSource::isNearSurfaceStructure(const BlockPos& pos, int margin)
+{
+    const auto village = mStructureFeatures.find(LargeFeature::VILLAGE);
+    return village != mStructureFeatures.end() && village->second->isNearPiece(mLevel, pos, margin);
+}
+
 void FlatLevelSource::recreateLogicStructuresForChunk(LevelChunk*, int chunkX, int chunkZ)
 {
     for (StructureMap::iterator feature = mStructureFeatures.begin(); feature != mStructureFeatures.end(); ++feature)

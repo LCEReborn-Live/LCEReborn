@@ -415,6 +415,15 @@ void StructureTemplate::placeInWorld(Level* level, const BlockPos& pos, Structur
 
         Block* block = state->getBlock();
 
+        // Air surrounding a surface template must not excavate a rectangular
+        // pit or shear nearby trees. Solid template blocks still form the building.
+        if (settings->preserveTerrain && block == Blocks::air)
+        {
+            const auto* existing = level->getBlockState(blockPos);
+            if (existing->getMaterial()->blocksMotion() || existing->getMaterial() == Material::LEAVES)
+                continue;
+        }
+
         if ((ignoreBlock != NULL && ignoreBlock == block)
             || (settings->isIgnoreStructureBlocks() && block == Blocks::structure_block))
         {

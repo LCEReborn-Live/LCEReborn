@@ -25,6 +25,11 @@ public:
     std::vector<Biome::MobSpawnerData*>* getEnemies();
 
 private:
+    bool isCandidateChunk(int x, int z, bool regular);
+    void selectGuaranteedOutpost();
+    Level* mSelectionWorld = nullptr;
+    bool mHasGuaranteedOutpost = false;
+    int mGuaranteedX = 0, mGuaranteedZ = 0;
     bool isLocatableChunk(int chunkX, int chunkZ) override;
     GenericOverworldLevelSource* mTerrain;
     bool mVillagesEnabled;

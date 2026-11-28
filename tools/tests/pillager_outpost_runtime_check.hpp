@@ -65,6 +65,9 @@ inline int RunPillagerOutpostRegression()
         if (feature.isFeatureChunk(center.x, center.z, true) || feature.isPatrolArea(world, *nearest))
             return 13;
         feature.apply(world, center.x, center.z, nullptr);
+        if (!feature.isNearPiece(world, BlockPos(nearest->x, 200, nearest->z), 8)
+            || feature.isNearPiece(world, BlockPos(400, 200, 400), 8))
+            return 32;
 
         auto* cache = static_cast<ServerChunkCache*>(world->getChunkSource());
         for (int x = center.x - 2; x <= center.x + 2; ++x)
@@ -135,7 +138,7 @@ inline int RunPillagerOutpostRegression()
                 }
         std::printf("Outpost seed %d: %zu pieces, %d pillagers (%d captain), %d golems, %d banners, %d chest\n",
                     seed, start->getPieces()->size(), pillagers, captains, golems, banners, chests);
-        if (pillagers != 3 || captains != 1 || chests != 1 || banners < 7)
+        if (pillagers != 3 || captains != 2 || chests != 1 || banners < 7)
             return 19;
 
         PillagerOutpostFeature restored(&terrain, false);

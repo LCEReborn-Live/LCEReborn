@@ -172,6 +172,14 @@ inline int RunNativeVillageRegression()
             if (ta.length != tb.length || std::memcmp(ta.data, tb.data, ta.length)) return 25;
             if (biome == 0 && seed == 1)
             {
+                // Placement must not change the terrain used by later layout cases.
+                auto* world = new World(server, storage, data, 0);
+                world->postConstruct();
+                world->mListeners.clear();
+                world->testBiomes = &fixed;
+                auto* placementChunks = static_cast<ServerChunkCache*>(world->getChunkSource());
+                for (int x = -4; x <= 4; ++x)
+                    for (int z = -4; z <= 4; ++z) placementChunks->create(x, z);
                 BoundingBox firstClip(0, 0, 15, 15);
                 a->postProcess(world, first, &firstClip);
                 world->setBlock(BlockPos(8, 3, 8), Blocks::gold_block->defaultBlockState(), 0, false);

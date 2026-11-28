@@ -17,6 +17,7 @@ public:
     int mLevelSize;
 
     virtual ~ChunkGenerator() {}
+    virtual bool isNearSurfaceStructure(const BlockPos&, int) { return false; }
     virtual LevelChunk* createChunk(int chunkX, int chunkZ) = 0;
     virtual void postProcess(int chunkX, int chunkZ) = 0;
     virtual bool postProcessLoadedChunk(LevelChunk* chunk, int chunkX, int chunkZ) = 0;

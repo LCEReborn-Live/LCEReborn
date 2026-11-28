@@ -178,7 +178,10 @@ void SuperflatConfig::fromBlob(arrayWithLength<unsigned char> data)
         unsigned char optionCount = stream.readByte();
         for (unsigned int j = 0; j < optionCount; ++j)
         {
-            setOption(parameter, stream.readByte(), stream.readByte());
+            // Read in wire order; function argument evaluation order is unspecified.
+            const unsigned char option = stream.readByte();
+            const unsigned char value = stream.readByte();
+            setOption(parameter, option, value);
         }
     }
     input.reset();

@@ -256,21 +256,6 @@ void PlayerModel::setupAnim(float limbSwing, float limbSwingAmount, float ageInT
     {
         copyModelPartsExceptHead();
 
-        bool fallFlying = false;
-        if (entity)
-        {
-            fallFlying = eTYPE_DERIVED_FROM(EntityType::LIVING_ENTITY, entity->GetType())
-                         && boost::static_pointer_cast<LivingEntity>(entity)->getFallFlyingTicks() > 4;
-        }
-
-        if (entity && entity->isSneaking() && !fallFlying)
-        {
-            mCloak->mY = 2.0f;
-        }
-        else
-        {
-            mCloak->mY = 0.0f;
-        }
     }
 }
 

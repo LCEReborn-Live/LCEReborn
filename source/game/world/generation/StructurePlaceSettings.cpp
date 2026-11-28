@@ -108,6 +108,7 @@ StructurePlaceSettings* StructurePlaceSettings::copy()
     settings->mSwapAuxValues = mSwapAuxValues;
     settings->verticalOffset = verticalOffset;
     settings->findSafeMobPosition = findSafeMobPosition;
+    settings->preserveTerrain = preserveTerrain;
     return settings;
 }
 

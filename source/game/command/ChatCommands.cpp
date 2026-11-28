@@ -25,6 +25,7 @@
 #include "game/command/chat/OperatorChatCommand.hpp"
 #include "game/command/chat/SayChatCommand.hpp"
 #include "game/command/chat/SeedChatCommand.hpp"
+#include "game/command/chat/SitChatCommand.hpp"
 #include "game/command/chat/SetBlockChatCommand.hpp"
 #include "game/command/chat/SetWorldSpawnChatCommand.hpp"
 #include "game/command/chat/SpawnpointChatCommand.hpp"
@@ -85,6 +86,7 @@ std::vector<ChatCommand*>& Storage()
                                          new SetWorldSpawnChatCommand(),
                                          new ToggleDownfallChatCommand(),
                                          new SeedChatCommand(),
+                                         new SitChatCommand(),
                                          new SummonChatCommand(),
                                          new SetBlockChatCommand(),
                                          new FillChatCommand(),

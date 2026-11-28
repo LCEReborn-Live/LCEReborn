@@ -473,7 +473,7 @@ int GameRenderer::runUpdate(void*)
 
         sRenderUpdateEvents->Set(0);
 
-#if LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_SWITCH || LCE_PLATFORM_PC
         const auto batchStart = System::processTimeInNanoSecs();
 #endif
         int passCount = 0;
@@ -484,6 +484,10 @@ int GameRenderer::runUpdate(void*)
             ++passCount;
             if (updated == 0)
                 break;
+#if LCE_PLATFORM_PC
+            if (System::processTimeInNanoSecs() - batchStart >= 4000000)
+                break;
+#endif
         } while (passCount < 10);
 
         gRenderer->CBuffDeferredModeEnd();
@@ -3348,18 +3352,52 @@ void GameRenderer::renderItemActivationAnimation(int width, int height, float pa
     if (icon)
     {
         Lighting::turnOff();
-        GlStateManager::disableDepthTest();
+        GlStateManager::enableDepthTest();
+        GlStateManager::depthMask(true);
         GlStateManager::enableTexture();
         GlStateManager::alphaFunc(4, 0.01f);
         GlStateManager::enableBlend();
         GlStateManager::blendFunc(4, 5);
         GlStateManager::color4f(1, 1, 1, 1);
         mMinecraft->mTextures->bindTexture(icon);
-        GlStateManager::enableRescaleNormal();
+        GlStateManager::matrixMode(2);
+        GlStateManager::pushMatrix();
+        GlStateManager::loadIdentity();
+        GlStateManager::matrixMode(0);
         GlStateManager::translatef(-0.5f, -0.5f, 0);
-        mItemInHandRenderer->renderItem3D(Tesselator::getInstance(), 0, 0, 1, 1, 18, 18, 0.0625f,
-                                           ItemInHandRenderer::ITEM_RENDER_MODE_EXTRUDED);
-        GlStateManager::disableRescaleNormal();
+        // These are standalone 18px textures, not 16px item-atlas sprites.
+        // Depth testing hides the extrusion slices behind the front face.
+        auto* builder = Tesselator::getInstance()->getBuilder();
+        builder->begin();
+        builder->normal(0, 0, 1);
+        const float back = -1.0f / 18.0f;
+        for (float z : {0.0f, back})
+        {
+            builder->vertexUV(0, 0, z, 0, 1);
+            builder->vertexUV(1, 0, z, 1, 1);
+            builder->vertexUV(1, 1, z, 1, 0);
+            builder->vertexUV(0, 1, z, 0, 0);
+        }
+        for (int pixel = 0; pixel < 18; ++pixel)
+        {
+            const float a = pixel / 18.0f, b = (pixel + 1) / 18.0f;
+            const float sample = (pixel + 0.5f) / 18.0f;
+            for (float edge : {a, b})
+            {
+                builder->vertexUV(edge, 0, back, sample, 1);
+                builder->vertexUV(edge, 0, 0, sample, 1);
+                builder->vertexUV(edge, 1, 0, sample, 0);
+                builder->vertexUV(edge, 1, back, sample, 0);
+                builder->vertexUV(0, edge, back, 0, 1 - sample);
+                builder->vertexUV(1, edge, back, 1, 1 - sample);
+                builder->vertexUV(1, edge, 0, 1, 1 - sample);
+                builder->vertexUV(0, edge, 0, 0, 1 - sample);
+            }
+        }
+        builder->end();
+        GlStateManager::matrixMode(2);
+        GlStateManager::popMatrix();
+        GlStateManager::matrixMode(0);
         GlStateManager::disableBlend();
     }
     else

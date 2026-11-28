@@ -258,6 +258,7 @@ public:
 
         prepareTerrain(level, clip);
         StructurePlaceSettings settings;
+        settings.preserveTerrain = true;
         settings.setBoundingBox(clip)->setRotation(mRotation)->setIgnoreEntities(level->mIsClientSide);
         if (mStreet || !hasTerrainBlocks())
             settings.setIgnoreBlock(Blocks::air);

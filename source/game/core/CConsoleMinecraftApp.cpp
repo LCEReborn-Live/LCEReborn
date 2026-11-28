@@ -17,6 +17,9 @@
 
 #if LCE_PLATFORM_WIIU
 #include "platform/wiiu/WiiU_Platform.hpp"
+#include "platform/wiiu/WiiUSecureRandom.hpp"
+#include "platform/wiiu/WiiULiveSignIn.hpp"
+#include "platform/wiiu/WiiULiveRelay.hpp"
 #include <sysapp/launch.h>
 
 extern "C" void OSReport(const char*, ...);
@@ -85,6 +88,11 @@ void RegisterAwardsWithProfileManager()
 void ShutdownAndExit()
 {
 #if LCE_PLATFORM_WIIU
+    WiiUSecureRandom::StopRequests();
+    WiiULiveSignIn::Shutdown();
+    WiiULiveRelay::Shutdown();
+    CGameNetworkManager::sInstance.Terminate();
+    WiiUSecureRandom::ShutdownAfterWorkers();
     gRenderer->WiiUWaitDrawDone();
     ShutdownManager::MainThreadHandleShutdown();
     ProcUIShutdown();

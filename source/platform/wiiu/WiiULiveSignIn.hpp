@@ -9,8 +9,8 @@ namespace WiiULiveSignIn
 enum class Status { Idle, Starting, Waiting, SignedIn, Denied, Expired, Failed, Restoring };
 
 void Init();
-#if LCE_PLATFORM_SWITCH
 void Shutdown();
+#if LCE_PLATFORM_SWITCH
 std::string AccountName();
 #endif
 void RestoreSavedSession();
@@ -23,7 +23,7 @@ const std::string& Username();
 std::wstring ErrorDetail();
 bool IsSignedIn();
 std::string PlayerUuid();
-// Derive TLS entropy from the private session token and a freshly issued ticket or room secret.
+// Supplemental relay seed; Wii U TLS also requires fresh IOS random bytes.
 std::string RelaySeed(const std::string& nonce);
 // The callback runs on the game thread. A null body selects GET.
 bool RequestApi(const char* path, const char* body,

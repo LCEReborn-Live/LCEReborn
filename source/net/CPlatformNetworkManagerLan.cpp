@@ -302,6 +302,11 @@ void CPlatformNetworkManagerLan::Terminate()
     for (unsigned int index = 0; index < m_sessionQueries.size(); ++index)
         RetireLink(m_sessionQueries[index].link, 0);
     m_sessionQueries.clear();
+#if LCE_PLATFORM_WIIU
+    // Final termination must also join links still waiting for a flush grace period.
+    for (auto& retired : m_retiredLinks)
+        retired.deadline = 0;
+#endif
     LeaveCriticalSection(&m_lock);
     DeleteRetiredLinks();
 }

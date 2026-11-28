@@ -298,14 +298,16 @@ void StopHosting()
     LeaveCriticalSection(&lock);
 }
 
-#if LCE_PLATFORM_SWITCH
 void Shutdown()
 {
     StopHosting();
+#if LCE_PLATFORM_SWITCH
     worker.Join();
+#else
+    if (workerActive) OSJoinThread(&worker, NULL);
+#endif
     workerActive = false;
 }
-#endif
 
 bool TakeGuest(lcenet::TcpSocket& socket, lcenet::Address& peer)
 {

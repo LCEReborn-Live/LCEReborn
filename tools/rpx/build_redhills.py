@@ -94,28 +94,30 @@ CRT0_RENAMES = {'__call_dtors__Fv': '_Z12__call_dtorsv'}
 class ThirdParty:
     """Where the third-party sources and headers are."""
 
-    def __init__(self, zlib, libpng, libpng_wiiu, curl_include, boost, stb, rapidxml, bearssl):
+    def __init__(self, zlib, libpng, libpng_wiiu, curl_include, boost, stb, rapidxml, bearssl, mocha):
         self.zlib, self.libpng, self.libpng_wiiu = zlib, libpng, libpng_wiiu
         self.curl_include, self.boost, self.stb, self.rapidxml = curl_include, boost, stb, rapidxml
         self.bearssl = bearssl
+        self.mocha = mocha
 
     @classmethod
     def from_directory(cls, root):
         return cls(root / 'zlib', root / 'libpng', root / 'libpng-wiiu', root / 'curl/include', root / 'boost',
-                   root / 'stb', root / 'rapidxml', root / 'bearssl')
+                   root / 'stb', root / 'rapidxml', root / 'bearssl', root / 'libmocha')
 
     @classmethod
     def reconstruction_tree(cls):
         return cls(ROOT / 'evidence/upstream/zlib', ROOT / 'evidence/upstream/libpng',
                    ROOT / 'work/providers/libpng-wiiu', ROOT / 'third_party/curl-headers-7.38.0/include',
                    ROOT / 'scripts/syntax-shim', ROOT / 'evidence/upstream', ROOT / 'evidence/upstream/rapidxml',
-                   ROOT / 'evidence/upstream/bearssl')
+                   ROOT / 'evidence/upstream/bearssl', ROOT / 'evidence/upstream/libmocha')
 
     def missing(self):
         required = [self.zlib / 'zlib.h', self.libpng / 'png.c', self.libpng_wiiu / 'png.h',
                     self.libpng_wiiu / 'pngwrite.c', self.libpng_wiiu / 'pnglibconf.h',
                     self.curl_include / 'curl/curlbuild.h', self.boost / 'boost/shared_ptr.hpp',
-                    self.stb / 'stb_image.h', self.rapidxml / 'rapidxml.hpp', self.bearssl / 'inc/bearssl.h']
+                    self.stb / 'stb_image.h', self.rapidxml / 'rapidxml.hpp', self.bearssl / 'inc/bearssl.h',
+                    self.mocha / 'include/mocha/mocha.h', self.mocha / 'source/utils.cpp']
         return [path for path in required if not path.is_file()]
 
 
@@ -134,7 +136,8 @@ class Build:
         game_includes = ['-I' + str(SOURCE), '-I' + str(wut / 'include'), '-I' + str(third_party.curl_include),
                          '-I' + str(third_party.stb), '-I' + str(third_party.zlib),
                          '-I' + str(third_party.libpng_wiiu), '-I' + str(third_party.libpng),
-                         '-I' + str(third_party.rapidxml), '-I' + str(third_party.bearssl / 'inc')]
+                         '-I' + str(third_party.rapidxml), '-I' + str(third_party.bearssl / 'inc'),
+                         '-I' + str(third_party.mocha / 'include')]
         # Match the shared game's C++14 requirement while retaining the Cafe runtime ABI.
         # The EDG runtime has no sized operator delete (see build_libstdcxx.py).
         self.game_flags = TARGET + [
@@ -316,7 +319,15 @@ def build_providers(build, out, jobs):
     if compile_units(build.clang, ssl_units, ssl_flags, jobs, 'BearSSL'):
         raise SystemExit('BearSSL compile failed')
     archive(build, out / 'libbearssl.a', [obj for _, obj in ssl_units])
-    return [out / 'liblegacy_png.a', out / 'libquazal_zlib.a', out / 'libbearssl.a']
+    # Compile upstream's IPC utilities with the game's RedHills ABI. Do not mix
+    # a prebuilt devkitPPC C++ library into the Cafe executable. Unused utility
+    # functions are discarded by the linker's --gc-sections; devoptab is not used.
+    mocha_units = [(third_party.mocha / 'source/utils.cpp', out / 'mocha/utils.o')]
+    if compile_units(build.clang, mocha_units, build.game_flags, jobs, 'libmocha'):
+        raise SystemExit('libmocha compile failed')
+    archive(build, out / 'libmocha.a', [obj for _, obj in mocha_units])
+    # Absolute archives are the existing linker's equivalent of -L<out> -lmocha.
+    return [out / 'liblegacy_png.a', out / 'libquazal_zlib.a', out / 'libbearssl.a', out / 'libmocha.a']
 
 
 def crt0_source():

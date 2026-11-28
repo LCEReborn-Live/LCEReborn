@@ -15,7 +15,7 @@ public:
     WiiURelayTls();
     ~WiiURelayTls();
     bool Connect(TcpSocket& socket, const std::string& hostname, const std::string& seed,
-                 int timeoutMs, const CancelFlag& cancel);
+                 int timeoutMs, const CancelFlag& cancel, std::string* error = nullptr);
     bool SendAll(const void* data, size_t size);
     int Receive(void* data, size_t size, int timeoutMs);
     void Shutdown();

@@ -40,6 +40,11 @@ jobs:
           g++ -std=c++14 -I source tools/tests/http_response_test.cpp -o /tmp/lce-http-test
           /tmp/lce-http-test
 
+      - name: Check Wii U random backend and TLS failure handling
+        run: |
+          python3 tools/build/deps.py build/deps
+          python3 tools/tests/run_wiiu_rng_tests.py
+
       - name: Restore the RedHills toolchain cache
         id: redhills-cache
         uses: actions/cache/restore@v5
@@ -74,6 +79,7 @@ jobs:
         run: |
           python3 tools/package.py --code-only
           cp tools/build/third_party/bearssl-LICENSE.txt build/BearSSL-LICENSE.txt
+          cp tools/build/third_party/libmocha-LICENSE.txt build/libmocha-LICENSE.txt
 
       - name: Upload the RPX and link map
         uses: actions/upload-artifact@v7
@@ -84,6 +90,7 @@ jobs:
             build/Minecraft.Client.rpx
             build/Minecraft.Client.map
             build/BearSSL-LICENSE.txt
+            build/libmocha-LICENSE.txt
 
       - name: Upload the WUHB
         uses: actions/upload-artifact@v7
@@ -93,6 +100,7 @@ jobs:
           path: |
             build/LCEReborn.wuhb
             build/BearSSL-LICENSE.txt
+            build/libmocha-LICENSE.txt
 
       - name: Package the complete Wii U bundle
         run: |
@@ -109,6 +117,7 @@ jobs:
           path: |
             build/LCEReborn-complete.wuhb
             build/BearSSL-LICENSE.txt
+            build/libmocha-LICENSE.txt
 
   publish:
     if: inputs.release_tag != ''
@@ -147,7 +156,7 @@ jobs:
           test -s "$asset"
           test -s "$bundle"
           gh release upload "$RELEASE_TAG" "$asset#Experimental Wii U RPX" \
-            "$bundle#Complete Wii U WUHB with game assets" wiiu-wuhb/BearSSL-LICENSE.txt --clobber
+            "$bundle#Complete Wii U WUHB with game assets" wiiu-wuhb/BearSSL-LICENSE.txt wiiu-wuhb/libmocha-LICENSE.txt --clobber
           python3 - <<'PY'
           import json
           import os

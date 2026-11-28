@@ -6,6 +6,7 @@
 #include "game/core/IntCache.hpp"
 #include "game/core/Minecraft.hpp"
 #include "game/core/ShutdownManager.hpp"
+#include "platform/wiiu/WiiUSecureRandom.hpp"
 #include "game/core/StatsCounter.hpp"
 #include "game/client/render/Tesselator.hpp"
 #include "game/world/block/Block.hpp"
@@ -132,6 +133,7 @@ static OSThread gMainThread;
 int main()
 {
     OSBlockThreadsOnExit();
+    WiiUSecureRandom::InitializeBeforeWorkers();
     WiiULiveSignIn::Init();
     ShutdownManager::Initialise();
     CGameNetworkManager::sInstance.WiiU_SetBootFromFriendList();

@@ -751,12 +751,15 @@ void TcpSocket::Swap(TcpSocket& other)
 }
 
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
-bool TcpSocket::EnableRelayTls(const std::string& hostname, const std::string& seed, int timeoutMs, const CancelFlag& cancel)
+bool TcpSocket::EnableRelayTls(const std::string& hostname, const std::string& seed, int timeoutMs, const CancelFlag& cancel, std::string* error)
 {
     if (m_tls != 0 || m_handle == kInvalid)
+    {
+        if (error) *error = "Cannot start TLS on an unavailable or already secured socket.";
         return false;
+    }
     WiiURelayTls* tls = new WiiURelayTls;
-    if (!tls->Connect(*this, hostname, seed, timeoutMs, cancel))
+    if (!tls->Connect(*this, hostname, seed, timeoutMs, cancel, error))
     {
         delete tls;
         return false;

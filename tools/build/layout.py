@@ -57,6 +57,9 @@ def lay_out(deps, destination):
     bearssl = os.path.join(deps, "bearssl")
     if os.path.isdir(bearssl):
         link_or_copy(bearssl, os.path.join(staging, "bearssl"))
+    mocha = os.path.join(deps, "libmocha")
+    if os.path.isdir(mocha):
+        link_or_copy(mocha, os.path.join(staging, "libmocha"))
     curl = os.path.join(staging, "curl", "include", "curl")
     shutil.copytree(os.path.join(deps, "curl", "include", "curl"), curl)
     copy_files([os.path.join(OVERRIDES, "curl", "curl", "curlbuild.h")], curl)

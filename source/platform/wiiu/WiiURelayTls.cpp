@@ -1,5 +1,9 @@
 #include "platform/wiiu/WiiURelayTls.hpp"
 
+#if LCE_PLATFORM_WIIU
+#include "platform/wiiu/WiiUSecureRandom.hpp"
+#include "platform/wiiu/WiiUMochaRandom.hpp"
+#endif
 #include <algorithm>
 #include <cstring>
 #if LCE_PLATFORM_SWITCH
@@ -75,9 +79,15 @@ bool WiiURelayTls::InitRoot(size_t index, const unsigned char* der, size_t size)
 }
 
 bool WiiURelayTls::Connect(TcpSocket& socket, const std::string& hostname, const std::string& seed,
-                          int timeoutMs, const CancelFlag& cancel)
+                          int timeoutMs, const CancelFlag& cancel, std::string* error)
 {
-    if (hostname.empty() || seed.size() != 32
+    if (error) *error = "Secure TLS connection failed. Check the console date and time.";
+    if (hostname.empty()
+#if LCE_PLATFORM_WIIU
+        || (!seed.empty() && seed.size() != 32)
+#else
+        || seed.size() != 32
+#endif
         || !InitRoot(0, kIsrgRootX1, sizeof(kIsrgRootX1)) || !InitRoot(1, kIsrgRootX2, sizeof(kIsrgRootX2)))
         return false;
     br_ssl_client_init_full(&m_client, &m_validation, m_anchors, 2);
@@ -97,7 +107,19 @@ bool WiiURelayTls::Connect(TcpSocket& socket, const std::string& hostname, const
                             static_cast<uint32_t>(seconds % 86400));
 #endif
     br_ssl_engine_set_buffer(&m_client.eng, m_buffer, sizeof(m_buffer), 1);
-    br_ssl_engine_inject_entropy(&m_client.eng, seed.data(), seed.size());
+    if (!seed.empty())
+        br_ssl_engine_inject_entropy(&m_client.eng, seed.data(), seed.size());
+#if LCE_PLATFORM_WIIU
+    unsigned char entropy[32] = {};
+    std::string randomError;
+    if (!WiiUSecureRandom::Fill(entropy, sizeof(entropy), randomError))
+    {
+        if (error) *error = randomError;
+        return false;
+    }
+    br_ssl_engine_inject_entropy(&m_client.eng, entropy, sizeof(entropy));
+    wiiu_rng::MochaRandom::Erase(entropy, sizeof(entropy));
+#endif
 #if LCE_PLATFORM_SWITCH
     unsigned char entropy[32];
     if (R_FAILED(csrngInitialize()))
@@ -117,7 +139,10 @@ bool WiiURelayTls::Connect(TcpSocket& socket, const std::string& hostname, const
         if (!FlushRecords())
             return false;
         if (br_ssl_engine_current_state(&m_client.eng) & BR_SSL_SENDAPP)
+        {
+            if (error) error->clear();
             return true;
+        }
         if (ReceiveRecords(100) < 0)
             return false;
     }

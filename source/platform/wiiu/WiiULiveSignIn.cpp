@@ -252,26 +252,8 @@ int SendConsoleRequest(const char* url, bool post, const std::string& body,
         curlResult = CURLE_URL_MALFORMAT;
         return 0;
     }
-    // IOS-CRYPTO's GenerateRand (0x15) supplies fresh entropy before sign-in,
-    // when no session token exists yet. Never seed TLS from clocks or identifiers.
-    alignas(64) unsigned char random[32] = {};
-    const IOSHandle crypto = IOS_Open("/dev/crypto", IOS_OPEN_READWRITE);
-    if (crypto < 0)
-    {
-        transportError = L"Could not open the console's secure random service.";
-        curlResult = CURLE_FAILED_INIT;
-        return 0;
-    }
-    const IOSError generated = IOS_Ioctl(crypto, 0x15, NULL, 0, random, sizeof(random));
-    IOS_Close(crypto);
-    if (generated < 0)
-    {
-        transportError = L"Could not obtain secure random data from the console.";
-        curlResult = CURLE_FAILED_INIT;
-        return 0;
-    }
-    std::string seed(reinterpret_cast<const char*>(random), sizeof(random));
-    std::memset(random, 0, sizeof(random));
+    // WiiURelayTls obtains fresh Mocha/IOS entropy before every TLS handshake,
+    // including this first request, which has no session token yet.
     struct Deadline : lcenet::CancelFlag
     {
         long long until;
@@ -287,11 +269,10 @@ int SendConsoleRequest(const char* url, bool post, const std::string& body,
         curlResult = CURLE_COULDNT_CONNECT;
         return 0;
     }
-    const bool connected = socket.EnableRelayTls("api.lcereborn.xyz", seed, 8000, deadline);
-    std::fill(seed.begin(), seed.end(), 0);
+    const bool connected = socket.EnableRelayTls("api.lcereborn.xyz", std::string(), 8000, deadline, &error);
     if (!connected)
     {
-        transportError = L"Secure connection failed. Check the console date and time.";
+        transportError.assign(error.begin(), error.end());
         curlResult = CURLE_SSL_CONNECT_ERROR;
         return 0;
     }
@@ -745,12 +726,20 @@ bool IsSignedIn()
     return signedIn;
 }
 
-#if LCE_PLATFORM_SWITCH
 void Shutdown()
 {
+#if LCE_PLATFORM_SWITCH
     thread.Join();
+#else
+    if (request != Request::None)
+        OSJoinThread(&thread, NULL);
+    request = Request::None;
+    pendingApi.clear();
+    activeApi = ApiRequest();
+#endif
 }
 
+#if LCE_PLATFORM_SWITCH
 std::string AccountName()
 {
     EnterCriticalSection(&identityLock);

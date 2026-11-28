@@ -367,9 +367,17 @@ void Link::ReadLoop()
         }
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
         if (m_liveJoinTicket && m_liveJoinTicket->tls
-            && !socket.EnableRelayTls(m_targetText.substr(0, m_targetText.rfind(':')), tlsSeed, kConnectTimeoutMs, *this))
+            && !socket.EnableRelayTls(m_targetText.substr(0, m_targetText.rfind(':')), tlsSeed, kConnectTimeoutMs, *this
+#if LCE_PLATFORM_WIIU
+                , &error
+#endif
+                ))
         {
+#if LCE_PLATFORM_WIIU
+            Fail(error);
+#else
             Fail("Could not establish a secure connection to the Live relay.");
+#endif
             return;
         }
         if (!ticket.empty())

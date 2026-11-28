@@ -56,5 +56,13 @@
     "version": "devkitPro/wut with the legacy-console-recon changes (31d8e6a)",
     "license": "zlib License",
     "tree_sha256": "e58b0983345487ebc5c6e9a868020486630574a5cec9b3e90901257ca9886934"
+  },
+  "libmocha": {
+    "url": "https://codeload.github.com/wiiu-env/libmocha/tar.gz/50fefdf8307a875c63bdbdcf6c973779d4ddac92",
+    "strip": "libmocha-50fefdf8307a875c63bdbdcf6c973779d4ddac92",
+    "dest": "libmocha",
+    "version": "50fefdf8307a875c63bdbdcf6c973779d4ddac92",
+    "license": "LGPL-3.0",
+    "tree_sha256": "d83aa5c25f67f8317c620890bde672cbc86a7a7c63e07e2e86972bf50d6fb2a5"
   }
 }

@@ -281,9 +281,9 @@ int Connection::runWrite(void* argument)
                 bool underLimit = connection->m_bufferedOutput->mWritten < INT_MAX;
                 keepWriting = wrote && inBurst && underLimit;
             } while (keepWriting);
-            waitResult = connection->m_writeEvent->WaitForSignal(THREAD_WAIT_MS);
             if (connection->m_bufferedOutput != NULL)
                 connection->m_bufferedOutput->flush();
+            waitResult = connection->m_writeEvent->WaitForSignal(THREAD_WAIT_MS);
         }
 
         EnterCriticalSection(threadCountLock);

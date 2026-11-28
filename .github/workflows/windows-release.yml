@@ -181,7 +181,17 @@ jobs:
 
 
   linux:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            artifact: LCEReborn-Live-Linux
+            suffix: ''
+          - runner: ubuntu-24.04-arm
+            artifact: LCEReborn-Live-Linux-ARM64
+            suffix: '-ARM64'
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -229,6 +239,9 @@ jobs:
       - name: Check dedicated server packaging
         run: python -m unittest discover -s tools/tests -p test_server_package.py
 
+      - name: Check Linux architecture selection
+        run: python -m unittest discover -s tools/tests -p test_linux_arch.py
+
       - name: Build and package Linux client
         shell: bash
         run: |
@@ -238,9 +251,9 @@ jobs:
           python tools/build_linux.py --compiler-cache
           version="${LCE_RELEASE_TAG#v}"
           if [[ -z "$version" ]]; then version="0.1.0"; fi
-          mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux-$version.AppImage"
-          mv build/LCEReborn-linux-*.tar.gz "build/LCEReborn-Live-Linux-Portable-$version.tar.gz"
-          mv build/LCEReborn-server-linux-*.tar.gz "build/LCEReborn-Live-Server-Linux-$version.tar.gz"
+          mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage"
+          mv build/LCEReborn-linux-*.tar.gz "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz"
+          mv build/LCEReborn-server-linux-*.tar.gz "build/LCEReborn-Live-Server-Linux${{ matrix.suffix }}-$version.tar.gz"
 
       - name: Save Linux compiler cache
         if: github.event_name == 'push'
@@ -252,7 +265,7 @@ jobs:
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: LCEReborn-Live-Linux
+          name: ${{ matrix.artifact }}
           path: |
             build/LCEReborn-Live-Linux-*.AppImage
             build/LCEReborn-Live-Linux-Portable-*.tar.gz
@@ -283,7 +296,8 @@ jobs:
       - name: Download Linux artifacts
         uses: actions/download-artifact@v7
         with:
-          name: LCEReborn-Live-Linux
+          pattern: LCEReborn-Live-Linux*
+          merge-multiple: true
           path: build/release-assets/linux
 
       - name: Read console artifact sources

@@ -87,13 +87,14 @@ def prepare_script(system):
 
 
 def readme(source, system, glibc=None):
+    architecture = common.linux_arch() if system == 'linux' else 'x86-64'
     start = ('start-server.cmd' if system == 'windows' else './start-server.sh')
     setup = 'prepare-server.cmd' if system == 'windows' else './prepare-server.sh'
     requirements = (('Microsoft Visual C++ Redistributable 2015-2022 (x64) is required:\n%s\n' % common.REDIST_URL)
                     if system == 'windows' else
-                    '64-bit x86 Linux, glibc %s or newer and libstdc++ are required.\n'
-                    'No desktop session, display server, Qt or AppImage/FUSE is needed.\n' % glibc)
-    return ('LCEReborn Live - Dedicated Server (%s x86-64)\n'
+                    '64-bit %s Linux, glibc %s or newer and libstdc++ are required.\n'
+                    'No desktop session, display server, Qt or AppImage/FUSE is needed.\n' % (architecture, glibc))
+    return ('LCEReborn Live - Dedicated Server (%s %s)\n'
             '===========================================\n\n'
             '%s\n'
             'Game data\n---------\n'
@@ -129,7 +130,7 @@ def readme(source, system, glibc=None):
             'Server binary commit: %s%s\n%s/tree/%s\n'
             'Setup tools are included as Python source in tools/.\n'
             'See LICENSE.txt and third_party/ for source and dependency licenses.\n'
-            % (system.capitalize(), requirements, setup, start, start, source['commit'],
+            % (system.capitalize(), architecture, requirements, setup, start, start, source['commit'],
                ' (uncommitted test build)' if source['dirty'] else '', source['repository'], source['commit']))
 
 
@@ -182,7 +183,8 @@ def package(build, allow_dirty=False, output_dir=None, source=None, system=None)
     entries.extend(license_entries(game))
     output_dir = output_dir or common.OUTPUT_DIR
     os.makedirs(output_dir, exist_ok=True)
-    name = 'LCEReborn-server-%s-%s%s%s' % (system, source['commit'][:12],
+    package_system = system + ('-aarch64' if system == 'linux' and common.linux_arch() == 'aarch64' else '')
+    name = 'LCEReborn-server-%s-%s%s%s' % (package_system, source['commit'][:12],
             '-dirty' if source['dirty'] else '', '.tar.gz' if system == 'linux' else '.zip')
     target = os.path.join(output_dir, name)
     write_archive(target, entries, system, source['date'])

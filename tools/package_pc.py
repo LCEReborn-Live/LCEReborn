@@ -41,6 +41,7 @@ import tarfile
 import tempfile
 import textwrap
 import zipfile
+from linux_arch import linux_arch
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
@@ -525,10 +526,10 @@ def requirements_text(glibc):
         return ("It needs the Microsoft Visual C++ Redistributable for Visual Studio\n"
                 "2015-2022 (x64), which most Windows PCs already have:\n"
                 "%s\n" % REDIST_URL)
-    return ("It needs 64-bit Linux with glibc %s or newer, an X11 or Wayland\n"
+    return ("It needs 64-bit %s Linux with glibc %s or newer, an X11 or Wayland\n"
             "desktop and OpenGL 3.3. The launcher's X11 support also needs\n"
             "libxcb-cursor0 (xcb-util-cursor), which some systems do not install by\n"
-            "default.\n" % glibc)
+            "default.\n" % (linux_arch(), glibc))
 
 
 def server_text():
@@ -657,7 +658,7 @@ def write_appimage(path, entries, date, tools):
             with open(target, "wb") as handle:
                 handle.write(content)
             os.chmod(target, 0o755 if arcname in PROGRAMS + ("AppRun",) or arcname == "live/node" else 0o644)
-        environment = dict(os.environ, ARCH="x86_64", SOURCE_DATE_EPOCH=str(int(date.timestamp())))
+        environment = dict(os.environ, ARCH=linux_arch(), SOURCE_DATE_EPOCH=str(int(date.timestamp())))
         result = subprocess.run([tool, "--no-appstream", "--runtime-file", runtime, app_dir, path], env=environment,
                                 capture_output=True, text=True)
         if result.returncode != 0:
@@ -695,7 +696,8 @@ def package(build, allow_dirty, appimage=True):
     entries.extend(license_files(game, qt, launcher))
     check_names(entries, verified_assets)
 
-    stem = os.path.join(OUTPUT_DIR, "LCEReborn-%s-%s%s" % (SYSTEM, source["commit"][:12],
+    package_system = SYSTEM + ("-aarch64" if LINUX and linux_arch() == "aarch64" else "")
+    stem = os.path.join(OUTPUT_DIR, "LCEReborn-%s-%s%s" % (package_system, source["commit"][:12],
                                                           "-dirty" if source["dirty"] else ""))
     outputs = []
     if LINUX:

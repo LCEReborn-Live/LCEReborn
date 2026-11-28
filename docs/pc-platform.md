@@ -2,6 +2,12 @@
 
 The PC version runs natively on Windows and Linux. It doesn't emulate anything. Most people start it from the launcher ([pc-launcher.md](pc-launcher.md)).
 
+Linux builds cover x86-64 and ARM64 (aarch64). ARM64 artifacts have `ARM64` in their names: the launcher AppImage, portable client archive and dedicated server archive. Choose the package matching your CPU; the launcher update check selects the same architecture.
+
+The ARM64 client is built natively on `ubuntu-24.04-arm` using an Ubuntu 24.04 container, ARM64 Qt 6.12 and ARM64 Node.js. It requires glibc 2.39 or newer, a desktop session and OpenGL 3.3. x86-64 retains its Ubuntu 22.04 build baseline. The server needs no desktop or OpenGL. Package README files report the actual required glibc version. A 32-bit ARM OS is not supported.
+
+`python tools/build_linux.py` builds for the host architecture; Docker images and build/Qt volumes are separated by architecture. The release workflow builds both architectures and includes both sets of assets.
+
 ## Files and folders
 
 By default the game reads `assets/`, `packs/` and `resources/`, and writes to `saves/`, all relative to where it runs. You can change these with `--content-dir`, `--packs-dir`, `--resource-dir` and `--save-dir`.

@@ -55,7 +55,14 @@ NewerRelease FindNewerRelease(const QJsonArray& releases, const QString& tag, co
         const QJsonObject asset = assetValue.toObject();
         const QString name = asset.value("name").toString();
 #ifdef Q_OS_LINUX
-        if (name.startsWith("LCEReborn-Live-Linux-") && name.endsWith(".AppImage", Qt::CaseInsensitive))
+        const bool arm64Asset = name.startsWith("LCEReborn-Live-Linux-ARM64-");
+#if defined(Q_PROCESSOR_ARM_64)
+        const bool matchingArchitecture = arm64Asset;
+#else
+        const bool matchingArchitecture = !arm64Asset;
+#endif
+        if (matchingArchitecture && name.startsWith("LCEReborn-Live-Linux-")
+            && name.endsWith(".AppImage", Qt::CaseInsensitive))
 #else
         if (name.startsWith("LCEReborn-Live-Installer-") && name.endsWith(".exe", Qt::CaseInsensitive))
 #endif

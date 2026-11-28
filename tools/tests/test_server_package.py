@@ -97,6 +97,13 @@ class ServerPackageTest(unittest.TestCase):
         with self.assertRaises(package_server.common.PackageError):
             package_server.package(str(self.build), source=SOURCE, system='unknown')
 
+    def test_arm64_server_has_distinct_filename_and_requirements(self):
+        with patch.object(package_server.common, 'linux_arch', return_value='aarch64'):
+            target = self.package('linux')
+        self.assertIn('-linux-aarch64-', target.name)
+        with tarfile.open(target) as archive:
+            self.assertIn(b'aarch64', archive.extractfile('LCERebornServer/README.txt').read())
+
     def test_repack_existing_windows_build_preserves_binary_and_omits_client(self):
         portable = self.root / 'portable.zip'
         notice = 'Engine\nLicense: Zlib\nCopyright test\n\nQt, in Launcher\nQt details\nSource: ' + SOURCE['commit']

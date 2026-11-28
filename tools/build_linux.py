@@ -3,7 +3,8 @@
 
     python tools/build_linux.py
 
-Builds the game and the launcher for Linux in an Ubuntu 22.04 container
+Builds the game and the launcher natively for x86-64 in an Ubuntu 22.04 container,
+or for ARM64 in Ubuntu 24.04 (required by the pinned ARM64 Qt binaries)
 (tools/build/Dockerfile.linux), so the result also runs on older
 distributions, then packages them with tools/package_pc.py as
 build/LCEReborn-linux-<commit>.tar.gz. Run tools/build/deps.py and
@@ -26,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+from linux_arch import linux_arch, node_platform
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TOOLS)
@@ -41,7 +43,7 @@ class BuildError(Exception):
 
 def image_tag():
     with open(DOCKERFILE, "rb") as handle:
-        return "%s:%s" % (IMAGE_NAME, hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()[:16])
+        return "%s:%s-%s" % (IMAGE_NAME, linux_arch(), hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()[:16])
 
 
 def ensure_image():
@@ -51,7 +53,9 @@ def ensure_image():
     if not present:
         print("building the image %s" % tag, flush=True)
         with open(DOCKERFILE, "rb") as handle:
-            if subprocess.run(["docker", "build", "-t", tag, "-"], stdin=handle).returncode != 0:
+            ubuntu = "24.04" if linux_arch() == "aarch64" else "22.04"
+            if subprocess.run(["docker", "build", "--build-arg", "UBUNTU_VERSION=" + ubuntu,
+                               "-t", tag, "-"], stdin=handle).returncode != 0:
                 raise BuildError("building the image failed")
     return tag
 
@@ -66,7 +70,7 @@ def prepare_node_runtime():
                          % version.stdout.strip())
     destination = os.path.join(ROOT, "build", "live-runtime")
     command = [sys.executable, os.path.join(TOOLS, "build", "node_runtime.py"), "--version",
-               version.stdout.strip(), "--platform", "linux-x64", "--output", destination]
+               version.stdout.strip(), "--platform", node_platform(), "--output", destination]
     if subprocess.run(command).returncode != 0:
         raise BuildError("preparing the checksum-verified Node.js runtime failed")
 
@@ -78,6 +82,9 @@ def main():
     parser.add_argument("--no-package", action="store_true", help="build only")
     parser.add_argument("--compiler-cache", action="store_true", help="persist compiler outputs in build/linux-ccache")
     args = parser.parse_args()
+    architecture = linux_arch()
+    build_volume = BUILD_VOLUME + "-" + architecture
+    qt_volume = QT_VOLUME + "-" + architecture
 
     try:
         if shutil.which("docker") is None:
@@ -92,7 +99,7 @@ def main():
             prepare_node_runtime()
         image = ensure_image()
         if args.clean:
-            subprocess.run(["docker", "volume", "rm", "-f", BUILD_VOLUME], stdout=subprocess.DEVNULL)
+            subprocess.run(["docker", "volume", "rm", "-f", build_volume], stdout=subprocess.DEVNULL)
 
         configure = "cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release"
         cache_mount = []
@@ -115,8 +122,8 @@ def main():
                                                                               else ""))
             steps.append("python3 /src/tools/package_server.py --build /build" + (" --allow-dirty" if args.allow_dirty
                                                                                   else ""))
-        command = ["docker", "run", "--rm", "-v", ROOT + ":/src", "-v", QT_VOLUME + ":/src/build/qt",
-                   "-v", BUILD_VOLUME + ":/build", *cache_mount, image, "sh", "-c", " && ".join(steps)]
+        command = ["docker", "run", "--rm", "-v", ROOT + ":/src", "-v", qt_volume + ":/src/build/qt",
+                   "-v", build_volume + ":/build", *cache_mount, image, "sh", "-c", " && ".join(steps)]
         print("+ docker run %s %s" % (image, " && ".join(steps)), flush=True)
         if subprocess.run(command).returncode != 0:
             raise BuildError("the Linux build failed")

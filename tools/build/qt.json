@@ -18,6 +18,12 @@
         "icu"
       ]
     },
+    "linux_arm64": {
+      "aqt_host": "linux_arm64",
+      "arch": "linux_gcc_arm64",
+      "folder": "gcc_arm64",
+      "archives": ["icu"]
+    },
     "darwin": {
       "aqt_host": "mac",
       "arch": "clang_64",

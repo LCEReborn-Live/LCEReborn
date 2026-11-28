@@ -34,6 +34,8 @@ class QtError(Exception):
 
 def host_pins(pins):
     system = platform.system().lower()
+    if system == "linux" and platform.machine().lower() in ("arm64", "aarch64"):
+        system = "linux_arm64"
     if system not in pins["hosts"]:
         raise QtError("no Qt pin for this system (%s); add one to %s" % (platform.system(), PINS))
     return pins["hosts"][system]

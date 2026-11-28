@@ -56,7 +56,6 @@ private:
     static boost::unordered_map<unsigned int, std::wstring> startIds;
     static boost::unordered_map<std::wstring, StructurePieceFactory> pieceFactories;
     static boost::unordered_map<unsigned int, std::wstring> pieceIds;
-    static thread_local int version;
 };
 
 #endif

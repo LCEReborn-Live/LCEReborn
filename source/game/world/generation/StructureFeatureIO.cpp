@@ -29,12 +29,13 @@
 #include "game/world/generation/VillagePieces.hpp"
 #include "game/world/generation/WoodlandMansionFeature.hpp"
 #include "game/world/generation/WoodlandMansionPieces.hpp"
+#include "platform/TLSStorage.hpp"
 
 boost::unordered_map<std::wstring, StructureFeatureIO::StructureStartFactory> StructureFeatureIO::startFactories;
 boost::unordered_map<unsigned int, std::wstring> StructureFeatureIO::startIds;
 boost::unordered_map<std::wstring, StructureFeatureIO::StructurePieceFactory> StructureFeatureIO::pieceFactories;
 boost::unordered_map<unsigned int, std::wstring> StructureFeatureIO::pieceIds;
-thread_local int StructureFeatureIO::version = 0;
+static const unsigned int sStructureVersionTlsIndex = TlsAlloc();
 
 void StructureFeatureIO::staticCtor()
 {
@@ -83,7 +84,8 @@ void StructureFeatureIO::setPieceId(EStructurePiece id, StructurePieceFactory fa
 
 int StructureFeatureIO::getVersion()
 {
-    return version;
+    const auto* version = static_cast<const int*>(TlsGetValue(sStructureVersionTlsIndex));
+    return version ? *version : 0;
 }
 
 std::wstring StructureFeatureIO::getEncodeId(StructureStart* start)
@@ -115,7 +117,9 @@ StructureStart* StructureFeatureIO::loadStaticStart(ByteArrayTag* tag, Level* le
     ByteArrayInputStream buffer(tag->getAsByteArray());
     DataInputStream input(&buffer);
 
-    version = input.readInt();
+    int version = input.readInt();
+    void* previousVersion = TlsGetValue(sStructureVersionTlsIndex);
+    TlsSetValue(sStructureVersionTlsIndex, &version);
     std::wstring id = input.readUTF();
 
     boost::unordered_map<std::wstring, StructureStartFactory>::iterator entry = startFactories.find(id);
@@ -152,6 +156,7 @@ StructureStart* StructureFeatureIO::loadStaticStart(ByteArrayTag* tag, Level* le
     }
 
     buffer.reset();
+    TlsSetValue(sStructureVersionTlsIndex, previousVersion);
     return start;
 }
 

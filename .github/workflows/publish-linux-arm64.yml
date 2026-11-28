@@ -1,0 +1,91 @@
+name: Attach Linux ARM64 to existing release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Windows and Linux build run containing the ARM64 artifact
+        type: string
+        required: true
+      tag:
+        description: Existing release tag
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-linux-arm64-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.run_id }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate release and wait for ARM64 artifact
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9][a-zA-Z0-9._-]*$ ]]
+          gh release view "$RELEASE_TAG" --json tagName >/dev/null
+          run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+          [[ $(jq -r '.path' <<< "$run") == '.github/workflows/windows-release.yml' ]]
+          [[ $(jq -r '.head_repository.full_name' <<< "$run") == "$GH_REPO" ]]
+          echo "sha=$(jq -r '.head_sha' <<< "$run")" >> "$GITHUB_OUTPUT"
+          for attempt in $(seq 1 330); do
+            artifacts=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN/artifacts?per_page=100")
+            if jq -e '.artifacts[] | select(.name == "LCEReborn-Live-Linux-ARM64" and .expired == false)' <<< "$artifacts" >/dev/null; then
+              exit 0
+            fi
+            status=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" --jq '.status')
+            if [[ "$status" == completed ]]; then
+              echo '::error::Build finished without an ARM64 artifact.'
+              exit 1
+            fi
+            sleep 30
+          done
+          echo '::error::Timed out waiting for the ARM64 artifact.'
+          exit 1
+
+      - name: Download ARM64 packages
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Live-Linux-ARM64
+          path: arm64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Attach ARM64 packages and build provenance
+        env:
+          BUILD_SHA: ${{ steps.build.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version="${RELEASE_TAG#v}"
+          mkdir -p release-assets
+          stage() {
+            local prefix="$1" extension="$2"
+            local files=(arm64/"$prefix"*"$extension")
+            [[ ${#files[@]} == 1 ]]
+            test -s "${files[0]}"
+            cp "${files[0]}" "release-assets/${prefix}${version}${extension}"
+          }
+          stage 'LCEReborn-Live-Linux-ARM64-' '.AppImage'
+          stage 'LCEReborn-Live-Linux-Portable-ARM64-' '.tar.gz'
+          stage 'LCEReborn-Live-Server-Linux-ARM64-' '.tar.gz'
+          printf 'Linux ARM64 supplemental build for %s\nSource: https://github.com/%s/commit/%s\nBuild: https://github.com/%s/actions/runs/%s\nClient requires ARM64 Linux, glibc 2.39+, and OpenGL 3.3.\n' \
+            "$RELEASE_TAG" "$GH_REPO" "$BUILD_SHA" "$GH_REPO" "$BUILD_RUN" \
+            > "release-assets/LCEReborn-Live-Linux-ARM64-build-info-$version.txt"
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          echo "Attached ARM64 packages to https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"

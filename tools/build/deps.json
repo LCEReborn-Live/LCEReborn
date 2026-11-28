@@ -8,7 +8,7 @@
     "tree_sha256": "b9103ffd47eb443f245e2dcdfc4decf13d1ea297707209a0fe5e6626913f03fd"
   },
   "zlib": {
-    "url": "https://zlib.net/fossils/zlib-1.2.5.tar.gz",
+    "url": "https://codeload.github.com/madler/zlib/tar.gz/refs/tags/v1.2.5",
     "strip": "zlib-1.2.5",
     "dest": "zlib",
     "version": "1.2.5",

@@ -181,7 +181,9 @@ public:
     void start() override
     {
         if (mPath)
-            mVillager->getNavigation()->moveTo(mPath.release(), mVillager->isTakingShelter() ? 1.35 : 0.8);
+            // Use the same pace as fleeing illagers. The Legacy movement
+            // attribute is already 0.5, so larger alarm multipliers overdrive it.
+            mVillager->getNavigation()->moveTo(mPath.release(), 0.8);
         else
             mVillager->getNavigation()->stop();
     }

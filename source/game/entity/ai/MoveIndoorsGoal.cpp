@@ -76,7 +76,7 @@ void MoveIndoorsGoal::start()
     int y = pos.getY();
     int z = pos.getZ();
     const auto* villager = dynamic_cast<Villager*>(mMob);
-    const double speed = villager && villager->isTakingShelter() ? 1.45 : 1.0;
+    const double speed = villager && villager->isTakingShelter() ? 0.8 : 1.0;
     if (mMob->distanceToSqr(pos) > 256.0)
     {
         Vec3* destination = RandomPos::getPosTowards(

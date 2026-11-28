@@ -20,6 +20,7 @@
 #include "game/data/ListTag.hpp"
 #include "game/data/MockedLevelStorage.hpp"
 #include "game/entity/ai/PathNavigation.hpp"
+#include "game/entity/ai/MoveControl.hpp"
 #include "game/entity/ai/MakeLoveGoal.hpp"
 #include "game/entity/mob/MobEffectInstance.hpp"
 #include "game/entity/mob/MobEffects.hpp"
@@ -96,6 +97,18 @@ inline int checkVillagerHomes(Level& level)
         first->serverAiStep();
     if (!hasPathHome())
         return 235;
+
+    // Repeated bell rings must keep the regular illager-escape pace, even
+    // while the villager is already following a shelter path.
+    for (int tick = 0; tick < 12; ++tick)
+    {
+        first->hearBell();
+        first->serverAiStep();
+        const double speed = first->getMoveControl()->getSpeedModifier();
+        if (speed < 0.79 || speed > 0.81 || first->isSleeping())
+            return 63;
+    }
+    std::puts("PASS: repeated bell alarms use the normal illager-escape pace and keep villagers awake");
 
     level.setGameTime(level.getGameTime() + 300);
     for (int tick = 0; tick < 3; ++tick)

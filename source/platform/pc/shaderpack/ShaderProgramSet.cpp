@@ -494,8 +494,6 @@ void ShaderProgramSet::LoadCompute(const ShaderPack& pack, const ShaderPackOptio
             if (first < end && text.compare(first, 8, "#version") == 0)
             {
                 compute.version = std::max(430, std::atoi(text.c_str() + first + 8));
-                for (size_t index = first; index < end; ++index)
-                    text[index] = ' ';
                 break;
             }
             line = end + 1;
@@ -535,25 +533,17 @@ const ShaderLinkedProgram* ShaderProgramSet::LinkCompute(ShaderProgramSource& pr
         return nullptr;
     }
 
-    std::string body = compute.text;
-    std::string extensions;
-    size_t line = 0;
-    while (line < body.size())
+    // LegacyEX demonstrated the need to translate shared GLSL includes in
+    // compute passes too. Compute uses the quad uniforms without any varyings.
+    GlslTranslator translator;
+    if (!translator.Parse(ShaderStage_Compute, compute.text, error))
     {
-        size_t end = body.find('\n', line);
-        if (end == std::string::npos)
-            end = body.size();
-        size_t first = body.find_first_not_of(" \t", line);
-        if (first < end && body.compare(first, 10, "#extension") == 0)
-        {
-            extensions += body.substr(first, end - first) + "\n";
-            for (size_t index = first; index < end; ++index)
-                body[index] = ' ';
-        }
-        line = end + 1;
+        error = compute.path + ": " + error;
+        return nullptr;
     }
-    std::string text = "#version " + std::to_string(compute.version) + "\n" + extensions + mMacroText + "#line 1 0\n"
-                       + body;
+    const auto header = mMacroText + ShaderAdapterHeader(ShaderAdapter_Quad, ShaderStage_Compute, translator.Usage());
+    const auto footer = ShaderAdapterFooter(ShaderAdapter_Quad, ShaderStage_Compute, "");
+    const auto text = translator.Emit(compute.version, header, footer, translator.Usage());
     std::string log;
     GLuint shader = CompileShader(Gl::COMPUTE_SHADER, text, log);
     if (shader == 0)
@@ -976,7 +966,7 @@ void ShaderProgramSet::BindProgram(ShaderLinkedProgram& linked, const ShaderProg
             sampler.custom = -1;
             sampler.source = ShaderSource_None;
             if (mSamplerLookup != nullptr)
-                sampler.custom = mSamplerLookup(uniform.name, program.name, mLookupUser);
+                sampler.custom = mSamplerLookup(uniform.name, program.name, uniform.type, mLookupUser);
             if (sampler.custom >= 0)
                 sampler.source = ShaderSource_Custom;
             else

@@ -105,6 +105,68 @@ std::vector<std::vector<std::vector<arrayWithLength<Villager::ItemListing*> > > 
 
 namespace
 {
+bool findVillageRoute(Villager& villager, const BlockPos& target, bool useBed,
+                      BlockPos& destination, std::unique_ptr<Path>& route)
+{
+    route.reset();
+    const BlockPos current(&villager);
+    if (current.distSqr(target) <= 2 && BedBlock::hasSolidGroundAndTwoBlocksSpaceAt(villager.mLevel, current))
+    {
+        destination = current;
+        return true;
+    }
+
+    // Beds are valid destinations themselves, including beds packed into a
+    // row with no empty floor beside the pillow. Navigation can step onto them.
+    if (useBed && villager.mLevel->getBlock(target) == Blocks::bed)
+    {
+        std::unique_ptr<Path> path(villager.getNavigation()->createPath(target));
+        const Node* end = path ? path->last() : nullptr;
+        if (end && BlockPos(end->x, end->y, end->z).distSqr(target) <= 2)
+        {
+            destination = BlockPos(end->x, end->y, end->z);
+            route = std::move(path);
+            return true;
+        }
+    }
+
+    for (int x = -1; x <= 1; ++x)
+    {
+        for (int z = -1; z <= 1; ++z)
+        {
+            const BlockPos candidate = target.offset(x, 0, z);
+            if (!villager.mLevel->hasChunkAt(candidate)
+                || !villager.mLevel->isEmptyBlock(candidate)
+                || !BedBlock::hasSolidGroundAndTwoBlocksSpaceAt(villager.mLevel, candidate))
+                continue;
+
+            std::unique_ptr<Path> path(villager.getNavigation()->createPath(candidate));
+            const Node* end = path ? path->last() : nullptr;
+            if (end && candidate == BlockPos(end->x, end->y, end->z))
+            {
+                destination = candidate;
+                route = std::move(path);
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+bool canReachPointOfInterest(Villager& villager, const BlockPos& target, bool bed)
+{
+    auto* navigation = villager.getNavigation();
+    // createPath updates the recomputation target even when the route is not used.
+    std::unique_ptr<BlockPos> previous(navigation->mTargetPos ? new BlockPos(*navigation->mTargetPos) : nullptr);
+    BlockPos destination;
+    std::unique_ptr<Path> route;
+    const bool reachable = findVillageRoute(villager, target, bed, destination, route);
+    delete navigation->mTargetPos;
+    navigation->mTargetPos = previous.release();
+    return reachable;
+}
+
 class VillagerDestinationGoal : public Goal
 {
 public:
@@ -122,51 +184,11 @@ public:
         if (!home || mVillager->mLevel->getGameTime() < mRetryAt)
             return false;
 
-        const BlockPos current(mVillager);
-        if (current.distSqr(*home) <= 2 && BedBlock::hasSolidGroundAndTwoBlocksSpaceAt(mVillager->mLevel, current))
+        if (findVillageRoute(*mVillager, *home, mDestinationType == Destination::Home, mDestination, mPath))
         {
             mHome = *home;
-            mDestination = current;
             return true;
         }
-
-        // Beds are valid destinations themselves, including beds packed into a
-        // row with no empty floor beside the pillow. Navigation can step onto them.
-        if (mDestinationType == Destination::Home && mVillager->mLevel->getBlock(*home) == Blocks::bed)
-        {
-            std::unique_ptr<Path> path(mVillager->getNavigation()->createPath(*home));
-            const Node* end = path ? path->last() : nullptr;
-            if (end && BlockPos(end->x, end->y, end->z).distSqr(*home) <= 2)
-            {
-                mHome = *home;
-                mDestination = BlockPos(end->x, end->y, end->z);
-                mPath = std::move(path);
-                return true;
-            }
-        }
-
-        for (int x = -1; x <= 1; ++x)
-        {
-            for (int z = -1; z <= 1; ++z)
-            {
-                const BlockPos destination = home->offset(x, 0, z);
-                if (!mVillager->mLevel->hasChunkAt(destination)
-                    || !mVillager->mLevel->isEmptyBlock(destination)
-                    || !BedBlock::hasSolidGroundAndTwoBlocksSpaceAt(mVillager->mLevel, destination))
-                    continue;
-
-                std::unique_ptr<Path> path(mVillager->getNavigation()->createPath(destination));
-                const Node* end = path ? path->last() : nullptr;
-                if (end && destination == BlockPos(end->x, end->y, end->z))
-                {
-                    mHome = *home;
-                    mDestination = destination;
-                    mPath = std::move(path);
-                    return true;
-                }
-            }
-        }
-
         mRetryAt = mVillager->mLevel->getGameTime() + 40;
         return false;
     }
@@ -1273,7 +1295,8 @@ void Villager::updateJobSite()
         if (mLevel->getDayTime() % 24000 < 12000 && !isTakingShelter())
         {
             const Villages::Job current{getProfession(), static_cast<int>(getCareer())};
-            site = villages->findOrClaimJobSite(getUUID(), BlockPos(this), mTradeLocked ? &current : nullptr);
+            site = villages->findOrClaimJobSite(getUUID(), BlockPos(this), mTradeLocked ? &current : nullptr,
+                                                [this](const BlockPos& pos) { return canReachPointOfInterest(*this, pos, false); });
             if (site)
                 mLevel->broadcastEntityEvent(shared_from_this(), EntityEvent::VILLAGER_HAPPY, 0);
         }
@@ -1340,7 +1363,8 @@ void Villager::customServerAiStep()
         const auto* previousHome = villages->getHome(getUUID());
         const bool hadHome = previousHome != nullptr;
         const BlockPos previousBed = hadHome ? *previousHome : BlockPos();
-        villages->findOrClaimHome(getUUID(), pos);
+        villages->findOrClaimHome(getUUID(), pos,
+                                  [this](const BlockPos& bed) { return canReachPointOfInterest(*this, bed, true); });
         const auto* home = villages->getHome(getUUID());
         if (home && (!hadHome || *home != previousBed))
             mLevel->broadcastEntityEvent(shared_from_this(), EntityEvent::VILLAGER_HAPPY, 0);

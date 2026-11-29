@@ -16,6 +16,9 @@
 #include "game/item/Item.hpp"
 #include "game/core/StringConversion.hpp"
 #include "game/world/block/HalfSlabBlock.hpp"
+#include "game/world/block/BlockId.hpp"
+#include "game/core/Rotation.hpp"
+#include "game/util/AABB.hpp"
 #include "game/world/OverworldLevelSource.hpp"
 
 namespace NativeVillageCheck
@@ -47,6 +50,42 @@ inline int RunNativeVillageRegression()
     slabProperties->putString(L"type", L"double");
     const auto* full = NbtUtils::readBlockState(&slab, true, true);
     if (!full || !HalfSlabBlock::isFullSlab(full->getBlock())) return 22;
+    struct SlabCase { const wchar_t* name; int group; int variant; };
+    const SlabCase decorativeSlabs[] = {
+        {L"smooth_sandstone_slab", 1, 0}, {L"mossy_cobblestone_slab", 1, 4}, {L"diorite_slab", 0, 3},
+        {L"stone_slab", 0, 0}, {L"granite_slab", 0, 1}, {L"polished_granite_slab", 0, 2},
+        {L"polished_diorite_slab", 0, 4}, {L"andesite_slab", 0, 5}, {L"polished_andesite_slab", 0, 6},
+        {L"smooth_red_sandstone_slab", 1, 1}, {L"smooth_quartz_slab", 1, 2}, {L"mossy_stone_brick_slab", 1, 3},
+        {L"red_nether_brick_slab", 1, 5}, {L"end_stone_brick_slab", 1, 6},
+    };
+    for (const auto& test : decorativeSlabs)
+    {
+        slab.putString(L"Name", std::wstring(L"minecraft:") + test.name);
+        for (const auto* type : {L"bottom", L"top", L"double"})
+        {
+            const std::wstring shape(type);
+            slabProperties->putString(L"type", shape);
+            const auto* state = NbtUtils::readBlockState(&slab, true, true);
+            const int id = (shape == L"double" ? BlockId::DECOR_DOUBLE_SLAB_FIRST : BlockId::DECOR_SLAB_FIRST)
+                + test.group;
+            const int data = test.variant | (shape == L"top" ? 8 : 0);
+            if (!state || Block::getId(state->getBlock()) != id
+                || state->getBlock()->convertBlockStateToLegacyData(state) != data)
+            {
+                std::printf("FAIL: %ls %ls expected %d/%d, got %d/%d\n", test.name, type, id, data,
+                            state ? Block::getId(state->getBlock()) : -1,
+                            state ? state->getBlock()->convertBlockStateToLegacyData(state) : -1);
+                return 40;
+            }
+            const auto* bounds = state->getBlock()->getShape(state, nullptr, BlockPos());
+            if (bounds->mMinY != (shape == L"top" ? .5 : 0.) || bounds->mMaxY != (shape == L"bottom" ? .5 : 1.))
+                return 42;
+            if (Block::getStateByElementId(Block::blockStateRegistry->getId(state)) != state) return 43;
+            for (auto* rotation : Rotation::VALUES)
+                if (state->getBlock()->rotate(state, rotation) != Block::byId(id)->getBlockState(data)) return 41;
+        }
+    }
+    std::puts("PASS: 14 decorative slab materials, three shapes, four rotations and element-ID round trip");
     auto storage = boost::shared_ptr<CustomVillageCheck::Storage>(new CustomVillageCheck::Storage());
     auto* manager = storage->getStructureManager();
     for (const auto* pool : NativeVillageRegistry::pools())

@@ -146,7 +146,7 @@ struct ShaderProgramSource
 class ShaderProgramSet
 {
 public:
-    typedef int (*CustomSamplerLookup)(const std::string& name, const std::string& program, void* user);
+    typedef int (*CustomSamplerLookup)(const std::string& name, const std::string& program, GLenum type, void* user);
     typedef int (*CustomUniformLookup)(const std::string& name, void* user);
     typedef int (*CustomImageLookup)(const std::string& name, void* user);
 

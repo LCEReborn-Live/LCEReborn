@@ -526,7 +526,7 @@ bool VillageTemplatePieces::generate(Level* level, GenericOverworldLevelSource* 
 
     const BlockPos center(chunkX * 16 + 8, 0, chunkZ * 16 + 8);
     const std::wstring biome = biomeFolder(level->getBiomeSource()->getBiome(center));
-    StructureTerrain terrain(level, source);
+    StructureTerrain terrain(level, source, StructureTerrain::Stage::CarvedSurface);
     const auto localPools = [&](const std::wstring& pool) { return manager->getLocalVillageTemplates(biome, pool); };
     const auto localCenters = manager->getLocalVillageStarts(biome);
     if (!localCenters.empty())

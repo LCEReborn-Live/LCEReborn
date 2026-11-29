@@ -685,15 +685,35 @@ bool ShaderPipeline::WrittenBefore(int buffer, const std::string& program) const
     return false;
 }
 
-int ShaderPipeline::SamplerLookup(const std::string& name, const std::string& program, void* user)
+int ShaderPipeline::SamplerLookup(const std::string& name, const std::string& program, GLenum type, void* user)
 {
     ShaderPipeline* pipeline = static_cast<ShaderPipeline*>(user);
     std::string stage = ProgramStageName(program);
     std::string canonical = CanonicalSampler(name);
+    // Like the dimension-aware lookup in LegacyEX, use the reflected GLSL
+    // sampler type. Apply it to all custom bindings, including named images.
+    GLenum target;
+    int numericType = 0; // normalized/floating, signed integer, unsigned integer
+    switch (type)
+    {
+    case Gl::SAMPLER_1D: target = Gl::TEXTURE_1D; break;
+    case Gl::SAMPLER_2D: target = Gl::TEXTURE_2D; break;
+    case Gl::SAMPLER_3D: target = Gl::TEXTURE_3D; break;
+    case Gl::INT_SAMPLER_1D: target = Gl::TEXTURE_1D; numericType = 1; break;
+    case Gl::INT_SAMPLER_2D: target = Gl::TEXTURE_2D; numericType = 1; break;
+    case Gl::INT_SAMPLER_3D: target = Gl::TEXTURE_3D; numericType = 1; break;
+    case Gl::UNSIGNED_INT_SAMPLER_1D: target = Gl::TEXTURE_1D; numericType = 2; break;
+    case Gl::UNSIGNED_INT_SAMPLER_2D: target = Gl::TEXTURE_2D; numericType = 2; break;
+    case Gl::UNSIGNED_INT_SAMPLER_3D: target = Gl::TEXTURE_3D; numericType = 2; break;
+    default: return -1; // Raw/PNG custom textures are neither shadow nor buffer textures.
+    }
     for (size_t index = 0; index < pipeline->mCustomTextures.size(); ++index)
     {
         const CustomTexture& texture = pipeline->mCustomTextures[index];
         if (texture.texture == 0 && texture.resource.empty() && texture.image < 0)
+            continue;
+        if (texture.target != target || IsIntegerFormat(texture.internalFormat) != (numericType == 1)
+            || IsUnsignedIntegerFormat(texture.internalFormat) != (numericType == 2))
             continue;
         if (texture.image >= 0 || texture.named)
         {
@@ -1376,6 +1396,7 @@ void ShaderPipeline::LoadCustomTextures()
             Gl::TexParameteri(target, Gl::TEXTURE_MAX_LEVEL, 0);
             Gl::BindTexture(target, 0);
             texture.target = target;
+            texture.internalFormat = internal;
             ReadTextureMeta(*pack, path, texture);
             mCustomTextures.push_back(texture);
             continue;
@@ -1455,6 +1476,7 @@ void ShaderPipeline::LoadCustomImages()
             texture.name = parts[0];
             texture.image = static_cast<int>(mImages.size()) - 1;
             texture.target = image.target;
+            texture.internalFormat = image.internal;
             texture.linear = !IsIntegerFormat(image.internal) && !IsUnsignedIntegerFormat(image.internal);
             texture.clamp = true;
             mCustomTextures.push_back(texture);
@@ -2135,6 +2157,9 @@ bool ShaderPipeline::BeginWorld(const ShaderWorldState& state, int screenWidth, 
     ++mBindingsStamp;
     ReadCenterDepth();
     UpdateFrameUniforms(state, screenWidth, screenHeight);
+    mLastDrawValues = ShaderDrawValues{};
+    std::memcpy(mLastDrawValues.fogColor, state.fogColor, sizeof(state.fogColor));
+    mLastDrawValues.fogEnd = state.farPlane;
     EvaluateCustomUniforms();
 
     Gl::Disable(Gl::SCISSOR_TEST);
@@ -2680,10 +2705,12 @@ void ShaderPipeline::BindSamplers(const ShaderLinkedProgram& program, bool compo
         if (sampler.source == ShaderSource_Custom)
         {
             const CustomTexture& custom = mCustomTextures[sampler.custom];
+            const bool linear = custom.linear && !IsIntegerFormat(custom.internalFormat)
+                && !IsUnsignedIntegerFormat(custom.internalFormat);
             if (custom.clamp)
-                samplerObject = mSamplers[custom.linear ? SamplerKind_Linear : SamplerKind_Nearest];
+                samplerObject = mSamplers[linear ? SamplerKind_Linear : SamplerKind_Nearest];
             else
-                samplerObject = mSamplers[custom.linear ? SamplerKind_Repeat : SamplerKind_NearestRepeat];
+                samplerObject = mSamplers[linear ? SamplerKind_Repeat : SamplerKind_NearestRepeat];
         }
         else if (target != Gl::TEXTURE_BUFFER)
         {
@@ -2796,6 +2823,12 @@ void ShaderPipeline::RunCompute(ShaderProgramSource& pass, ShaderComputeSource& 
         UploadFrameUniforms(*program);
         mutableProgram.frameStamp = mFrame;
     }
+    ShaderDrawValues values = mLastDrawValues;
+    values.quadData = false;
+    const int stage = mStage;
+    mStage = ShaderRenderStage_None;
+    UploadDrawUniforms(*program, values);
+    mStage = stage;
     BindSamplers(*program, true);
     mBoundProgram = nullptr;
 

@@ -1,4 +1,5 @@
 #include "platform/pc/shaderpack/ShaderPack.hpp"
+#include "platform/pc/shaderpack/ShaderPreprocessor.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -204,6 +205,7 @@ bool ShaderPack::AppendSource(const std::string& path, Source& out, bool lineDir
         static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
         text.erase(0, 3);
     std::replace(text.begin(), text.end(), '\0', ' ');
+    text = ShaderSpliceDirectiveLines(text);
 
     size_t fileIndex = out.files.size();
     out.files.push_back(path);

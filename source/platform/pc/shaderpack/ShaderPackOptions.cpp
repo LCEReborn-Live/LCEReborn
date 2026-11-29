@@ -304,8 +304,9 @@ struct FileScan
     std::vector<std::string> includes;
 };
 
-void ScanText(const std::string& text, const std::string& path, FileScan& scan)
+void ScanText(const std::string& source, const std::string& path, FileScan& scan)
 {
+    const auto text = ShaderSpliceDirectiveLines(source);
     scan.referenced = ReferencedNames(text);
     ForEachLine(text, [&](const std::string& line, bool) {
         std::string include;

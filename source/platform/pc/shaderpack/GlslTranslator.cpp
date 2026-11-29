@@ -279,7 +279,7 @@ size_t GlslTranslator::PreviousSignificant(const std::vector<Token>& tokens, siz
 bool GlslTranslator::Parse(ShaderStage stage, const std::string& source, std::string& error)
 {
     mStage = stage;
-    mVersion = 110;
+    mVersion = stage == ShaderStage_Compute ? 430 : 110;
     mRenameTexture = false;
     mSeenCode = false;
     mUserOutputs = 0;
@@ -955,7 +955,7 @@ std::string GlslTranslator::Emit(int version, const std::string& header, const s
 
     const char* direction = mStage == ShaderStage_Vertex ? "out" : "in";
     const GlslUsage& varyings = mStage == ShaderStage_Vertex ? linked : mUsage;
-    if (mStage != ShaderStage_Geometry)
+    if (mStage == ShaderStage_Vertex || mStage == ShaderStage_Fragment)
     {
         if (varyings.builtins.count("lce_FrontColor"))
             out += std::string(direction) + " vec4 lce_FrontColor;\n";

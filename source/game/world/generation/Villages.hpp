@@ -2,6 +2,7 @@
 #define GAME_WORLD_GENERATION_VILLAGES_HPP
 
 #include <deque>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -53,15 +54,18 @@ public:
     void tick();
     std::vector<boost::shared_ptr<Village> >* getVillages();
     std::vector<BlockPos> getOccupiedPointsOfInterest() const;
+    using Reachability = std::function<bool(const BlockPos&)>;
     const BlockPos* getHome(const std::wstring& resident) const;
-    void findOrClaimHome(const std::wstring& resident, const BlockPos& origin);
+    void findOrClaimHome(const std::wstring& resident, const BlockPos& origin, const Reachability& reachable = {});
     void releaseHome(const std::wstring& resident);
     void removeHomeAt(const BlockPos& bed);
-    bool findFreeBed(const BlockPos& origin, BlockPos& nearest, Village* village = nullptr);
+    bool findFreeBed(const BlockPos& origin, BlockPos& nearest, Village* village = nullptr,
+                     const Reachability& reachable = {});
     void claimHome(const std::wstring& resident, const BlockPos& bed);
     static Job jobForBlock(const Block* block);
     const JobSite* getJobSite(const std::wstring& resident) const;
-    const JobSite* findOrClaimJobSite(const std::wstring& resident, const BlockPos& origin, const Job* required);
+    const JobSite* findOrClaimJobSite(const std::wstring& resident, const BlockPos& origin, const Job* required,
+                                     const Reachability& reachable = {});
     void releaseJobSite(const std::wstring& resident);
     void registerMeetingBell(const BlockPos& pos);
     const BlockPos* getMeetingBell(const BlockPos& origin);

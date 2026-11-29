@@ -253,8 +253,40 @@ double ShaderEvaluateExpression(const std::string& expression, const ShaderMacro
     return ExpressionParser(expression, macros, 0).Parse();
 }
 
-std::string ShaderPreprocessConditionals(const std::string& text, ShaderMacros macros, bool keepDefines)
+std::string ShaderSpliceDirectiveLines(const std::string& text)
 {
+    std::string output;
+    output.reserve(text.size());
+    for (size_t start = 0; start < text.size();)
+    {
+        const size_t first = text.find_first_not_of(" \t", start);
+        const bool directive = first != std::string::npos && text[first] == '#';
+        size_t end = text.find('\n', start);
+        size_t continued = 0;
+        while (directive && end != std::string::npos && end + 1 < text.size())
+        {
+            const size_t contentEnd = end > start && text[end - 1] == '\r' ? end - 1 : end;
+            if (contentEnd == start || text[contentEnd - 1] != '\\')
+                break;
+            output.append(text, start, contentEnd - start - 1);
+            ++continued;
+            start = end + 1;
+            end = text.find('\n', start);
+        }
+        if (end == std::string::npos)
+            end = text.size() - 1;
+        output.append(text, start, end - start + 1);
+        if (continued && text[end] != '\n')
+            output += '\n';
+        output.append(continued, '\n');
+        start = end + 1;
+    }
+    return output;
+}
+
+std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros macros, bool keepDefines)
+{
+    const auto text = ShaderSpliceDirectiveLines(source);
     std::string output;
     std::vector<Branch> branches;
     long lineNumber = 0;

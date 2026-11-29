@@ -385,7 +385,8 @@ void OverworldLevelSource::prepareHeights(int chunkX, int chunkZ, ChunkPrimer* p
     delete[] biomes.data;
 }
 
-void OverworldLevelSource::buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* primer, arrayWithLength<Biome*> biomes)
+void OverworldLevelSource::buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* primer, arrayWithLength<Biome*> biomes,
+                                        Random& random)
 {
     arrayWithLength<double> surfaceDepths(256, true);
     PIXBeginNamedEvent(0.0f, "Getting noise region");
@@ -399,7 +400,7 @@ void OverworldLevelSource::buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* pr
         {
             Biome* biome = biomes.data[z + x * 16];
             PIXBeginNamedEvent(0.0f, "Building surface for biome %ls", biome->getName(false).c_str());
-            biome->buildSurfaceAt(mLevel, mRandom, primer, chunkX * 16 + x, chunkZ * 16 + z,
+            biome->buildSurfaceAt(mLevel, random, primer, chunkX * 16 + x, chunkZ * 16 + z,
                                   surfaceDepths.data[z + x * 16]);
             PIXEndNamedEvent();
         }
@@ -407,9 +408,52 @@ void OverworldLevelSource::buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* pr
     delete[] surfaceDepths.data;
 }
 
+void OverworldLevelSource::prepareStructureTerrain(int chunkX, int chunkZ, ChunkPrimer* primer)
+{
+    // Build the same pre-structure surface for both the real chunk and placement
+    // probes. Probes never touch the chunk cache or another chunk's random state.
+    Random surfaceRandom(static_cast<long long>(chunkX) * 341873128712LL
+                         + static_cast<long long>(chunkZ) * 132897987541LL);
+    PIXBeginNamedEvent(0.0f, "Preparing heights");
+    prepareHeights(chunkX, chunkZ, primer);
+    PIXEndNamedEvent();
+    PIXBeginNamedEvent(0.0f, "Getting biome block");
+    arrayWithLength<Biome*> biomes;
+    mLevel->getBiomeSource()->getBiomeBlock(biomes, chunkX << 4, chunkZ << 4, 16, 16, true);
+    PIXEndNamedEvent();
+    PIXBeginNamedEvent(0.0f, "Building surfaces");
+    buildSurfaces(chunkX, chunkZ, primer, biomes, surfaceRandom);
+    PIXEndNamedEvent();
+    delete[] biomes.data;
+
+    if (mSettings->useCaves)
+    {
+        PIXBeginNamedEvent(0.0f, "Applying underwater caves");
+        mUnderwaterCaves->apply(mLevel, chunkX, chunkZ, primer);
+        PIXEndNamedEvent();
+    }
+    if (mSettings->useRavines)
+    {
+        PIXBeginNamedEvent(0.0f, "Applying underwater ravines");
+        mUnderwaterRavines->apply(mLevel, chunkX, chunkZ, primer);
+        PIXEndNamedEvent();
+    }
+    if (mSettings->useCaves)
+    {
+        PIXBeginNamedEvent(0.0f, "Applying caves");
+        mCaves->apply(mLevel, chunkX, chunkZ, primer);
+        PIXEndNamedEvent();
+    }
+    if (mSettings->useRavines)
+    {
+        PIXBeginNamedEvent(0.0f, "Applying ravines");
+        mRavines->apply(mLevel, chunkX, chunkZ, primer);
+        PIXEndNamedEvent();
+    }
+}
+
 LevelChunk* OverworldLevelSource::createChunk(int chunkX, int chunkZ)
 {
-    mRandom.setSeed(static_cast<long long>(chunkX) * 341873128712LL + static_cast<long long>(chunkZ) * 132897987541LL);
     PIXBeginNamedEvent(0.0f, "Setting up primer");
     unsigned short* elements = static_cast<unsigned short*>(XPhysicalAlloc(0x10000, 0xFFFFFFFF, 0x1000, 4));
     XMemSet128(elements, 0, 0x10000);
@@ -418,42 +462,7 @@ LevelChunk* OverworldLevelSource::createChunk(int chunkX, int chunkZ)
     elementData.length = 0x8000;
     ChunkPrimer primer(false, elementData);
     PIXEndNamedEvent();
-    PIXBeginNamedEvent(0.0f, "Preparing heights");
-    prepareHeights(chunkX, chunkZ, &primer);
-    PIXEndNamedEvent();
-    PIXBeginNamedEvent(0.0f, "Getting biome block");
-    arrayWithLength<Biome*> biomes;
-    mLevel->getBiomeSource()->getBiomeBlock(biomes, chunkX << 4, chunkZ << 4, 16, 16, true);
-    PIXEndNamedEvent();
-    PIXBeginNamedEvent(0.0f, "Building surfaces");
-    buildSurfaces(chunkX, chunkZ, &primer, biomes);
-    PIXEndNamedEvent();
-    delete[] biomes.data;
-
-    if (mSettings->useCaves)
-    {
-        PIXBeginNamedEvent(0.0f, "Applying underwater caves");
-        mUnderwaterCaves->apply(mLevel, chunkX, chunkZ, &primer);
-        PIXEndNamedEvent();
-    }
-    if (mSettings->useRavines)
-    {
-        PIXBeginNamedEvent(0.0f, "Applying underwater ravines");
-        mUnderwaterRavines->apply(mLevel, chunkX, chunkZ, &primer);
-        PIXEndNamedEvent();
-    }
-    if (mSettings->useCaves)
-    {
-        PIXBeginNamedEvent(0.0f, "Applying caves");
-        mCaves->apply(mLevel, chunkX, chunkZ, &primer);
-        PIXEndNamedEvent();
-    }
-    if (mSettings->useRavines)
-    {
-        PIXBeginNamedEvent(0.0f, "Applying ravines");
-        mRavines->apply(mLevel, chunkX, chunkZ, &primer);
-        PIXEndNamedEvent();
-    }
+    prepareStructureTerrain(chunkX, chunkZ, &primer);
     if (mGenerateStructures)
     {
         mOutpost->apply(mLevel, chunkX, chunkZ, &primer);

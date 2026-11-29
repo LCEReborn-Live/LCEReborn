@@ -25,6 +25,7 @@
 #include "game/world/generation/OceanRuinFeature.hpp"
 #include "game/world/generation/RandomScatteredLargeFeature.hpp"
 #include "game/world/generation/ShipwreckFeature.hpp"
+#include "game/world/generation/StructureTerrain.hpp"
 #include "game/world/generation/StrongholdFeature.hpp"
 #include "game/world/generation/WoodlandMansionFeature.hpp"
 
@@ -252,6 +253,41 @@ inline bool checkPlacement(World* world, StructureStart* start, int x, int z, bo
 }
 }
 
+inline bool CheckCarvedStructureSurface(MinecraftServer* server)
+{
+    const long long seed = 1;
+    auto* world = WorldgenCheck::createWorld(server, seed, 0);
+    FixedBiomeSource plains(Biome::PLAINS, 0.f);
+    world->testBiomes = &plains;
+    OverworldLevelSource generator(world, seed, false, nullptr);
+    for (int cx = -8; cx <= 8; ++cx)
+        for (int cz = -8; cz <= 8; ++cz)
+        {
+            StructureTerrain density(world, &generator);
+            StructureTerrain carved(world, &generator, StructureTerrain::Stage::CarvedSurface);
+            for (int x = 0; x < 16; ++x)
+                for (int z = 0; z < 16; ++z)
+                {
+                    const int wx = cx * 16 + x, wz = cz * 16 + z;
+                    const auto before = density.surface(wx, wz);
+                    const auto surface = carved.surface(wx, wz);
+                    if (before.ground <= world->getSeaLevel() + 1 || surface.ground >= before.ground - 1)
+                        continue;
+                    std::unique_ptr<LevelChunk> chunk(generator.createChunk(cx, cz));
+                    int actual = 127;
+                    while (actual > 0 && !chunk->getBlockState(x, actual, z)->getMaterial()->blocksMotion())
+                        --actual;
+                    if (surface.ground != actual)
+                        return false;
+                    std::printf("PASS: seed %lld carved column (%d,%d) raw Y=%d, planned and generated Y=%d\n",
+                                seed, wx, wz, before.ground, actual);
+                    return true;
+                }
+        }
+    std::puts("FAIL: expected a carved plains column above sea level");
+    return false;
+}
+
 inline int RunWorldgenAudit()
 {
     using namespace WorldgenCheck;
@@ -273,6 +309,7 @@ inline int RunWorldgenAudit()
     server->mLevels = arrayWithLength<ServerLevel*>(3, true);
     server->setPlayers(new PlayerList(server, nullptr));
 
+    if (!CheckCarvedStructureSurface(server)) return 17;
     const auto begin = std::chrono::steady_clock::now();
     {
         auto* world = createWorld(server, 1, 0);

@@ -23,7 +23,7 @@ static const Connector structure_24_connectors[] = {
 {0,0,0,L"down",L"minecraft:bottom",L"minecraft:bottom",L"minecraft:empty"},
 };
 static const Definition structure_24 = {L"NativeVillage/v1/desert/desert_lamp_1",1,4,1,structure_24_palette,structure_24_blocks,4,structure_24_connectors,1,nullptr,0};
-static const State structure_25_palette[] = {{0,0,0,0},{24,2,0,0},{383,0,0,0},{2,0,0,0},{362,2,0,0},{185,0,0,0},{362,3,9,0},{362,1,9,0},{362,0,9,0},{362,2,9,0},{3,0,0,0},{389,0,0,0}};
+static const State structure_25_palette[] = {{0,0,0,0},{24,2,0,0},{383,0,0,0},{2,0,0,0},{362,2,0,0},{185,0,0,0},{362,3,9,0},{362,1,9,0},{362,0,9,0},{362,2,9,0},{3,0,0,0},{390,0,0,0}};
 static const Block structure_25_blocks[] = {
 {0,4,0,0,nullptr},
 {0,1,0,0,nullptr},
@@ -381,7 +381,7 @@ static const Connector structure_25_connectors[] = {
 {2,0,3,L"up",L"minecraft:bottom",L"minecraft:bottom",L"minecraft:village/common/animals"},
 };
 static const Definition structure_25 = {L"NativeVillage/v1/desert/houses/desert_animal_pen_1",10,6,7,structure_25_palette,structure_25_blocks,350,structure_25_connectors,2,nullptr,0};
-static const State structure_26_palette[] = {{0,0,0,0},{24,2,0,0},{383,0,0,0},{389,0,0,0},{2,0,0,0},{362,1,9,0},{362,2,9,0},{362,3,9,0},{362,2,0,0},{185,0,0,0},{362,0,9,0}};
+static const State structure_26_palette[] = {{0,0,0,0},{24,2,0,0},{383,0,0,0},{390,0,0,0},{2,0,0,0},{362,1,9,0},{362,2,9,0},{362,3,9,0},{362,2,0,0},{185,0,0,0},{362,0,9,0}};
 static const Block structure_26_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -790,7 +790,7 @@ static const Connector structure_26_connectors[] = {
 };
 static const Definition structure_26 = {L"NativeVillage/v1/desert/houses/desert_animal_pen_2",10,6,8,structure_26_palette,structure_26_blocks,400,structure_26_connectors,2,nullptr,0};
 static CompoundTag* structure_27_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"BurnTime", new ShortTag(0)); t->put(L"CookTime", new ShortTag(0)); t->put(L"CookTimeTotal", new ShortTag(0)); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"RecipesUsedSize", new ShortTag(0)); t->put(L"id", new StringTag(L"minecraft:blast_furnace")); return t; }(); }
-static const State structure_27_palette[] = {{0,0,0,0},{12,0,0,0},{24,2,0,0},{352,0,0,0},{389,0,0,0},{391,0,0,0},{195,2,0,0},{195,9,0,0},{190,0,0,0},{50,1,0,0},{362,3,0,0},{362,2,0,0},{77,2,0,0},{50,4,0,0},{1,1,0,0},{356,2,0,0},{370,0,0,0},{321,4,0,0},{356,3,0,0},{50,3,0,0}};
+static const State structure_27_palette[] = {{0,0,0,0},{12,0,0,0},{24,2,0,0},{352,0,0,0},{390,0,0,0},{392,0,0,0},{195,2,0,0},{195,9,0,0},{190,0,0,0},{50,1,0,0},{362,3,0,0},{362,2,0,0},{77,2,0,0},{50,4,0,0},{1,1,0,0},{356,2,0,0},{370,0,0,0},{321,4,0,0},{356,3,0,0},{50,3,0,0}};
 static const Block structure_27_blocks[] = {
 {0,4,0,0,nullptr},
 {0,1,0,0,nullptr},
@@ -1140,7 +1140,7 @@ static const Connector structure_27_connectors[] = {
 };
 static const Definition structure_27 = {L"NativeVillage/v1/desert/houses/desert_armorer_1",7,7,7,structure_27_palette,structure_27_blocks,342,structure_27_connectors,1,nullptr,0};
 static CompoundTag* structure_28_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"BurnTime", new ShortTag(0)); t->put(L"CookTime", new ShortTag(0)); t->put(L"CookTimeTotal", new ShortTag(0)); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"RecipesUsedSize", new ShortTag(0)); t->put(L"id", new StringTag(L"minecraft:smoker")); return t; }(); }
-static const State structure_28_palette[] = {{0,0,0,0},{50,2,0,0},{362,0,0,0},{24,2,0,0},{389,0,0,0},{352,0,0,0},{195,9,0,0},{195,2,0,0},{383,0,0,0},{50,5,0,0},{43,0,0,0},{2,0,0,0},{172,0,0,0},{319,3,0,0},{195,0,0,0}};
+static const State structure_28_palette[] = {{0,0,0,0},{50,2,0,0},{362,0,0,0},{24,2,0,0},{390,0,0,0},{352,0,0,0},{195,9,0,0},{195,2,0,0},{383,0,0,0},{50,5,0,0},{43,0,0,0},{2,0,0,0},{172,0,0,0},{319,3,0,0},{195,0,0,0}};
 static const Block structure_28_blocks[] = {
 {0,1,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -1467,7 +1467,7 @@ static const Connector structure_28_connectors[] = {
 {6,0,6,L"up",L"minecraft:bottom",L"minecraft:bottom",L"minecraft:village/common/butcher_animals"},
 };
 static const Definition structure_28 = {L"NativeVillage/v1/desert/houses/desert_butcher_shop_1",8,5,8,structure_28_palette,structure_28_blocks,319,structure_28_connectors,2,nullptr,0};
-static const State structure_29_palette[] = {{0,0,0,0},{140,0,0,0},{352,0,0,0},{362,3,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{389,0,0,0},{362,2,0,0},{50,3,0,0},{324,0,0,0},{50,4,0,0},{195,8,0,0},{362,1,0,0}};
+static const State structure_29_palette[] = {{0,0,0,0},{140,0,0,0},{352,0,0,0},{362,3,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{390,0,0,0},{362,2,0,0},{50,3,0,0},{324,0,0,0},{50,4,0,0},{195,8,0,0},{362,1,0,0}};
 static const Block structure_29_blocks[] = {
 {0,6,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -1992,7 +1992,7 @@ static const Connector structure_31_connectors[] = {
 };
 static const Definition structure_31 = {L"NativeVillage/v1/desert/houses/desert_farm_2",7,7,10,structure_31_palette,structure_31_blocks,90,structure_31_connectors,1,nullptr,0};
 static CompoundTag* structure_32_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"id", new StringTag(L"minecraft:barrel")); return t; }(); }
-static const State structure_32_palette[] = {{12,0,0,0},{24,2,0,0},{0,0,0,0},{140,0,0,0},{352,0,0,0},{170,8,0,0},{9,0,0,0},{389,8,0,0},{170,4,0,0},{326,3,0,0},{326,1,0,0},{50,2,0,0},{170,0,0,0},{389,0,0,0},{195,9,0,0},{195,2,0,0},{326,5,0,0},{50,4,0,0},{50,3,0,0},{326,4,0,0},{326,2,0,0}};
+static const State structure_32_palette[] = {{12,0,0,0},{24,2,0,0},{0,0,0,0},{140,0,0,0},{352,0,0,0},{170,8,0,0},{9,0,0,0},{390,8,0,0},{170,4,0,0},{326,3,0,0},{326,1,0,0},{50,2,0,0},{170,0,0,0},{390,0,0,0},{195,9,0,0},{195,2,0,0},{326,5,0,0},{50,4,0,0},{50,3,0,0},{326,4,0,0},{326,2,0,0}};
 static const Block structure_32_blocks[] = {
 {0,0,0,0,nullptr},
 {0,1,0,1,nullptr},
@@ -2516,7 +2516,7 @@ static const Connector structure_32_connectors[] = {
 {0,1,6,L"west",L"minecraft:building_entrance",L"minecraft:building_entrance",L"minecraft:empty"},
 };
 static const Definition structure_32 = {L"NativeVillage/v1/desert/houses/desert_fisher_1",8,6,11,structure_32_palette,structure_32_blocks,516,structure_32_connectors,2,nullptr,0};
-static const State structure_33_palette[] = {{0,0,0,0},{50,2,0,0},{352,0,0,0},{24,2,0,0},{12,0,0,0},{389,0,0,0},{195,9,0,0},{195,2,0,0},{389,8,0,0},{140,0,0,0},{362,2,0,0},{330,0,0,0},{195,1,0,0},{65,2,0,0},{391,0,0,0},{50,4,0,0},{383,0,0,0},{50,5,0,0}};
+static const State structure_33_palette[] = {{0,0,0,0},{50,2,0,0},{352,0,0,0},{24,2,0,0},{12,0,0,0},{390,0,0,0},{195,9,0,0},{195,2,0,0},{390,8,0,0},{140,0,0,0},{362,2,0,0},{330,0,0,0},{195,1,0,0},{65,2,0,0},{392,0,0,0},{50,4,0,0},{383,0,0,0},{50,5,0,0}};
 static const Block structure_33_blocks[] = {
 {0,10,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -4037,7 +4037,7 @@ static const Connector structure_35_connectors[] = {
 {3,1,0,L"north",L"minecraft:building_entrance",L"minecraft:building_entrance",L"minecraft:empty"},
 };
 static const Definition structure_35 = {L"NativeVillage/v1/desert/houses/desert_library_1",9,7,5,structure_35_palette,structure_35_blocks,315,structure_35_connectors,2,nullptr,0};
-static const State structure_36_palette[] = {{0,0,0,0},{383,0,0,0},{12,0,0,0},{389,0,0,0},{352,0,0,0},{50,2,0,0},{24,2,0,0},{195,2,0,0},{195,9,0,0},{195,8,0,0},{159,5,0,0},{235,0,0,0},{50,3,0,0},{328,2,0,0},{50,4,0,0},{82,0,0,0}};
+static const State structure_36_palette[] = {{0,0,0,0},{383,0,0,0},{12,0,0,0},{390,0,0,0},{352,0,0,0},{50,2,0,0},{24,2,0,0},{195,2,0,0},{195,9,0,0},{195,8,0,0},{159,5,0,0},{235,0,0,0},{50,3,0,0},{328,2,0,0},{50,4,0,0},{82,0,0,0}};
 static const Block structure_36_blocks[] = {
 {0,2,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -4580,7 +4580,7 @@ static const Definition structure_37 = {L"NativeVillage/v1/desert/houses/desert_
 static CompoundTag* structure_38_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_38_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_38_data_2() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_desert_house")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_38_palette[] = {{12,0,0,0},{0,0,0,0},{309,2,0,0},{309,4,0,0},{352,0,0,0},{389,0,0,0},{391,0,0,0},{309,3,0,0},{26,0,0,0},{50,1,0,0},{26,8,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{65,4,0,0},{362,0,0,0},{50,3,0,0},{389,8,0,0},{26,9,0,0},{309,1,0,0},{50,4,0,0},{26,1,0,0},{362,1,0,0},{54,2,0,0}};
+static const State structure_38_palette[] = {{12,0,0,0},{0,0,0,0},{309,2,0,0},{309,4,0,0},{352,0,0,0},{390,0,0,0},{392,0,0,0},{309,3,0,0},{26,0,0,0},{50,1,0,0},{26,8,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{65,4,0,0},{362,0,0,0},{50,3,0,0},{390,8,0,0},{26,9,0,0},{309,1,0,0},{50,4,0,0},{26,1,0,0},{362,1,0,0},{54,2,0,0}};
 static const Block structure_38_blocks[] = {
 {0,0,0,0,nullptr},
 {0,4,0,1,nullptr},
@@ -5785,7 +5785,7 @@ static const Connector structure_40_connectors[] = {
 };
 static const Definition structure_40 = {L"NativeVillage/v1/desert/houses/desert_small_house_1",6,6,5,structure_40_palette,structure_40_blocks,179,structure_40_connectors,2,nullptr,0};
 static CompoundTag* structure_41_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_41_palette[] = {{12,0,0,0},{389,0,0,0},{383,0,0,0},{0,0,0,0},{352,0,0,0},{391,0,0,0},{389,8,0,0},{50,2,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{171,13,0,0},{50,5,0,0},{24,1,0,0},{26,0,0,0},{26,8,0,0},{140,0,0,0}};
+static const State structure_41_palette[] = {{12,0,0,0},{390,0,0,0},{383,0,0,0},{0,0,0,0},{352,0,0,0},{392,0,0,0},{390,8,0,0},{50,2,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{171,13,0,0},{50,5,0,0},{24,1,0,0},{26,0,0,0},{26,8,0,0},{140,0,0,0}};
 static const Block structure_41_blocks[] = {
 {0,0,0,0,nullptr},
 {0,4,0,1,nullptr},
@@ -6000,7 +6000,7 @@ static const Connector structure_41_connectors[] = {
 };
 static const Definition structure_41 = {L"NativeVillage/v1/desert/houses/desert_small_house_2",7,6,5,structure_41_palette,structure_41_blocks,205,structure_41_connectors,3,nullptr,0};
 static CompoundTag* structure_42_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_42_palette[] = {{12,0,0,0},{24,2,0,0},{362,0,0,0},{352,0,0,0},{0,0,0,0},{389,8,0,0},{362,1,0,0},{362,3,0,0},{140,0,0,0},{50,4,0,0},{362,2,0,0},{391,0,0,0},{309,3,0,0},{389,0,0,0},{195,1,0,0},{195,8,0,0},{26,10,0,0},{26,2,0,0}};
+static const State structure_42_palette[] = {{12,0,0,0},{24,2,0,0},{362,0,0,0},{352,0,0,0},{0,0,0,0},{390,8,0,0},{362,1,0,0},{362,3,0,0},{140,0,0,0},{50,4,0,0},{362,2,0,0},{392,0,0,0},{309,3,0,0},{390,0,0,0},{195,1,0,0},{195,8,0,0},{26,10,0,0},{26,2,0,0}};
 static const Block structure_42_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,1,nullptr},
@@ -6159,7 +6159,7 @@ static const Connector structure_42_connectors[] = {
 static const Definition structure_42 = {L"NativeVillage/v1/desert/houses/desert_small_house_3",5,5,6,structure_42_palette,structure_42_blocks,149,structure_42_connectors,2,nullptr,0};
 static CompoundTag* structure_43_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(9)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_43_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_desert_house")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_43_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{352,0,0,0},{362,0,0,0},{362,2,0,0},{26,9,0,0},{0,0,0,0},{389,8,0,0},{362,3,0,0},{26,1,0,0},{50,4,0,0},{195,8,0,0},{195,1,0,0},{54,3,0,0},{362,1,0,0}};
+static const State structure_43_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{352,0,0,0},{362,0,0,0},{362,2,0,0},{26,9,0,0},{0,0,0,0},{390,8,0,0},{362,3,0,0},{26,1,0,0},{50,4,0,0},{195,8,0,0},{195,1,0,0},{54,3,0,0},{362,1,0,0}};
 static const Block structure_43_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,1,nullptr},
@@ -7031,7 +7031,7 @@ static const Connector structure_45_connectors[] = {
 };
 static const Definition structure_45 = {L"NativeVillage/v1/desert/houses/desert_small_house_6",6,18,5,structure_45_palette,structure_45_blocks,540,structure_45_connectors,2,nullptr,0};
 static CompoundTag* structure_46_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_46_palette[] = {{12,0,0,0},{0,0,0,0},{383,0,0,0},{352,0,0,0},{140,0,0,0},{50,5,0,0},{81,0,0,0},{389,0,0,0},{195,7,0,0},{195,9,0,0},{195,2,0,0},{389,8,0,0},{362,3,0,0},{24,2,0,0},{362,2,0,0},{26,0,0,0},{26,8,0,0}};
+static const State structure_46_palette[] = {{12,0,0,0},{0,0,0,0},{383,0,0,0},{352,0,0,0},{140,0,0,0},{50,5,0,0},{81,0,0,0},{390,0,0,0},{195,7,0,0},{195,9,0,0},{195,2,0,0},{390,8,0,0},{362,3,0,0},{24,2,0,0},{362,2,0,0},{26,0,0,0},{26,8,0,0}};
 static const Block structure_46_blocks[] = {
 {0,0,0,0,nullptr},
 {0,2,0,1,nullptr},
@@ -7313,7 +7313,7 @@ static const Connector structure_46_connectors[] = {
 };
 static const Definition structure_46 = {L"NativeVillage/v1/desert/houses/desert_small_house_7",8,5,7,structure_46_palette,structure_46_blocks,273,structure_46_connectors,2,nullptr,0};
 static CompoundTag* structure_47_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_47_palette[] = {{12,0,0,0},{172,0,0,0},{44,1,0,0},{352,0,0,0},{389,8,0,0},{0,0,0,0},{389,0,0,0},{128,3,0,0},{271,0,0,0},{128,2,0,0},{195,3,0,0},{195,9,0,0},{50,3,0,0},{391,0,0,0},{26,10,0,0},{26,2,0,0},{58,0,0,0}};
+static const State structure_47_palette[] = {{12,0,0,0},{172,0,0,0},{44,1,0,0},{352,0,0,0},{390,8,0,0},{0,0,0,0},{390,0,0,0},{128,3,0,0},{271,0,0,0},{128,2,0,0},{195,3,0,0},{195,9,0,0},{50,3,0,0},{392,0,0,0},{26,10,0,0},{26,2,0,0},{58,0,0,0}};
 static const Block structure_47_blocks[] = {
 {0,0,0,0,nullptr},
 {0,1,0,1,nullptr},
@@ -7446,7 +7446,7 @@ static const Connector structure_47_connectors[] = {
 {1,1,0,L"north",L"minecraft:building_entrance",L"minecraft:building_entrance",L"minecraft:empty"},
 };
 static const Definition structure_47 = {L"NativeVillage/v1/desert/houses/desert_small_house_8",5,5,5,structure_47_palette,structure_47_blocks,125,structure_47_connectors,2,nullptr,0};
-static const State structure_48_palette[] = {{12,0,0,0},{0,0,0,0},{352,0,0,0},{24,2,0,0},{172,0,0,0},{50,4,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{50,1,0,0},{118,3,0,0},{389,0,0,0},{44,9,0,0},{195,8,0,0},{195,6,0,0},{362,0,0,0},{50,2,0,0}};
+static const State structure_48_palette[] = {{12,0,0,0},{0,0,0,0},{352,0,0,0},{24,2,0,0},{172,0,0,0},{50,4,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{50,1,0,0},{118,3,0,0},{390,0,0,0},{44,9,0,0},{195,8,0,0},{195,6,0,0},{362,0,0,0},{50,2,0,0}};
 static const Block structure_48_blocks[] = {
 {0,0,0,0,nullptr},
 {0,7,0,1,nullptr},
@@ -7874,7 +7874,7 @@ static const Connector structure_48_connectors[] = {
 static const Definition structure_48 = {L"NativeVillage/v1/desert/houses/desert_tannery_1",7,10,6,structure_48_palette,structure_48_blocks,419,structure_48_connectors,1,nullptr,0};
 static CompoundTag* structure_49_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"BrewTime", new ShortTag(0)); t->put(L"Fuel", new ByteTag(0)); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"id", new StringTag(L"minecraft:brewing_stand")); return t; }(); }
 static CompoundTag* structure_49_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_temple")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_49_palette[] = {{24,2,0,0},{352,0,0,0},{44,1,0,0},{44,9,0,0},{0,0,0,0},{140,0,0,0},{389,0,0,0},{50,2,0,0},{117,0,0,0},{362,7,0,0},{362,6,0,0},{54,5,0,0},{362,0,0,0},{50,3,0,0},{50,4,0,0},{235,2,0,0},{235,1,0,0},{235,3,0,0},{235,0,0,0}};
+static const State structure_49_palette[] = {{24,2,0,0},{352,0,0,0},{44,1,0,0},{44,9,0,0},{0,0,0,0},{140,0,0,0},{390,0,0,0},{50,2,0,0},{117,0,0,0},{362,7,0,0},{362,6,0,0},{54,5,0,0},{362,0,0,0},{50,3,0,0},{50,4,0,0},{235,2,0,0},{235,1,0,0},{235,3,0,0},{235,0,0,0}};
 static const Block structure_49_blocks[] = {
 {0,0,0,0,nullptr},
 {0,4,0,1,nullptr},
@@ -8651,7 +8651,7 @@ static const Connector structure_49_connectors[] = {
 };
 static const Definition structure_49 = {L"NativeVillage/v1/desert/houses/desert_temple_1",11,7,10,structure_49_palette,structure_49_blocks,769,structure_49_connectors,1,nullptr,0};
 static CompoundTag* structure_50_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"BrewTime", new ShortTag(0)); t->put(L"Fuel", new ByteTag(0)); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"id", new StringTag(L"minecraft:brewing_stand")); return t; }(); }
-static const State structure_50_palette[] = {{12,0,0,0},{362,0,0,0},{0,0,0,0},{140,0,0,0},{50,2,0,0},{362,2,0,0},{352,0,0,0},{362,3,0,0},{389,8,0,0},{362,7,0,0},{362,6,0,0},{389,0,0,0},{44,1,0,0},{44,9,0,0},{117,0,0,0},{391,0,0,0},{240,2,0,0},{240,1,0,0},{240,3,0,0},{240,0,0,0},{50,3,0,0},{50,4,0,0}};
+static const State structure_50_palette[] = {{12,0,0,0},{362,0,0,0},{0,0,0,0},{140,0,0,0},{50,2,0,0},{362,2,0,0},{352,0,0,0},{362,3,0,0},{390,8,0,0},{362,7,0,0},{362,6,0,0},{390,0,0,0},{44,1,0,0},{44,9,0,0},{117,0,0,0},{392,0,0,0},{240,2,0,0},{240,1,0,0},{240,3,0,0},{240,0,0,0},{50,3,0,0},{50,4,0,0}};
 static const Block structure_50_blocks[] = {
 {0,0,0,0,nullptr},
 {0,1,0,1,nullptr},
@@ -9378,7 +9378,7 @@ static const Connector structure_50_connectors[] = {
 };
 static const Definition structure_50 = {L"NativeVillage/v1/desert/houses/desert_temple_2",10,6,12,structure_50_palette,structure_50_blocks,719,structure_50_connectors,1,nullptr,0};
 static CompoundTag* structure_51_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_toolsmith")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_51_palette[] = {{12,0,0,0},{0,0,0,0},{362,2,0,0},{362,0,0,0},{362,3,0,0},{352,0,0,0},{140,0,0,0},{50,2,0,0},{389,0,0,0},{195,2,0,0},{195,9,0,0},{195,8,0,0},{391,0,0,0},{172,0,0,0},{389,8,0,0},{238,0,0,0},{309,3,0,0},{309,1,0,0},{238,3,0,0},{50,1,0,0},{238,2,0,0},{238,1,0,0},{329,0,0,0},{309,4,0,0},{54,3,0,0},{309,2,0,0}};
+static const State structure_51_palette[] = {{12,0,0,0},{0,0,0,0},{362,2,0,0},{362,0,0,0},{362,3,0,0},{352,0,0,0},{140,0,0,0},{50,2,0,0},{390,0,0,0},{195,2,0,0},{195,9,0,0},{195,8,0,0},{392,0,0,0},{172,0,0,0},{390,8,0,0},{238,0,0,0},{309,3,0,0},{309,1,0,0},{238,3,0,0},{50,1,0,0},{238,2,0,0},{238,1,0,0},{329,0,0,0},{309,4,0,0},{54,3,0,0},{309,2,0,0}};
 static const Block structure_51_blocks[] = {
 {0,0,0,0,nullptr},
 {0,2,0,0,nullptr},
@@ -10105,7 +10105,7 @@ static const Connector structure_51_connectors[] = {
 static const Definition structure_51 = {L"NativeVillage/v1/desert/houses/desert_tool_smith_1",9,9,9,structure_51_palette,structure_51_blocks,718,structure_51_connectors,1,nullptr,0};
 static CompoundTag* structure_52_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_weaponsmith")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
 static CompoundTag* structure_52_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"BurnTime", new ShortTag(0)); t->put(L"CookTime", new ShortTag(0)); t->put(L"CookTimeTotal", new ShortTag(0)); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"RecipesUsedSize", new ShortTag(0)); t->put(L"id", new StringTag(L"minecraft:furnace")); return t; }(); }
-static const State structure_52_palette[] = {{24,2,0,0},{352,0,0,0},{389,0,0,0},{0,0,0,0},{362,1,0,0},{54,5,0,0},{44,1,0,0},{44,9,0,0},{325,0,0,0},{50,2,0,0},{362,7,0,0},{362,6,0,0},{362,2,0,0},{4,0,0,0},{61,2,0,0},{11,0,0,0},{383,0,0,0},{101,0,0,0},{140,0,0,0}};
+static const State structure_52_palette[] = {{24,2,0,0},{352,0,0,0},{390,0,0,0},{0,0,0,0},{362,1,0,0},{54,5,0,0},{44,1,0,0},{44,9,0,0},{325,0,0,0},{50,2,0,0},{362,7,0,0},{362,6,0,0},{362,2,0,0},{4,0,0,0},{61,2,0,0},{11,0,0,0},{383,0,0,0},{101,0,0,0},{140,0,0,0}};
 static const Block structure_52_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,0,nullptr},
@@ -12571,7 +12571,7 @@ static const Connector structure_66_connectors[] = {
 };
 static const Definition structure_66 = {L"NativeVillage/v1/desert/town_centers/desert_meeting_point_1",17,6,9,structure_66_palette,structure_66_blocks,118,structure_66_connectors,13,nullptr,0};
 static CompoundTag* structure_67_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"id", new StringTag(L"minecraft:bell")); return t; }(); }
-static const State structure_67_palette[] = {{352,0,0,0},{0,0,0,0},{394,0,0,0},{12,0,0,0},{24,2,0,0},{50,5,0,0},{389,0,0,0},{9,0,0,0},{391,0,0,0},{9,1,0,0}};
+static const State structure_67_palette[] = {{352,0,0,0},{0,0,0,0},{394,0,0,0},{12,0,0,0},{24,2,0,0},{50,5,0,0},{390,0,0,0},{9,0,0,0},{392,0,0,0},{9,1,0,0}};
 static const Block structure_67_blocks[] = {
 {0,0,4,0,nullptr},
 {0,0,5,0,nullptr},
@@ -12987,7 +12987,7 @@ static const Connector structure_67_connectors[] = {
 };
 static const Definition structure_67 = {L"NativeVillage/v1/desert/town_centers/desert_meeting_point_2",12,6,12,structure_67_palette,structure_67_blocks,399,structure_67_connectors,10,nullptr,0};
 static CompoundTag* structure_68_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"id", new StringTag(L"minecraft:bell")); return t; }(); }
-static const State structure_68_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{50,5,0,0},{352,0,0,0},{0,0,0,0},{44,1,0,0},{9,0,0,0},{389,0,0,0},{383,0,0,0},{235,2,0,0},{140,0,0,0},{235,1,0,0},{235,3,0,0},{235,0,0,0},{394,6,0,0},{170,0,0,0},{362,0,0,0},{170,4,0,0},{362,1,0,0}};
+static const State structure_68_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{50,5,0,0},{352,0,0,0},{0,0,0,0},{44,1,0,0},{9,0,0,0},{390,0,0,0},{383,0,0,0},{235,2,0,0},{140,0,0,0},{235,1,0,0},{235,3,0,0},{235,0,0,0},{394,6,0,0},{170,0,0,0},{362,0,0,0},{170,4,0,0},{362,1,0,0}};
 static const Block structure_68_blocks[] = {
 {0,0,3,0,nullptr},
 {0,2,3,1,nullptr},
@@ -13619,7 +13619,7 @@ static const Definition structure_72 = {L"NativeVillage/v1/desert/zombie/houses/
 static CompoundTag* structure_73_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_73_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_73_data_2() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_desert_house")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_73_palette[] = {{12,0,0,0},{0,0,0,0},{309,2,0,0},{309,4,0,0},{352,0,0,0},{389,0,0,0},{391,0,0,0},{309,3,0,0},{26,0,0,0},{50,1,0,0},{26,8,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{65,4,0,0},{362,0,0,0},{50,3,0,0},{389,8,0,0},{26,9,0,0},{309,1,0,0},{50,4,0,0},{26,1,0,0},{362,1,0,0},{54,2,0,0}};
+static const State structure_73_palette[] = {{12,0,0,0},{0,0,0,0},{309,2,0,0},{309,4,0,0},{352,0,0,0},{390,0,0,0},{392,0,0,0},{309,3,0,0},{26,0,0,0},{50,1,0,0},{26,8,0,0},{140,0,0,0},{195,9,0,0},{195,3,0,0},{65,4,0,0},{362,0,0,0},{50,3,0,0},{390,8,0,0},{26,9,0,0},{309,1,0,0},{50,4,0,0},{26,1,0,0},{362,1,0,0},{54,2,0,0}};
 static const Block structure_73_blocks[] = {
 {0,0,0,0,nullptr},
 {0,4,0,1,nullptr},
@@ -14510,7 +14510,7 @@ static const Connector structure_74_connectors[] = {
 };
 static const Definition structure_74 = {L"NativeVillage/v1/desert/zombie/houses/desert_small_house_1",6,6,5,structure_74_palette,structure_74_blocks,179,structure_74_connectors,2,nullptr,0};
 static CompoundTag* structure_75_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_75_palette[] = {{12,0,0,0},{389,0,0,0},{383,0,0,0},{0,0,0,0},{352,0,0,0},{391,0,0,0},{389,8,0,0},{50,2,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{171,13,0,0},{50,5,0,0},{24,1,0,0},{26,0,0,0},{26,8,0,0},{140,0,0,0}};
+static const State structure_75_palette[] = {{12,0,0,0},{390,0,0,0},{383,0,0,0},{0,0,0,0},{352,0,0,0},{392,0,0,0},{390,8,0,0},{50,2,0,0},{24,2,0,0},{195,9,0,0},{195,2,0,0},{171,13,0,0},{50,5,0,0},{24,1,0,0},{26,0,0,0},{26,8,0,0},{140,0,0,0}};
 static const Block structure_75_blocks[] = {
 {0,0,0,0,nullptr},
 {0,4,0,1,nullptr},
@@ -14725,7 +14725,7 @@ static const Connector structure_75_connectors[] = {
 };
 static const Definition structure_75 = {L"NativeVillage/v1/desert/zombie/houses/desert_small_house_2",7,6,5,structure_75_palette,structure_75_blocks,205,structure_75_connectors,3,nullptr,0};
 static CompoundTag* structure_76_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(13)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_76_palette[] = {{12,0,0,0},{24,2,0,0},{362,0,0,0},{352,0,0,0},{0,0,0,0},{389,8,0,0},{362,1,0,0},{362,3,0,0},{140,0,0,0},{50,4,0,0},{362,2,0,0},{391,0,0,0},{309,3,0,0},{389,0,0,0},{195,1,0,0},{195,8,0,0},{26,10,0,0},{26,2,0,0}};
+static const State structure_76_palette[] = {{12,0,0,0},{24,2,0,0},{362,0,0,0},{352,0,0,0},{0,0,0,0},{390,8,0,0},{362,1,0,0},{362,3,0,0},{140,0,0,0},{50,4,0,0},{362,2,0,0},{392,0,0,0},{309,3,0,0},{390,0,0,0},{195,1,0,0},{195,8,0,0},{26,10,0,0},{26,2,0,0}};
 static const Block structure_76_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,1,nullptr},
@@ -14884,7 +14884,7 @@ static const Connector structure_76_connectors[] = {
 static const Definition structure_76 = {L"NativeVillage/v1/desert/zombie/houses/desert_small_house_3",5,5,6,structure_76_palette,structure_76_blocks,149,structure_76_connectors,2,nullptr,0};
 static CompoundTag* structure_77_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(9)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
 static CompoundTag* structure_77_data_1() { return [] { auto* t = new CompoundTag(); t->put(L"Items", [] { auto* t = new ListTag(0); return t; }()); t->put(L"Lock", new StringTag(L"")); t->put(L"LootTable", new StringTag(L"minecraft:chests/village/village_desert_house")); t->put(L"LootTableSeed", new LongTag(0LL)); t->put(L"id", new StringTag(L"minecraft:chest")); return t; }(); }
-static const State structure_77_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{352,0,0,0},{362,0,0,0},{362,2,0,0},{26,9,0,0},{0,0,0,0},{389,8,0,0},{362,3,0,0},{26,1,0,0},{50,4,0,0},{195,8,0,0},{195,1,0,0},{54,3,0,0},{362,1,0,0}};
+static const State structure_77_palette[] = {{12,0,0,0},{24,2,0,0},{172,0,0,0},{352,0,0,0},{362,0,0,0},{362,2,0,0},{26,9,0,0},{0,0,0,0},{390,8,0,0},{362,3,0,0},{26,1,0,0},{50,4,0,0},{195,8,0,0},{195,1,0,0},{54,3,0,0},{362,1,0,0}};
 static const Block structure_77_blocks[] = {
 {0,0,0,0,nullptr},
 {0,3,0,1,nullptr},
@@ -15641,7 +15641,7 @@ static const Connector structure_79_connectors[] = {
 };
 static const Definition structure_79 = {L"NativeVillage/v1/desert/zombie/houses/desert_small_house_6",5,17,5,structure_79_palette,structure_79_blocks,425,structure_79_connectors,2,nullptr,0};
 static CompoundTag* structure_80_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_80_palette[] = {{12,0,0,0},{0,0,0,0},{383,0,0,0},{352,0,0,0},{140,0,0,0},{50,5,0,0},{81,0,0,0},{389,0,0,0},{195,7,0,0},{195,9,0,0},{195,2,0,0},{389,8,0,0},{362,3,0,0},{24,2,0,0},{362,2,0,0},{26,0,0,0},{26,8,0,0}};
+static const State structure_80_palette[] = {{12,0,0,0},{0,0,0,0},{383,0,0,0},{352,0,0,0},{140,0,0,0},{50,5,0,0},{81,0,0,0},{390,0,0,0},{195,7,0,0},{195,9,0,0},{195,2,0,0},{390,8,0,0},{362,3,0,0},{24,2,0,0},{362,2,0,0},{26,0,0,0},{26,8,0,0}};
 static const Block structure_80_blocks[] = {
 {0,0,0,0,nullptr},
 {0,2,0,1,nullptr},
@@ -15923,7 +15923,7 @@ static const Connector structure_80_connectors[] = {
 };
 static const Definition structure_80 = {L"NativeVillage/v1/desert/zombie/houses/desert_small_house_7",8,5,7,structure_80_palette,structure_80_blocks,273,structure_80_connectors,2,nullptr,0};
 static CompoundTag* structure_81_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"color", new IntTag(5)); t->put(L"id", new StringTag(L"minecraft:bed")); return t; }(); }
-static const State structure_81_palette[] = {{12,0,0,0},{172,0,0,0},{44,1,0,0},{352,0,0,0},{389,8,0,0},{0,0,0,0},{389,0,0,0},{128,3,0,0},{271,0,0,0},{128,2,0,0},{195,3,0,0},{195,9,0,0},{50,3,0,0},{391,0,0,0},{26,10,0,0},{26,2,0,0},{58,0,0,0}};
+static const State structure_81_palette[] = {{12,0,0,0},{172,0,0,0},{44,1,0,0},{352,0,0,0},{390,8,0,0},{0,0,0,0},{390,0,0,0},{128,3,0,0},{271,0,0,0},{128,2,0,0},{195,3,0,0},{195,9,0,0},{50,3,0,0},{392,0,0,0},{26,10,0,0},{26,2,0,0},{58,0,0,0}};
 static const Block structure_81_blocks[] = {
 {0,0,0,0,nullptr},
 {0,1,0,1,nullptr},
@@ -18138,7 +18138,7 @@ static const Connector structure_94_connectors[] = {
 };
 static const Definition structure_94 = {L"NativeVillage/v1/desert/zombie/town_centers/desert_meeting_point_1",17,6,9,structure_94_palette,structure_94_blocks,181,structure_94_connectors,9,nullptr,0};
 static CompoundTag* structure_95_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"id", new StringTag(L"minecraft:bell")); return t; }(); }
-static const State structure_95_palette[] = {{0,0,0,0},{352,0,0,0},{394,0,0,0},{12,0,0,0},{24,2,0,0},{50,5,0,0},{389,0,0,0},{9,0,0,0},{391,0,0,0},{9,1,0,0}};
+static const State structure_95_palette[] = {{0,0,0,0},{352,0,0,0},{394,0,0,0},{12,0,0,0},{24,2,0,0},{50,5,0,0},{390,0,0,0},{9,0,0,0},{392,0,0,0},{9,1,0,0}};
 static const Block structure_95_blocks[] = {
 {0,4,0,0,nullptr},
 {0,0,0,0,nullptr},
@@ -18743,7 +18743,7 @@ static const Connector structure_95_connectors[] = {
 };
 static const Definition structure_95 = {L"NativeVillage/v1/desert/zombie/town_centers/desert_meeting_point_2",12,6,12,structure_95_palette,structure_95_blocks,592,structure_95_connectors,6,nullptr,0};
 static CompoundTag* structure_96_data_0() { return [] { auto* t = new CompoundTag(); t->put(L"id", new StringTag(L"minecraft:bell")); return t; }(); }
-static const State structure_96_palette[] = {{0,0,0,0},{50,5,0,0},{24,2,0,0},{172,0,0,0},{12,0,0,0},{44,1,0,0},{352,0,0,0},{9,0,0,0},{383,0,0,0},{389,0,0,0},{235,2,0,0},{235,1,0,0},{140,0,0,0},{235,3,0,0},{394,2,0,0},{235,0,0,0},{170,0,0,0},{362,0,0,0},{170,4,0,0},{362,1,0,0}};
+static const State structure_96_palette[] = {{0,0,0,0},{50,5,0,0},{24,2,0,0},{172,0,0,0},{12,0,0,0},{44,1,0,0},{352,0,0,0},{9,0,0,0},{383,0,0,0},{390,0,0,0},{235,2,0,0},{235,1,0,0},{140,0,0,0},{235,3,0,0},{394,2,0,0},{235,0,0,0},{170,0,0,0},{362,0,0,0},{170,4,0,0},{362,1,0,0}};
 static const Block structure_96_blocks[] = {
 {0,3,0,0,nullptr},
 {0,5,0,0,nullptr},

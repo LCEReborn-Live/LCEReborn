@@ -224,6 +224,7 @@ private:
         int image = -1;
         GLuint texture = 0;
         GLenum target = 0;
+        GLenum internalFormat = Gl::RGBA8;
         bool linear = false;
         bool clamp = false;
         bool named = false;
@@ -293,7 +294,7 @@ private:
     std::string ProgramProperty(const std::string& prefix, const std::string& program) const;
 
     bool WrittenBefore(int buffer, const std::string& program) const;
-    static int SamplerLookup(const std::string& name, const std::string& program, void* user);
+    static int SamplerLookup(const std::string& name, const std::string& program, GLenum type, void* user);
     static int UniformLookup(const std::string& name, void* user);
     static int ImageLookup(const std::string& name, void* user);
 

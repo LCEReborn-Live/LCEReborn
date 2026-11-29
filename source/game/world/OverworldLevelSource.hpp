@@ -46,7 +46,7 @@ public:
     float getHeightFalloff(int x, int z, int* distance);
     void getHeights(int x, int y, int z, arrayWithLength<Biome*>& biomes, arrayWithLength<double>& heights);
     virtual void prepareHeights(int chunkX, int chunkZ, ChunkPrimer* primer);
-    void buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* primer, arrayWithLength<Biome*> biomes);
+    void prepareStructureTerrain(int chunkX, int chunkZ, ChunkPrimer* primer) override;
     virtual LevelChunk* createChunk(int chunkX, int chunkZ);
     virtual void lightChunk(LevelChunk* chunk);
     bool isWater(const BlockPos& pos);
@@ -61,6 +61,7 @@ public:
     static void staticCtor();
 
 private:
+    void buildSurfaces(int chunkX, int chunkZ, ChunkPrimer* primer, arrayWithLength<Biome*> biomes, Random& random);
     Random mRandom;
     Random mPopulationRandom;
     PerlinNoise* mMinLimitNoise;

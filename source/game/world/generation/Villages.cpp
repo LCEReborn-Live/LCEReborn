@@ -97,7 +97,25 @@ const BlockPos* Villages::getHome(const std::wstring& resident) const
     return existing == mHomes.end() ? nullptr : &existing->second;
 }
 
-void Villages::findOrClaimHome(const std::wstring& resident, const BlockPos& origin)
+namespace
+{
+template <class T, class Predicate>
+const T* closestReachable(std::vector<std::pair<double, T>>& candidates, const Predicate& reachable)
+{
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
+    // This runs on the periodic POI search, with a fixed budget even in a
+    // village full of points separated from the resident by walls.
+    const size_t count = std::min<size_t>(8, candidates.size());
+    for (size_t i = 0; i < count; ++i)
+        if (reachable(candidates[i].second))
+            return &candidates[i].second;
+    return nullptr;
+}
+}
+
+void Villages::findOrClaimHome(const std::wstring& resident, const BlockPos& origin, const Reachability& reachable)
 {
     if (resident.empty())
         return;
@@ -110,16 +128,17 @@ void Villages::findOrClaimHome(const std::wstring& resident, const BlockPos& ori
     }
 
     BlockPos nearest;
-    if (findFreeBed(origin, nearest))
+    if (findFreeBed(origin, nearest, nullptr, reachable))
         claimHome(resident, nearest);
 }
 
-bool Villages::findFreeBed(const BlockPos& origin, BlockPos& nearest, Village* village)
+bool Villages::findFreeBed(const BlockPos& origin, BlockPos& nearest, Village* village, const Reachability& reachable)
 {
     std::unordered_set<long long> claimed;
     for (const auto& entry : mHomes)
         claimed.insert(entry.second.compressBlockPos());
 
+    std::vector<std::pair<double, BlockPos>> candidates;
     const int radius = village ? Village::POINT_RANGE : 12;
     double nearestDistance = radius * radius + 1;
     for (int x = -radius; x <= radius; ++x)
@@ -153,13 +172,26 @@ bool Villages::findFreeBed(const BlockPos& origin, BlockPos& nearest, Village* v
                         || !mLevel->isEmptyBlock(pos.above()) || !mLevel->isEmptyBlock(pos.above(2))
                         || !mLevel->isEmptyBlock(footPos.above()) || !mLevel->isEmptyBlock(footPos.above(2))))
                         continue;
-                    nearest = pos;
-                    nearestDistance = distance;
+                    if (reachable)
+                        candidates.emplace_back(distance, pos);
+                    else
+                    {
+                        nearest = pos;
+                        nearestDistance = distance;
+                    }
                 }
             }
         }
     }
 
+    if (reachable)
+    {
+        const auto* match = closestReachable(candidates, reachable);
+        if (!match)
+            return false;
+        nearest = *match;
+        return true;
+    }
     return nearestDistance <= radius * radius;
 }
 
@@ -224,7 +256,7 @@ const Villages::JobSite* Villages::getJobSite(const std::wstring& resident) cons
 }
 
 const Villages::JobSite* Villages::findOrClaimJobSite(const std::wstring& resident, const BlockPos& origin,
-                                                    const Job* required)
+                                                    const Job* required, const Reachability& reachable)
 {
     if (resident.empty())
         return nullptr;
@@ -236,6 +268,7 @@ const Villages::JobSite* Villages::findOrClaimJobSite(const std::wstring& reside
     constexpr int radius = 16;
     double nearestDistance = radius * radius + 1;
     JobSite nearest{};
+    std::vector<std::pair<double, JobSite>> candidates;
     for (int x = -radius; x <= radius; ++x)
     {
         for (int z = -radius; z <= radius; ++z)
@@ -259,12 +292,24 @@ const Villages::JobSite* Villages::findOrClaimJobSite(const std::wstring& reside
                     const auto former = owner->second;
                     releaseJobSite(former);
                 }
-                nearest = {pos, job};
-                nearestDistance = distance;
+                if (reachable)
+                    candidates.emplace_back(distance, JobSite{pos, job});
+                else
+                {
+                    nearest = {pos, job};
+                    nearestDistance = distance;
+                }
             }
         }
     }
-    if (nearestDistance > radius * radius)
+    if (reachable)
+    {
+        const auto* match = closestReachable(candidates, [&](const JobSite& site) { return reachable(site.pos); });
+        if (!match)
+            return nullptr;
+        nearest = *match;
+    }
+    else if (nearestDistance > radius * radius)
         return nullptr;
     mJobSiteOwners.emplace(nearest.pos.compressBlockPos(), resident);
     const auto inserted = mJobSites.emplace(resident, nearest);

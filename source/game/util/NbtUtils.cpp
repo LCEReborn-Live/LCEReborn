@@ -17,6 +17,7 @@
 #include "game/world/block/Property.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "game/world/block/DefaultedMappedRegistry.hpp"
+#include "game/world/block/DecorativeStone.hpp"
 #include "game/world/block/PlanksBlock.hpp"
 #include "game/world/block/SandStoneBlock.hpp"
 #include "game/world/block/StoneBlock.hpp"
@@ -103,14 +104,13 @@ void NbtUtils::mapToBlock(std::wstring& name, int& data, bool flattened)
         {L"wall_torch", L"torch", 0},
         {L"dead_bush", L"deadbush", 0}, {L"terracotta", L"hardened_clay", 0},
         {L"dark_oak_log", L"log2", 1}, {L"dark_oak_slab", L"wooden_slab", 5},
-        {L"birch_planks", L"planks", 2}, {L"mossy_cobblestone_slab", L"decorative_slab_1", 3},
+        {L"birch_planks", L"planks", 2},
         {L"mossy_cobblestone_wall", L"cobblestone_wall", 1},
         {L"illager_captain_wall_banner", L"wall_banner", 0},
         {L"granite", L"stone", 1}, {L"cobblestone_stairs", L"stone_stairs", 0},
         {L"oak_slab", L"wooden_slab", 0}, {L"spruce_slab", L"wooden_slab", 1},
         {L"acacia_slab", L"wooden_slab", 4}, {L"smooth_stone_slab", L"stone_slab", 0},
         {L"sandstone_slab", L"stone_slab", 1}, {L"cobblestone_slab", L"stone_slab", 3},
-        {L"diorite_slab", L"decorative_slab_1", 3}, {L"smooth_sandstone_slab", L"decorative_slab_1", 7},
         {L"melon", L"melon_block", 0},
         {L"attached_melon_stem", L"melon_stem", 7}, {L"dandelion", L"yellow_flower", 0},
         {L"poppy", L"red_flower", 0}, {L"oxeye_daisy", L"red_flower", 8},
@@ -124,6 +124,25 @@ void NbtUtils::mapToBlock(std::wstring& name, int& data, bool flattened)
         {
             name = std::wstring(L"minecraft:") + alias.to;
             data = alias.data;
+            return;
+        }
+    }
+    constexpr wchar_t namespacePrefix[] = L"minecraft:";
+    constexpr wchar_t slabSuffix[] = L"_slab";
+    constexpr size_t prefixSize = sizeof(namespacePrefix) / sizeof(wchar_t) - 1;
+    constexpr size_t suffixSize = sizeof(slabSuffix) / sizeof(wchar_t) - 1;
+    if (flattened && name.size() > prefixSize + suffixSize && name.compare(0, prefixSize, namespacePrefix) == 0
+        && name.compare(name.size() - suffixSize, suffixSize, slabSuffix) == 0)
+    {
+        auto material = name.substr(prefixSize, name.size() - prefixSize - suffixSize);
+        if (material == L"stone")
+            material = L"normal_stone"; // "stone_slab" is smooth stone only in the legacy registry.
+        for (int index = 0; index < DecorativeStone::StairCount; ++index)
+        {
+            if (material != DecorativeStone::materials[index].id)
+                continue;
+            name = L"minecraft:decorative_slab_" + std::to_wstring(1 + index / DecorativeStone::SlabTypesPerBlock);
+            data = index % DecorativeStone::SlabTypesPerBlock;
             return;
         }
     }

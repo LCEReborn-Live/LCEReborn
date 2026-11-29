@@ -18,7 +18,8 @@ public:
         bool flooded;
     };
 
-    StructureTerrain(Level* level, GenericOverworldLevelSource* source);
+    enum class Stage { Heights, CarvedSurface };
+    StructureTerrain(Level* level, GenericOverworldLevelSource* source, Stage stage = Stage::Heights);
     ~StructureTerrain();
     Surface surface(int x, int z);
 
@@ -27,6 +28,7 @@ private:
 
     Level* mLevel;
     GenericOverworldLevelSource* mSource;
+    Stage mStage;
     std::map<long long, std::unique_ptr<ChunkPrimer>> mPrimers;
     std::map<std::pair<int, int>, Surface> mSurfaces;
 };

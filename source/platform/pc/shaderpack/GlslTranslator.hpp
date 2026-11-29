@@ -11,7 +11,8 @@ enum ShaderStage
     ShaderStage_Vertex,
     ShaderStage_Geometry,
     ShaderStage_Fragment,
-    ShaderStage_Count
+    ShaderStage_Count,
+    ShaderStage_Compute // Kept outside the graphics-stage arrays.
 };
 
 struct GlslUsage

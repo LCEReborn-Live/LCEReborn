@@ -606,6 +606,46 @@ inline int checkVillagerTradeProgress(ServerLevel& level)
     return 0;
 }
 
+inline int CheckReachableVillagePOI(Level& level)
+{
+    for (int x = 0; x < 16; ++x)
+        for (int z = 0; z < 16; ++z)
+            level.setBlock(BlockPos(x, 79, z), Blocks::stone->defaultBlockState(), 0, false);
+
+    // A nearer room has a roof and no opening; the farther bed and workplace
+    // are on the same walkable floor as the resident.
+    for (int x = 5; x <= 8; ++x)
+        for (int z = 6; z <= 9; ++z)
+            for (int y = 80; y <= 83; ++y)
+                if (x == 5 || x == 8 || z == 6 || z == 9 || y == 83)
+                    level.setBlock(BlockPos(x, y, z), Blocks::stone->defaultBlockState(), 0, false);
+    const BlockPos nearBed(6, 80, 8), farBed(3, 80, 13), nearWork(7, 80, 7), farWork(2, 80, 12);
+    const auto* bed = Blocks::bed->defaultBlockState()->setValue<const Direction*>(BedBlock::FACING, Direction::SOUTH);
+    for (const auto& pos : {nearBed, farBed})
+    {
+        level.setBlock(pos.north(), bed->setValue<const BedBlock::Part*>(BedBlock::PART, &gBedFoot), 0, false);
+        level.setBlock(pos, bed->setValue<const BedBlock::Part*>(BedBlock::PART, &gBedHead), 0, false);
+    }
+    for (const auto& pos : {nearWork, farWork})
+        level.setBlock(pos, Blocks::composter->defaultBlockState(), 0, false);
+    auto villager = boost::shared_ptr<Villager>(new Villager(&level));
+    villager->setPos(3.5, 80, 7.5);
+    villager->mOnGround = true;
+    level.getLevelData()->setDayTime(2000);
+    villager->customServerAiStep();
+    const auto villages = level.getVillages();
+    const auto* home = villages->getHome(villager->getUUID());
+    const auto* work = villages->getJobSite(villager->getUUID());
+    if (!home || *home != farBed || !work || work->pos != farWork)
+    {
+        std::printf("FAIL: closed room POIs, selected bed z=%d and workplace z=%d\n",
+                    home ? home->z : -1, work ? work->pos.z : -1);
+        return 65;
+    }
+    std::puts("PASS: villagers select a reachable farther bed and job site over the closed room");
+    return 0;
+}
+
 inline int RunVillagerHomeRegression()
 {
     auto* textures = Minecraft::GetInstance()->mTextures;
@@ -647,5 +687,7 @@ inline int RunVillagerHomeRegression()
     if (boundariesResult)
         return boundariesResult;
     const int scheduleResult = checkVillagerScheduleAndTrades(*world);
-    return scheduleResult ? scheduleResult : checkVillagerTradeProgress(*world);
+    if (scheduleResult) return scheduleResult;
+    if (const int tradeResult = checkVillagerTradeProgress(*world)) return tradeResult;
+    return CheckReachableVillagePOI(*world);
 }

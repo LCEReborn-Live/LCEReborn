@@ -6,13 +6,18 @@
 #include "game/world/chunk/ChunkPrimer.hpp"
 #include "game/world/generation/StructureTerrain.hpp"
 
+void GenericOverworldLevelSource::prepareStructureTerrain(int chunkX, int chunkZ, ChunkPrimer* primer)
+{
+    prepareHeights(chunkX, chunkZ, primer);
+}
+
 bool GenericOverworldLevelSource::isFlat()
 {
     return false;
 }
 
-StructureTerrain::StructureTerrain(Level* level, GenericOverworldLevelSource* source)
-    : mLevel(level), mSource(source)
+StructureTerrain::StructureTerrain(Level* level, GenericOverworldLevelSource* source, Stage stage)
+    : mLevel(level), mSource(source), mStage(stage)
 {
 }
 
@@ -43,7 +48,10 @@ StructureTerrain::Surface StructureTerrain::sample(int x, int z)
     if (!primer)
     {
         primer = std::make_unique<ChunkPrimer>(true, arrayWithLength<unsigned short>(65536, true));
-        mSource->prepareHeights(chunk.x, chunk.z, primer.get());
+        if (mStage == Stage::CarvedSurface)
+            mSource->prepareStructureTerrain(chunk.x, chunk.z, primer.get());
+        else
+            mSource->prepareHeights(chunk.x, chunk.z, primer.get());
     }
     const int localX = x & 15;
     const int localZ = z & 15;

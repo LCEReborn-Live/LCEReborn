@@ -55,6 +55,12 @@ bool isTower(const std::wstring& name)
     return name == L"watchtower" || name == L"watchtower_overgrown";
 }
 
+bool needsGroundPad(const std::wstring& name)
+{
+    return name == L"feature_cage1" || name == L"feature_cage2"
+        || name == L"feature_tent1" || name == L"feature_tent2";
+}
+
 const StructureTemplate* getTemplate(StructureManager& manager, const std::wstring& name)
 {
     if (const auto* custom = manager.getNamed(localPrefix + name))
@@ -98,6 +104,47 @@ public:
         mBoundingBox = mTemplate->getTransformedBounds(mOrigin, Mirror::NONE, mRotation);
     }
 
+    void includeFoundation()
+    {
+        // The existing serialized bounding box carries the foundation extent.
+        // Older pieces have y0 == mOrigin.y and retain their original support.
+        mBoundingBox->y0 = mOrigin.y - (isTower(mName) ? 3 : 1);
+        if (isTower(mName))
+        {
+            const auto end = worldPos(BlockPos(7, -3, 15));
+            mBoundingBox->x0 = std::min(mBoundingBox->x0, end.x);
+            mBoundingBox->x1 = std::max(mBoundingBox->x1, end.x);
+            mBoundingBox->z0 = std::min(mBoundingBox->z0, end.z);
+            mBoundingBox->z1 = std::max(mBoundingBox->z1, end.z);
+        }
+    }
+
+    // The 15x15 stock towers share the same ground-floor opening. Check the
+    // actual template (including custom replacements) before adding an approach.
+    bool hasTowerEntrance() const
+    {
+        if (mTemplate->getSize().x != 15 || mTemplate->getSize().z != 15)
+            return false;
+        bool floor = false;
+        for (const auto* entry : mTemplate->getBlocks())
+        {
+            const auto& pos = entry->mPos;
+            if (pos.x != 7 || pos.z < 12 || pos.y > 2
+                || !entry->mState->getMaterial()->blocksMotion())
+                continue;
+            if (pos.z == 12 && pos.y == 0)
+                floor = true;
+            else
+                return false;
+        }
+        return floor;
+    }
+
+    BlockPos worldPos(const BlockPos& pos) const
+    {
+        return StructureTemplate::transform(pos, Mirror::NONE, mRotation).offset(mOrigin);
+    }
+
     static StructurePiece* create() { return new OutpostPiece(); }
     EStructurePiece GetType() override { return eStructurePiece_OutpostTemplate; }
 
@@ -128,20 +175,44 @@ public:
         settings.setRotation(mRotation)->setBoundingBox(clip)->setIgnoreEntities(!embeddedGolem)
             ->setIgnoreBlock(Blocks::structure_void);
 
-        for (const auto* entry : mTemplate->getBlocks())
+        const bool plannedFoundation = mBoundingBox->y0 < mOrigin.y;
+        if (plannedFoundation && needsGroundPad(mName))
         {
-            if (entry->mPos.y != 0 || !entry->mState->getMaterial()->blocksMotion())
-                continue;
-            auto under = worldPos(entry->mPos).below();
-            if (!clip->isInside(under))
-                continue;
+            // Level only the area between the feet of the structure. Filling
+            // the gaps between supports gives the tent/cage a single floor.
+            int x0 = mTemplate->getSize().x, z0 = mTemplate->getSize().z;
+            int x1 = -1, z1 = -1;
+            for (const auto* entry : mTemplate->getBlocks())
+                if (entry->mPos.y == 0 && entry->mState->getMaterial()->blocksMotion())
+                {
+                    x0 = std::min(x0, entry->mPos.x);
+                    x1 = std::max(x1, entry->mPos.x);
+                    z0 = std::min(z0, entry->mPos.z);
+                    z1 = std::max(z1, entry->mPos.z);
+                }
+            for (int x = x0; x <= x1; ++x)
+                for (int z = z0; z <= z1; ++z)
+                {
+                    const auto pos = worldPos(BlockPos(x, -1, z));
+                    if (!clip->isInside(pos) || world->getBlockState(pos)->getMaterial()->blocksMotion())
+                        continue;
+                    // Choose the cap from the block under this column, within
+                    // the current chunk, so crossing a seam cannot change it.
+                    auto* cap = world->getBlockState(pos.below())->getBlock();
+                    if (cap != Blocks::grass && cap != Blocks::sand && cap != Blocks::gravel)
+                        cap = Blocks::dirt;
+                    world->setBlock(pos, cap->defaultBlockState(), Block::UPDATE_CLIENTS, false);
+                }
+        }
+        else if (!plannedFoundation || isTower(mName))
+        {
             const auto* fill = (isTower(mName) ? Blocks::cobblestone : Blocks::dirt)->defaultBlockState();
-            for (int depth = 0; depth < 12 && under.y > 1; ++depth, under = under.below())
-            {
-                if (world->getBlockState(under)->getMaterial()->blocksMotion())
-                    break;
-                world->setBlock(under, fill, Block::UPDATE_CLIENTS, false);
-            }
+            for (const auto* entry : mTemplate->getBlocks())
+                if (entry->mPos.y == 0 && entry->mState->getMaterial()->blocksMotion())
+                    fillSupport(*world, *clip, worldPos(entry->mPos).below(), fill, plannedFoundation ? 3 : 12);
+            if (plannedFoundation)
+                for (int z = 13; z <= 15; ++z)
+                    fillSupport(*world, *clip, worldPos(BlockPos(7, 12 - z, z)), fill, 3);
         }
 
         mTemplate->placeInWorld(world, mOrigin, &settings, Block::UPDATE_CLIENTS);
@@ -190,9 +261,16 @@ public:
     }
 
 private:
-    BlockPos worldPos(const BlockPos& pos) const
+    static void fillSupport(Level& world, BoundingBox& clip, BlockPos pos, const BlockState* state, int depth)
     {
-        return StructureTemplate::transform(pos, Mirror::NONE, mRotation).offset(mOrigin);
+        if (!clip.isInside(pos))
+            return;
+        for (; depth > 0 && pos.y > 1; --depth, pos = pos.below())
+        {
+            if (world.getBlockState(pos)->getMaterial()->blocksMotion())
+                break;
+            world.setBlock(pos, state, Block::UPDATE_CLIENTS, false);
+        }
     }
 
     void populateTower(Level& world, BoundingBox& clip)
@@ -248,24 +326,45 @@ std::unique_ptr<OutpostPiece> makePiece(StructureManager& manager, StructureTerr
     if (box->x0 < -limit + 2 || box->z0 < -limit + 2 || box->x1 >= limit - 2 || box->z1 >= limit - 2)
         return nullptr;
 
-    std::vector<int> ground;
+    int minGround = world.getMaxBuildHeight(), maxGround = 0;
     for (int x = box->x0; x <= box->x1; ++x)
         for (int z = box->z0; z <= box->z1; ++z)
         {
             const auto surface = terrain.surface(x, z);
             if (surface.flooded || surface.ground < 5)
                 return nullptr;
-            ground.push_back(surface.ground);
+            minGround = std::min(minGround, surface.ground);
+            maxGround = std::max(maxGround, surface.ground);
         }
 
-    std::sort(ground.begin(), ground.end());
-    if (ground.back() - ground.front() > 3)
+    const bool tower = isTower(name);
+    const int maxRelief = tower ? 3 : (needsGroundPad(name) ? 1 : 0);
+    if (maxGround - minGround > maxRelief)
         return nullptr;
-    // Outpost templates start with posts/props, not a buried ground layer.
-    center.y = ground.back() + 1;
+
+    center.y = maxGround + 1;
     if (center.y + structure->getSize().y > world.getMaxBuildHeight())
         return nullptr;
-    return std::make_unique<OutpostPiece>(name, structure, center, rotation);
+    piece = std::make_unique<OutpostPiece>(name, structure, center, rotation);
+    if (tower)
+    {
+        if (!piece->hasTowerEntrance())
+            return nullptr;
+        int last = center.y; // floor of the opening at local (7, 0, 12)
+        for (int z = 13; z <= 16; ++z)
+        {
+            const auto pos = piece->worldPos(BlockPos(7, 0, z));
+            if (pos.x < -limit + 1 || pos.z < -limit + 1 || pos.x >= limit - 1 || pos.z >= limit - 1)
+                return nullptr;
+            const auto surface = terrain.surface(pos.x, pos.z);
+            const int ground = z == 16 ? surface.ground : std::max(surface.ground, center.y + 12 - z);
+            if (surface.flooded || surface.ground < center.y - 4 || std::abs(ground - last) > 1)
+                return nullptr;
+            last = ground;
+        }
+    }
+    piece->includeFoundation();
+    return piece;
 }
 
 class OutpostStart : public StructureStart
@@ -276,7 +375,7 @@ public:
         : StructureStart(cx, cz)
     {
         auto* manager = world.getLevelStorage()->getStructureManager();
-        StructureTerrain terrain(&world, source);
+        StructureTerrain terrain(&world, source, StructureTerrain::Stage::CarvedSurface);
         const BlockPos center(cx * 16 + 8, 0, cz * 16 + 8);
         auto* rotation = Rotation::VALUES[random.nextInt(4)];
         const bool overgrown = random.nextInt(5) == 0;
@@ -303,8 +402,26 @@ public:
         {
             const auto& side = sides[(step + firstSide) % 4];
             const auto plot = center.offset(side[0] * distance, 0, side[1] * distance);
-            auto piece = makePiece(*manager, terrain, world, buildings[added], plot,
-                                   Rotation::VALUES[random.nextInt(4)]);
+            auto* partRotation = Rotation::VALUES[random.nextInt(4)];
+            std::unique_ptr<OutpostPiece> piece;
+            for (int radius = 0; radius <= 4 && !piece; radius += 2)
+                for (int dx = -radius; dx <= radius && !piece; dx += 2)
+                    for (int dz = -radius; dz <= radius && !piece; dz += 2)
+                    {
+                        if (std::max(std::abs(dx), std::abs(dz)) != radius)
+                            continue;
+                        auto candidate = makePiece(*manager, terrain, world, buildings[added],
+                                                   plot.offset(dx, 0, dz), partRotation);
+                        if (!candidate)
+                            continue;
+                        const auto* bounds = candidate->getBoundingBox();
+                        const bool overlaps = std::any_of(mPieces.begin(), mPieces.end(), [&](auto* previous) {
+                            return previous->getBoundingBox()->intersects(bounds->x0 - 1, bounds->z0 - 1,
+                                                                          bounds->x1 + 1, bounds->z1 + 1);
+                        });
+                        if (!overlaps)
+                            piece = std::move(candidate);
+                    }
             if (piece)
             {
                 mPieces.push_back(piece.release());

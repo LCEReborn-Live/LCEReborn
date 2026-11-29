@@ -39,23 +39,22 @@ public:
         delete mLeg3;
 
         mHead = new ModelPartSkin(this, 0, 6, nullptr);
-        // Keep the neck inside the shoulders to avoid coplanar fur faces.
-        mHead->addBox(-6.5f, -6.0f, -5.0f, 13, 10, 9, -0.3f);
-        mHead->texOffs(45, 16)->addBox(-3.5f, -1.0f, -6.25f, 7, 5, 2, 0.0f);
-        mHead->texOffs(43, 0)->addBox(-6.0f, -8.0f, -3.0f, 4, 3, 1, 0.0f);
-        mHead->texOffs(51, 0)->addBox(2.0f, -8.0f, -3.0f, 4, 3, 1, 0.0f);
-        mHead->setPos(0.0f, 11.25f, -8.75f);
-        mHead->setWorldPos(0.0f, 11.25f, -8.75f);
+        mHead->addBox(-6.5f, -5.0f, -4.0f, 13, 10, 9, 0.0f);
+        mHead->texOffs(45, 16)->addBox(-3.5f, 0.0f, -6.0f, 7, 5, 2, 0.0f);
+        mHead->texOffs(52, 25)->addBox(-8.5f, -8.0f, -1.0f, 5, 4, 1, 0.0f);
+        mHead->texOffs(52, 25)->addBox(3.5f, -8.0f, -1.0f, 5, 4, 1, 0.0f);
+        mHead->setPos(0.0f, 11.5f, -17.0f);
+        mHead->setWorldPos(0.0f, 11.5f, -17.0f);
 
         mBody = new ModelPartSkin(this, 0, 25, nullptr);
-        mBody->addBox(-6.5f, -9.0f, -6.5f, 13, 18, 13, 0.0f);
-        mBody->setPos(0.0f, 12.25f, 2.0f);
-        mBody->setWorldPos(0.0f, 12.25f, 2.0f);
+        mBody->addBox(-9.5f, -13.0f, -6.5f, 19, 26, 13, 0.0f);
+        mBody->setPos(0.0f, 10.0f, 0.0f);
+        mBody->setWorldPos(0.0f, 10.0f, 0.0f);
 
-        mLeg0 = createLeg(-4.5f, 8.0f);
-        mLeg1 = createLeg(4.5f, 8.0f);
-        mLeg2 = createLeg(-4.5f, -5.0f);
-        mLeg3 = createLeg(4.5f, -5.0f);
+        mLeg0 = createLeg(-5.5f, 9.0f);
+        mLeg1 = createLeg(5.5f, 9.0f);
+        mLeg2 = createLeg(-5.5f, -9.0f);
+        mLeg3 = createLeg(5.5f, -9.0f);
         mYHeadOffs = 10.0f;
         mZHeadOffs = 4.0f;
         compileSkinnedDrawlist();
@@ -73,34 +72,33 @@ public:
 
         const auto panda = boost::static_pointer_cast<Panda>(entity);
         const auto pose = panda->getPose();
-        const float partial = age - std::floor(age);
-        const float blend = ease(panda->getSittingProgress(partial));
-        const auto seated = [blend](float from, float to) { return from + (to - from) * blend; };
-        const float chew = pose == Panda::Eating ? chewMotion(*panda, partial) : 0.0f;
-        const bool scared = pose == Panda::Scared;
-
-        mBody->mY = seated(mBody->mY, 13.8f);
-        mBody->mZ = seated(mBody->mZ, 1.8f);
-        mBody->mXRot = seated(mBody->mXRot, -0.10f);
-        mHead->mY = seated(mHead->mY, 1.9f + 0.43f * chew);
-        mHead->mZ = seated(mHead->mZ, -6.0f);
-        mHead->mXRot = seated(mHead->mXRot, scared ? 0.35f : 0.04f + 0.12f * chew);
-        if (pose == Panda::Eating)
-            mHead->mYRot = seated(mHead->mYRot, mHead->mYRot * 0.22f);
-        for (ModelPart* leg : {mLeg0, mLeg1})
+        const float partial = Mth::clamp(age - static_cast<float>(panda->mTickCount), 0.0f, 1.0f);
+        const float blend = Mth::clamp(panda->getSittingProgress(partial), 0.0f, 1.0f);
+        // Java 1.14.4 PandaModel: these are local rotations. PandaRenderer
+        // supplies the whole-entity sitting rotation; joint origins stay fixed.
+        mLeg0->mZRot = 0.5707964f * blend;
+        mLeg1->mZRot = -0.5707964f * blend;
+        mLeg2->mZRot = -0.27079642f * blend;
+        mLeg3->mZRot = 0.27079642f * blend;
+        if (blend > 0.0f)
         {
-            leg->mX = seated(leg->mX, std::copysign(6.1f, leg->mX));
-            leg->mY = seated(leg->mY, 20.7f);
-            leg->mZ = seated(leg->mZ, -0.7f);
-            leg->mXRot = seated(leg->mXRot, -1.56f);
-            leg->mYRot = -std::copysign(0.31f, leg->mX) * blend;
-        }
-        for (ModelPart* leg : {mLeg2, mLeg3})
-        {
-            if (!scared) leg->mX = seated(leg->mX, std::copysign(3.8f, leg->mX));
-            leg->mY = seated(leg->mY, 8.6f - 0.65f * chew);
-            leg->mZ = seated(leg->mZ, -1.2f);
-            leg->mXRot = seated(leg->mXRot, scared ? -2.1f : -1.49f - 0.23f * chew);
+            mBody->mXRot = blendAngle(mBody->mXRot, 1.7407963f, blend);
+            float headPitch = 1.5707964f;
+            float frontPitch = 0.0f;
+            if (pose == Panda::Eating)
+            {
+                const float chew = std::sin(age * 0.6f);
+                headPitch += 0.2f * chew;
+                frontPitch = -0.4f - 0.2f * chew;
+            }
+            else if (pose == Panda::Scared)
+            {
+                headPitch = 2.1707964f;
+                frontPitch = -0.9f;
+            }
+            mHead->mXRot = blendAngle(mHead->mXRot, headPitch, blend);
+            mLeg2->mXRot = blendAngle(mLeg2->mXRot, frontPitch, blend);
+            mLeg3->mXRot = blendAngle(mLeg3->mXRot, frontPitch, blend);
         }
 
         const float lying = ease(panda->getLyingProgress(partial));
@@ -130,7 +128,7 @@ public:
     {
         const auto panda = boost::static_pointer_cast<Panda>(entity);
         const Panda::Pose pose = panda->getPose();
-        const float partial = age - std::floor(age);
+        const float partial = Mth::clamp(age - static_cast<float>(panda->mTickCount), 0.0f, 1.0f);
         const float time = panda->getPoseAge() + partial;
         const float lying = ease(panda->getLyingProgress(partial));
         GlStateManager::pushMatrix();
@@ -165,14 +163,10 @@ public:
         if (pose == Panda::Eating)
         {
             const auto bamboo = not_null_ptr<ItemInstance>(new ItemInstance(Items::bamboo));
-            const float chew = chewMotion(*panda, partial);
-            const float reach = 8.8f;
-            const float handY = mLeg2->mY + std::cos(mLeg2->mXRot) * reach;
-            const float handZ = mLeg2->mZ + std::sin(mLeg2->mXRot) * reach;
-            GlStateManager::translatef(0.0f, (handY + 0.65f) * scale, (handZ - 1.7f) * scale);
-            GlStateManager::rotatef(47.0f + 2.0f * chew, 0.0f, 0.0f, 1.0f);
-            GlStateManager::scalef(0.34f, 0.34f, 0.34f);
-            Minecraft::GetInstance()->getItemRenderer()->renderStatic(bamboo, panda, ItemTransforms::FIXED,
+            // Java PandaHoldsItemLayer uses the same phase as the head and paws.
+            const float chew = std::sin(age * 0.6f);
+            GlStateManager::translatef(0.1f, 1.4f - 0.09f * chew, -0.8f - 0.2f * chew);
+            Minecraft::GetInstance()->getItemRenderer()->renderStatic(bamboo, panda, ItemTransforms::GROUND,
                                                                       1.0f, false, nullptr);
         }
         GlStateManager::popMatrix();
@@ -222,18 +216,19 @@ private:
         GlStateManager::translatef(0.0f, -pivot * scale, 0.0f);
     }
 
-    static float chewMotion(const Panda& panda, float partial)
+    static float blendAngle(float from, float to, float blend)
     {
-        const float phase = (panda.getPoseAge() + partial) / Panda::ChewInterval;
-        return 0.5f + 0.5f * std::cos(phase * 2.0f * Mth::PI);
+        float delta = std::fmod(to - from + Mth::PI, 2.0f * Mth::PI);
+        if (delta < 0.0f) delta += 2.0f * Mth::PI;
+        return from + (delta - Mth::PI) * blend;
     }
 
     ModelPartSkin* createLeg(float x, float z)
     {
         auto* leg = new ModelPartSkin(this, 40, 0, nullptr);
-        leg->addBox(-3.0f, 0.0f, -3.0f, 6, 9, 6, -0.5f);
-        leg->setWorldPos(x, 15.5f, z);
-        leg->setPos(x, 15.5f, z);
+        leg->addBox(-3.0f, 0.0f, -3.0f, 6, 9, 6, 0.0f);
+        leg->setWorldPos(x, 15.0f, z);
+        leg->setPos(x, 15.0f, z);
         return leg;
     }
 };
@@ -257,4 +252,19 @@ const ResourceLocation* PandaRenderer::getTextureLocation(boost::shared_ptr<Enti
 Model* PandaRenderer::createModel(const ModelDefinition& definition)
 {
     return new PandaModel(definition);
+}
+
+void PandaRenderer::setupRotations(boost::shared_ptr<LivingEntity>& entity, float age, float yaw, float partialTick)
+{
+    MobRenderer::setupRotations(entity, age, yaw, partialTick);
+    const auto panda = boost::static_pointer_cast<Panda>(entity);
+    const float sitting = Mth::clamp(panda->getSittingProgress(partialTick), 0.0f, 1.0f);
+    if (sitting > 0.0f)
+    {
+        // Apply before LivingEntityRenderer's model-space flip and translation,
+        // exactly as Java 1.14.4 PandaRenderer does for the sitting pose.
+        GlStateManager::translatef(0.0f, 0.8f * sitting, 0.0f);
+        GlStateManager::rotatef(90.0f * sitting, 1.0f, 0.0f, 0.0f);
+        GlStateManager::translatef(0.0f, -sitting, 0.0f);
+    }
 }

@@ -6,7 +6,9 @@
 #include "game/client/render/EntityRenderDispatcher.hpp"
 #include "game/client/render/LivingEntityRenderer.hpp"
 #include "game/client/render/Model.hpp"
+#include "game/client/render/ModelPart.hpp"
 #include "game/client/render/ParrotRenderer.hpp"
+#include "game/client/render/PlayerModel.hpp"
 #include "game/client/render/TexturePack.hpp"
 #include "game/core/GlStateManager.hpp"
 #include "game/data/CompoundTag.hpp"
@@ -26,13 +28,13 @@ EntityRidingShoulderLayer::DataContainer::DataContainer(std::wstring name, Livin
     mEntityType = entityType;
 }
 
-EntityRidingShoulderLayer::EntityRidingShoulderLayer(EntityRenderDispatcher* dispatcher)
+EntityRidingShoulderLayer::EntityRidingShoulderLayer(EntityRenderDispatcher* dispatcher, const PlayerModel* playerModel)
+    : mPlayerModel(playerModel)
 {
     mLeftModel = NULL;
     mRightModel = NULL;
     mLeftEntityType = 0;
     mRightEntityType = 0;
-    mDispatcher = dispatcher;
     mParrotRenderer = new ParrotRenderer(dispatcher);
 }
 
@@ -62,6 +64,8 @@ EntityRidingShoulderLayer::DataContainer EntityRidingShoulderLayer::renderShould
     renderer->bindTexture(&texture);
     GlStateManager::pushMatrix();
     float offsetY = entity->isSneaking() ? -1.3f : -1.5f;
+    if (mPlayerModel->mSitting && !mPlayerModel->mRiding && !mPlayerModel->mCrouching && !entity->isFallFlying())
+        offsetY += mPlayerModel->mBody->mY * scale;
     float offsetX = left ? 0.4f : -0.4f;
     GlStateManager::translatef(offsetX, offsetY, 0.0f);
     if (entityType == EntityType::PARROT)

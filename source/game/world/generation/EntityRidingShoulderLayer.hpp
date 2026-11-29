@@ -14,6 +14,7 @@ class LivingEntity;
 class LivingEntityRenderer;
 class Model;
 class ParrotRenderer;
+class PlayerModel;
 class TexturePack;
 
 class EntityRidingShoulderLayer : public RenderLayer
@@ -32,7 +33,7 @@ public:
         unsigned long long mEntityType;
     };
 
-    EntityRidingShoulderLayer(EntityRenderDispatcher* dispatcher);
+    EntityRidingShoulderLayer(EntityRenderDispatcher* dispatcher, const PlayerModel* playerModel);
     virtual ~EntityRidingShoulderLayer();
 
     virtual void render(boost::shared_ptr<LivingEntity>& entity, float limbSwing, float limbSwingAmount,
@@ -48,7 +49,7 @@ public:
                                  bool left, bool useDisplayList);
 
 private:
-    EntityRenderDispatcher* mDispatcher;
+    const PlayerModel* mPlayerModel;
     LivingEntityRenderer* mLeftRenderer;
     Model* mLeftModel;
     ResourceLocation mLeftTexture;

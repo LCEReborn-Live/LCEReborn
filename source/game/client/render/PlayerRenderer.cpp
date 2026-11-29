@@ -53,7 +53,7 @@ void PlayerRenderer::_init()
     addLayer(new Deadmau5EarsLayer(this));
     addLayer(new CapeLayer(this));
     addLayer(new CustomHeadLayer(static_cast<PlayerModel*>(getModel())->mHead));
-    addLayer(new EntityRidingShoulderLayer(mDispatcher));
+    addLayer(new EntityRidingShoulderLayer(mDispatcher, static_cast<PlayerModel*>(getModel())));
     addLayer(new SpinAttackLayer(this));
     mElytraLayer = new ElytraLayer(this);
     addLayer(mElytraLayer);

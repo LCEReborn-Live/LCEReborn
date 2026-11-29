@@ -5,8 +5,9 @@
 #include "game/client/render/LivingEntityRenderer.hpp"
 #include "game/client/render/Model.hpp"
 #include "game/client/render/ModelDefinition.hpp"
+#include "game/client/render/ModelPart.hpp"
+#include "game/client/render/PlayerModel.hpp"
 #include "game/client/render/PlayerRenderer.hpp"
-#include "game/core/EntityType.hpp"
 #include "game/core/EquipmentSlot.hpp"
 #include "game/core/GlStateManager.hpp"
 #include "game/entity/mob/Entity.hpp"
@@ -16,7 +17,6 @@
 #include "game/item/not_null_ptr.hpp"
 #include "game/util/ResourceLocation.hpp"
 #include "game/world/generation/AbstractArmorLayer.hpp"
-#include "game/world/generation/Player.hpp"
 
 static ResourceLocation ELYTRA_LOCATION(TN_ITEM_ELYTRA);
 
@@ -34,9 +34,8 @@ void ElytraLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwin
                          float partialTicks, float ageInTicks, float netHeadYaw, float headPitch, float scale,
                          bool bUseDisplayList)
 {
-    boost::shared_ptr<LivingEntity> player = boost::static_pointer_cast<Player>(entity);
-    boost::shared_ptr<Entity> renderEntity = player;
-    not_null_ptr<ItemInstance> item = player->getItemSlot(EquipmentSlot::CHEST);
+    boost::shared_ptr<Entity> renderEntity = entity;
+    not_null_ptr<ItemInstance> item = entity->getItemSlot(EquipmentSlot::CHEST);
 
     if (item->getItem() != Items::elytra)
     {
@@ -50,16 +49,23 @@ void ElytraLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwin
     GlStateManager::pushMatrix();
 
     PlayerRenderer* playerRenderer = dynamic_cast<PlayerRenderer*>(mRenderer);
-    if (eTYPE_DERIVED_FROM(EntityType::PLAYER, player->GetType()) && playerRenderer->mSpecialRenderActive)
+    if (playerRenderer && playerRenderer->mSpecialRenderActive)
     {
         GlStateManager::enableBlend();
         GlStateManager::blendFunc(4, 5);
         GlStateManager::color4f(1.0f, 1.0f, 1.0f, playerRenderer->mSpecialRenderAlpha);
     }
 
+    const auto* model = playerRenderer ? static_cast<PlayerModel*>(playerRenderer->getModel()) : nullptr;
+    const bool seated = model && model->mSitting && !model->mRiding && !model->mCrouching && !entity->isFallFlying();
+    if (seated)
+        model->mBody->translateTo(scale);
     GlStateManager::translatef(0.0f, 0.0f, 0.125f);
+    // Tilt the wings back so their tips clear the ground.
+    if (seated)
+        GlStateManager::rotatef(48.0f, 1.0f, 0.0f, 0.0f);
 
-    mElytraModel->setupAnim(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale, player,
+    mElytraModel->setupAnim(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale, entity,
                             _SkinAdjustments());
     mElytraModel->render(renderEntity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scale,
                          bUseDisplayList);

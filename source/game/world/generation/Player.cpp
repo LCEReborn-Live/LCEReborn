@@ -1476,6 +1476,8 @@ float Player::getDestroySpeed(const BlockState* state)
 
 void Player::jumpFromGround()
 {
+    if (!mLevel->mIsClientSide && isSeated())
+        setSeated(false);
     GameMode* gameMode = GetGameMode();
     if (gameMode != NULL)
         gameMode->RecordJump();
@@ -2461,7 +2463,8 @@ bool Player::isSeated()
 bool Player::canSit()
 {
     return isAlive() && mOnGround && !isSpectator() && !isSleeping() && !isPassenger()
-        && !isInWater() && !isInLava() && !mAbilities.mFlying && !isFallFlying() && !isSneaking();
+        && !isInWater() && !isInLava() && !mAbilities.mFlying && !isFallFlying() && !isSneaking()
+        && !isSwimming() && !needsCrawlPose();
 }
 
 void Player::setSeated(bool seated)

@@ -4,6 +4,7 @@
 
 #include "game/core/GlStateManager.hpp"
 #include "game/client/render/PlayerModel.hpp"
+#include "game/client/render/ModelPart.hpp"
 #include "game/client/render/PlayerRenderer.hpp"
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/CConsoleMinecraftApp.hpp"
@@ -28,6 +29,7 @@ void Deadmau5EarsLayer::render(boost::shared_ptr<LivingEntity>& entity, float li
         return;
 
     mRenderer->bindTexture(player->mSkinLocation, L"");
+    auto* model = static_cast<PlayerModel*>(mRenderer->getModel());
 
     for (int i = 0; i < 2; i++)
     {
@@ -36,6 +38,8 @@ void Deadmau5EarsLayer::render(boost::shared_ptr<LivingEntity>& entity, float li
         float xRot = player->mXRotO + (player->mXRot - player->mXRotO) * partialTicks;
 
         GlStateManager::pushMatrix();
+        if (model->mSitting && !model->mRiding && !model->mCrouching && !player->isFallFlying())
+            GlStateManager::translatef(0.0f, model->mHead->mY * scale, 0.0f);
         GlStateManager::rotatef(yaw, 0.0f, 1.0f, 0.0f);
         GlStateManager::rotatef(xRot, 1.0f, 0.0f, 0.0f);
         GlStateManager::translatef(0.375f * (float)(i * 2 - 1), 0.0f, 0.0f);
@@ -44,7 +48,7 @@ void Deadmau5EarsLayer::render(boost::shared_ptr<LivingEntity>& entity, float li
         GlStateManager::rotatef(-yaw, 0.0f, 1.0f, 0.0f);
         float earScale = 1.3333334f;
         GlStateManager::scalef(earScale, earScale, earScale);
-        static_cast<PlayerModel*>(mRenderer->getModel())->renderEars(0.0625f);
+        model->renderEars(0.0625f);
         GlStateManager::popMatrix();
     }
 }

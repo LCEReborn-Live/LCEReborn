@@ -1,0 +1,8 @@
+{"profiles":[
+  {"id":"primary","mode":"live","accountId":"1","username":"PrimaryTest","uuid":"11111111111111111111111111111111","available":true},
+  {"id":"secondary","mode":"live","accountId":"2","username":"SecondTest","uuid":"22222222222222222222222222222222","available":true},
+  {"id":"unavailable","mode":"live","accountId":"3","username":"Unavailable","uuid":"33333333333333333333333333333333","available":false},
+  {"id":"missing","mode":"live","accountId":"4","username":"MissingFlag","uuid":"44444444444444444444444444444444"},
+  {"id":"string","mode":"live","accountId":"5","username":"StringFlag","uuid":"55555555555555555555555555555555","available":"true"},
+  {"id":"offline","mode":"offline","username":"OfflineTest","uuid":"66666666666666666666666666666666"}
+]}

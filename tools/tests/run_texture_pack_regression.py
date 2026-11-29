@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--check-function", default="RunTexturePackRegression")
     parser.add_argument("--completion-marker", default="PASS: Old Textures / 1.14 switching and original cave spider pixels")
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--game-arg", action="append", default=[], help="Additional game startup argument (use --game-arg=--option)")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("this runner requires a native Windows Ninja/clang-cl build")
@@ -80,7 +81,7 @@ def main():
     result = subprocess.run(
         [str(exe), "--username", "TextureRegression", "--content-dir", str(args.content_dir.resolve()),
          "--resource-dir", str(args.resource_dir.resolve()), "--packs-dir", str(args.packs_dir.resolve()),
-         "--save-dir", str(runtime / "saves"), "--log-dir", str(runtime / "logs")],
+         "--save-dir", str(runtime / "saves"), "--log-dir", str(runtime / "logs")] + args.game_arg,
         cwd=runtime, capture_output=True, text=True, timeout=120, startupinfo=startup)
     (out / "console.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
     print(result.stdout[-4000:] + result.stderr[-1000:])

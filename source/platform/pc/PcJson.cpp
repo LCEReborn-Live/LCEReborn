@@ -57,9 +57,8 @@ private:
         if (Match("true") || Match("false"))
         {
             value.type = JsonValue::Boolean;
-#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+            // Profile manifests use these values on PC as well as consoles.
             value.text = lead == 't' ? L"true" : L"false";
-#endif
             return true;
         }
         if (Match("null"))

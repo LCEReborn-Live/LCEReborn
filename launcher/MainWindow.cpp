@@ -329,7 +329,14 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
         QAction* open = trayMenu->addAction("Open LCEReborn Live");
         QAction* quit = trayMenu->addAction("Exit LCEReborn Live");
         connect(open, &QAction::triggered, this, [this] { showNormal(); raise(); activateWindow(); });
-        connect(quit, &QAction::triggered, this, [this] { mQuitRequested = true; close(); mQuitRequested = false; });
+        connect(quit, &QAction::triggered, this, [this] {
+            mQuitRequested = true;
+            const bool accepted = close();
+            mQuitRequested = false;
+            // Closing an already hidden window does not emit lastWindowClosed.
+            // Quit explicitly, but only after closeEvent's confirmations pass.
+            if (accepted) QApplication::quit();
+        });
         connect(mTrayIcon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
             if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
             { showNormal(); raise(); activateWindow(); }

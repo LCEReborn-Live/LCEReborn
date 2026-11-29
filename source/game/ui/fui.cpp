@@ -371,6 +371,14 @@ fuiRenderNode* fui::createNodeFromSymbol(const char* name, fuiRenderNode* parent
     std::vector<fuiFile*>::reverse_iterator file = m_files.rbegin();
     while (file != m_files.rend())
     {
+        // Scene-local symbols die with their movie. A different scene must
+        // use its own symbols or a shared skin, even while a progress movie
+        // exporting the same symbol is still loaded during navigation.
+        if ((*file)->stage != NULL && (*file)->stage != parent->getStage())
+        {
+            ++file;
+            continue;
+        }
         fuiRenderNode* node = (fuiRenderNode*)(*file)->createNodeFromSymbol(name, parent, m_resolution);
         if (node != NULL)
         {

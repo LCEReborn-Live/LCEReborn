@@ -7,6 +7,7 @@
 #include "game/client/render/ModelDefinition.hpp"
 #include "game/client/render/ModelPart.hpp"
 #include "game/client/render/PlayerModel.hpp"
+#include "game/client/render/PlayerModelPart.hpp"
 #include "game/client/render/PlayerRenderer.hpp"
 #include "game/core/EquipmentSlot.hpp"
 #include "game/core/GlStateManager.hpp"
@@ -17,6 +18,7 @@
 #include "game/item/not_null_ptr.hpp"
 #include "game/util/ResourceLocation.hpp"
 #include "game/world/generation/AbstractArmorLayer.hpp"
+#include "game/world/generation/Player.hpp"
 
 static ResourceLocation ELYTRA_LOCATION(TN_ITEM_ELYTRA);
 
@@ -45,7 +47,12 @@ void ElytraLayer::render(boost::shared_ptr<LivingEntity>& entity, float limbSwin
     GlStateManager::color4f(1.0f, 1.0f, 1.0f, 1.0f);
     GlStateManager::enableBlend();
     GlStateManager::blendFunc(1, 0);
-    mRenderer->bindTexture(&ELYTRA_LOCATION);
+    const boost::shared_ptr<Player> player = boost::dynamic_pointer_cast<Player>(entity);
+    const bool capeBound = player && player->isModelPartShown(PlayerModelPart::CAPE)
+                           && !player->mCapeLocation.empty()
+                           && mRenderer->bindTexture(player->mCapeLocation, L"");
+    if (!capeBound)
+        mRenderer->bindTexture(&ELYTRA_LOCATION);
     GlStateManager::pushMatrix();
 
     PlayerRenderer* playerRenderer = dynamic_cast<PlayerRenderer*>(mRenderer);

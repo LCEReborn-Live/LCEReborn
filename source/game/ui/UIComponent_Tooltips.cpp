@@ -18,6 +18,10 @@
 #include "game/world/generation/MultiplayerLocalPlayer.hpp"
 #include "platform/CInput.hpp"
 #include "platform/CProfile.hpp"
+#if LCE_PLATFORM_PC
+#include "platform/pc/PcPromptArt.hpp"
+#include "game/core/StringConversion.hpp"
+#endif
 
 extern C_4JProfile* gProfile;
 
@@ -314,6 +318,12 @@ std::wstring UIComponent_Tooltips::PromptImagesHtml(int pad, const int* actions,
     std::wstring html;
     for (int index = 0; index < count; ++index)
     {
+        int width = 0, imageHeight = 0;
+        if (!PcPromptArtSize(images[index], &width, &imageHeight))
+        {
+            html += EscapeHtml(convUtf8ToWstring(PcPromptArtText(images[index]).c_str()));
+            continue;
+        }
         wchar_t image[64];
         swprintf(image, sizeof(image) / sizeof(image[0]), L"<img src=\"pcprompt:%d\" height=\"%d\"/>", images[index],
                  height);

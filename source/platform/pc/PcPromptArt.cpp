@@ -650,6 +650,22 @@ int PcPadPromptArt(EPcPadFamily family, EPcPadElement element)
     return PC_PROMPT_ART_PAD_BASE + family * EPcPadElement_Count + element;
 }
 
+std::string PcPromptArtText(int art)
+{
+    if (art >= 0 && art < PcKeyboardMouse::INPUT_COUNT)
+        return PcKeyboardMouse::InputName(art);
+    const int pad = art - PC_PROMPT_ART_PAD_BASE;
+    if (pad < 0 || pad >= EPcPadFamily_Count * EPcPadElement_Count)
+        return std::string();
+    const auto button = DescribePadButton(static_cast<EPcPadFamily>(pad / EPcPadElement_Count),
+                                         static_cast<EPcPadElement>(pad % EPcPadElement_Count));
+    if (!button.label.empty())
+        return button.label;
+    static const char* names[] = {"Cross", "Circle", "Square", "Triangle", "Menu", "View", "+", "-"};
+    return button.symbol >= ESymbol_Cross && button.symbol <= ESymbol_Minus
+               ? names[button.symbol] : std::string();
+}
+
 bool PcPromptArtPixels(int art, int* width, int* height, const unsigned char** rgba)
 {
     Art* entry = FindArt(art);

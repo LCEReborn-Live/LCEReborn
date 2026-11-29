@@ -19,7 +19,6 @@ public:
     virtual void render(boost::shared_ptr<BlockEntity> blockEntity, double x, double y, double z, float partialTicks,
                         int breakProgress, bool translucent, float alpha, bool useDisplayList);
 
-    void CensorString(std::wstring& text);
     void tick();
 
 private:
@@ -33,7 +32,6 @@ private:
     int mTextDisplayLists;
     int mTextCacheCount;
     SignModel* mModel;
-    bool mCensorText;
     int mLanguage;
 };
 

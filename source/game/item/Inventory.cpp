@@ -254,8 +254,9 @@ int Inventory::clearInventory(Item* item, int auxValue, int count, CompoundTag* 
         removed += amount;
         if (count != 0)
         {
-            m_items[slot]->shrink(amount);
-            if (m_items[slot]->isEmpty())
+            // Logical slots include armor and offhand, beyond m_items' 36 slots.
+            current->shrink(amount);
+            if (current->isEmpty())
             {
                 setItem(slot, ItemInstance::EMPTY);
             }
@@ -268,7 +269,7 @@ int Inventory::clearInventory(Item* item, int auxValue, int count, CompoundTag* 
 
     if (!m_carried->isEmpty())
     {
-        if (item == NULL && m_carried->getItem() != NULL)
+        if (item != NULL && m_carried->getItem() != item)
         {
             return removed;
         }

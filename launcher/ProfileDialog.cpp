@@ -11,6 +11,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPointer>
 #include <QVBoxLayout>
 
 #include "LauncherPaths.hpp"
@@ -37,8 +38,8 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
       mUsername(new QLineEdit(profile.username, this)), mUuid(new QLabel(this)),
       mGameDir(new QLineEdit(QDir::toNativeSeparators(profile.gameDir), this)), mLanguage(new QComboBox(this)),
       mAfterLaunch(new QComboBox(this)),
-      mSplitScreen(new QCheckBox("Other controllers and a free keyboard can join as more players", this)),
-      mJoinPrompt(new QCheckBox("Ask other connected controllers to join when a world loads", this))
+      mSplitScreen(new QCheckBox("Allow additional local players on separate devices", this)),
+      mJoinPrompt(new QCheckBox("Show a join prompt when a world loads", this))
 {
     setWindowTitle(isNew ? "New Profile" : "Edit Profile");
     setMinimumWidth(640);
@@ -58,6 +59,8 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
     mAfterLaunch->addItem("Close the launcher", static_cast<int>(AfterLaunch::Close));
     mAfterLaunch->setCurrentIndex(mAfterLaunch->findData(static_cast<int>(profile.afterLaunch)));
     mSplitScreen->setChecked(profile.splitScreen);
+    mSplitScreen->setToolTip("Off: one player can switch between keyboard/mouse and a controller during play.\n"
+                            "On: each local player has a separate device; use the join button to add a player.");
     mJoinPrompt->setChecked(profile.joinPrompt);
     mJoinPrompt->setEnabled(profile.splitScreen);
     connect(mSplitScreen, &QCheckBox::toggled, mJoinPrompt, &QCheckBox::setEnabled);
@@ -78,8 +81,66 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
     form->setLabelAlignment(Qt::AlignRight);
     form->setVerticalSpacing(10);
     form->addRow("Profile name", mName);
-    form->addRow("Username", mUsername);
-    form->addRow("Player identity", mUuid);
+    mMode = new QComboBox(this);
+    mMode->addItems({"Offline", "LCE Live"});
+    mMode->setCurrentIndex(profile.live ? 1 : 0);
+    mAccount = new QComboBox(this);
+    mSession = new QLabel(this);
+    mSession->setWordWrap(true);
+    auto* accounts = new QHBoxLayout;
+    auto* link = new QPushButton("Link Account", this);
+    auto* retry = new QPushButton("Sign in again", this);
+    auto* unlink = new QPushButton("Unlink profile", this);
+    auto* logout = new QPushButton("Sign out account", this);
+    auto* remove = new QPushButton("Remove account", this);
+    accounts->addWidget(link); accounts->addWidget(retry); accounts->addWidget(unlink);
+    auto* management = new QHBoxLayout;
+    management->addWidget(logout); management->addWidget(remove);
+    form->addRow("Mode", mMode);
+    form->addRow("Live account", mAccount);
+    form->addRow("Session", mSession);
+    form->addRow(accounts);
+    form->addRow(management);
+    connect(&store.Accounts(), &LiveAccounts::Changed, this, &ProfileDialog::RefreshAccounts);
+    connect(mAccount, &QComboBox::currentIndexChanged, this, [this] {
+        mProfile.accountId = mAccount->currentData().toString();
+        const auto* record = mStore.Accounts().Find(mProfile.accountId);
+        mSession->setText(record ? record->status + (record->ready && !record->persisted
+            ? " (until the launcher closes)" : "") : "No account linked");
+    });
+    connect(mMode, &QComboBox::currentIndexChanged, this, [this](int mode) {
+        mAccount->setEnabled(mode == 1);
+        mUsername->setEnabled(mode == 0);
+    });
+    const auto signIn = [this](bool repeat) {
+        QPointer<ProfileDialog> target(this);
+        mStore.Accounts().Link(this, [target](QString id) {
+            if (!target) return;
+            target->mProfile.accountId = id;
+            target->mMode->setCurrentIndex(1);
+            target->RefreshAccounts();
+        }, repeat ? mProfile.accountId : QString());
+    };
+    connect(link, &QPushButton::clicked, this, [signIn] { signIn(false); });
+    connect(retry, &QPushButton::clicked, this, [signIn] { signIn(true); });
+    connect(unlink, &QPushButton::clicked, this, [this] {
+        mProfile.accountId.clear(); RefreshAccounts();
+    });
+    connect(logout, &QPushButton::clicked, this, [this] {
+        if (QMessageBox::question(this, "Sign out account",
+            "Sign out this account for every profile that uses it? Other accounts stay signed in.") == QMessageBox::Yes)
+            mStore.Accounts().SignOut(mProfile.accountId);
+    });
+    connect(remove, &QPushButton::clicked, this, [this] {
+        if (QMessageBox::question(this, "Remove account",
+            "Remove this saved account and its session? Profiles referencing it will require linking again.") == QMessageBox::Yes)
+            mStore.Accounts().Remove(mProfile.accountId);
+    });
+    RefreshAccounts();
+    mAccount->setEnabled(profile.live);
+    mUsername->setEnabled(!profile.live);
+    form->addRow("Offline username", mUsername);
+    form->addRow("Offline identity", mUuid);
     form->addRow("Game folder", gameDirRow);
     form->addRow("Language", mLanguage);
     form->addRow("When the game starts", mAfterLaunch);
@@ -133,6 +194,8 @@ void ProfileDialog::accept()
     }
 
     mProfile.name = name;
+    mProfile.live = mMode->currentIndex() == 1;
+    mProfile.accountId = mAccount->currentData().toString();
     mProfile.username = username;
     mProfile.gameDir = gameDir;
     mProfile.language = mLanguage->currentData().toString();
@@ -156,4 +219,21 @@ bool ProfileDialog::Run(QWidget* parent, ProfileStore& store, const Profile& pro
         return false;
     }
     return true;
+}
+
+void ProfileDialog::RefreshAccounts()
+{
+    const QString selected = mProfile.accountId;
+    mAccount->blockSignals(true);
+    mAccount->clear();
+    mAccount->addItem("Not linked", QString());
+    for (const auto& record : mStore.Accounts().Records())
+        mAccount->addItem(record.name + " (" + record.id + ")", record.id);
+    if (!selected.isEmpty() && mAccount->findData(selected) < 0)
+        mAccount->addItem("Missing account (" + selected + ")", selected);
+    mAccount->setCurrentIndex(qMax(0, mAccount->findData(selected)));
+    mAccount->blockSignals(false);
+    const auto* record = mStore.Accounts().Find(selected);
+    mSession->setText(record ? record->status + (record->ready && !record->persisted
+        ? " (until the launcher closes)" : "") : "Sign in or link an account");
 }

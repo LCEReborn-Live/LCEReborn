@@ -8,8 +8,8 @@ const catalog = 'lce-wiiu-v1';
 // Only the launcher-owned process holds the bearer token. The game exchanges
 // bounded snapshots and commands through its private per-session directory.
 export class SocialBridge {
-  constructor({ bridge, directory, now = Date.now }) {
-    Object.assign(this, { bridge, directory, now });
+  constructor({ bridge, directory, now = Date.now, worldOwner = true, rootDirectory = directory }) {
+    Object.assign(this, { bridge, directory, now, worldOwner, rootDirectory });
     this.skins = new Map();
     this.worlds = [];
     this.rows = [];
@@ -42,6 +42,7 @@ export class SocialBridge {
         ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000)
     });
+    if (response.status === 401) await this.write('auth.state', 'expired');
     if (!response.ok) throw Object.assign(new Error(`Live HTTP ${response.status}`), { status: response.status });
     return response.json();
   }
@@ -161,11 +162,12 @@ export class SocialBridge {
       if (operation !== 'N' && !/^[1-9]\d{0,9}$/.test(target)) return;
       try {
         if (operation === 'J') {
+          if (!this.worldOwner) throw Object.assign(new Error('Only the world owner can change worlds'), { status: 403 });
           const worlds = await this.bridge.refresh();
           const world = worlds.find(world => Number(world.ownerId) === Number(target));
           if (!world || !Number.isInteger(world.port) || world.port < 1 || world.port > 65535)
             throw Object.assign(new Error('World unavailable'), { status: 404 });
-          await this.write('join.txt', String(world.port));
+          await fs.writeFile(path.join(this.rootDirectory, 'join.txt'), String(world.port), { mode: 0o600 });
         } else {
           const friend = operation === 'V' ? this.rows.find(row => row.kind === 'F' && row.id === Number(target)) : null;
           if (operation === 'V' && !friend) throw Object.assign(new Error('Friend not found'), { status: 404 });

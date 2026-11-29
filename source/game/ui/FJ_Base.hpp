@@ -52,6 +52,8 @@ public:
     virtual void HandleCharInput(unsigned int character);
     virtual uint32_t getType();
     void SetNavigation(const std::string& up, const std::string& down);
+    void SetNavigation(const std::string& up, const std::string& down,
+                       const std::string& left, const std::string& right);
     void CopyNavigationFrom(FJ_Base& source);
 
 protected:

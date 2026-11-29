@@ -1065,7 +1065,7 @@ void CInput::UpdateJoypads()
     for (int pad = 1; pad < JOYPAD_COUNT; ++pad)
     {
         Joypad& joypad = joypads[pad];
-        if (joypad.consumed)
+        if (joypad.consumed || !windowFocused)
         {
             ClearJoypadValues(&joypad);
             if (joypad.connected)
@@ -1129,6 +1129,8 @@ void CInput::Tick()
 
 void CInput::FollowDeviceInUse()
 {
+    if (!windowFocused || textCapture || keyboardState != EKeyboardState_Idle)
+        return;
     const int current = padRemap[0];
     const int next = lastInputJoypad;
     if (current < 0 || next == current || static_cast<unsigned int>(next) >= JOYPAD_COUNT
@@ -1137,11 +1139,16 @@ void CInput::FollowDeviceInUse()
         return;
     }
     const unsigned int heldButtons = joypads[current].rawValue;
+    // Keyboard state lives outside Joypad. Do not resume an old held key when
+    // the mouse later switches this player back from a controller.
+    if (current == kKeyboardJoypad)
+        keyboardMouse.ReleaseAll();
     ClearJoypadValues(&joypads[current]);
     joypads[current].rawValue = heldButtons;
     joypads[current].lockedController = -1;
     padRemap[0] = next;
     joypads[next].lockedController = 0;
+    UpdateMouseCapture();
 }
 
 void CInput::SetDeadzoneAndMovementRange(unsigned int value, unsigned int maximum, unsigned int range)

@@ -1,3 +1,6 @@
+#if LCE_PLATFORM_PC
+#include "platform/pc/PcPlayerProfiles.hpp"
+#endif
 #include "game/core/GameSettings.hpp"
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/CConsoleMinecraftApp.hpp"
@@ -44,23 +47,19 @@ extern CInput* g_pInput;
 #if LCE_PLATFORM_PC
 namespace
 {
-uint32_t LiveCosmeticId()
+uint32_t LiveCosmeticId(int player)
 {
-    const char* value = std::getenv("LCE_LIVE_USER_ID");
-    if (value == NULL || *value == '\0')
-        return 0;
-    char* end = NULL;
-    const unsigned long long userId = std::strtoull(value, &end, 10);
-    if (end == value || *end != '\0' || userId == 0)
-        return 0;
+    const auto* profile = PcAssignedProfile(player);
+    if (!profile || !profile->live) return 0;
+    const unsigned long long userId = std::strtoull(profile->accountId.c_str(), nullptr, 10);
+    if (!userId) return 0;
     const uint32_t id = static_cast<uint32_t>((userId * 2654435761ULL) & 0x7fffffffULL);
     return 0x80000000u | (id == 0 ? 1u : id);
 }
 
-void LoadLiveTexture(const char* variable, const std::wstring& textureName)
+void LoadLiveTexture(const std::string& path, const std::wstring& textureName)
 {
-    const char* path = std::getenv(variable);
-    if (path == NULL || *path == '\0' || gApp.IsFileInMemoryTextures(textureName))
+    if (path.empty() || gApp.IsFileInMemoryTextures(textureName))
         return;
     std::ifstream file(path, std::ios::binary);
     if (!file)
@@ -1118,14 +1117,6 @@ void GameSettings::SetDefaultGameOptions(C4JStorage::PROFILESETTINGS* values, in
 }
 void GameSettings::InitGameSettings()
 {
-#if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId();
-    if (liveId != 0)
-    {
-        LoadLiveTexture("LCE_LIVE_SKIN_PATH", CMinecraftApp::getSkinPathFromId(liveId));
-        LoadLiveTexture("LCE_LIVE_CAPE_PATH", Player::getCapePathFromId(liveId));
-    }
-#endif
     for (int profile = 0; profile < 4; ++profile)
     {
         gGameSettings[profile] = reinterpret_cast<GameSettings*>(gStorage->GetGameDefinedProfileData(profile));
@@ -1223,7 +1214,14 @@ uint32_t GameSettings::IsAllowedSkin(int profile)
 {
     GameSettings* settings = gGameSettings[profile];
 #if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId();
+    const uint32_t liveId = LiveCosmeticId(profile);
+    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
+    const auto* assignment = PcAssignedProfile(profile);
+    if (liveId && liveRoot && assignment) {
+        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
+        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
+        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
+    }
     if (liveId != 0 && gApp.IsFileInMemoryTextures(CMinecraftApp::getSkinPathFromId(liveId)))
         return 1;
 #endif
@@ -1252,7 +1250,14 @@ uint32_t GameSettings::GetPlayerCapeId(int profile)
         return WiiULiveCosmetics::PlayerCapeId();
 #endif
 #if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId();
+    const uint32_t liveId = LiveCosmeticId(profile);
+    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
+    const auto* assignment = PcAssignedProfile(profile);
+    if (liveId && liveRoot && assignment) {
+        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
+        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
+        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
+    }
     if (liveId != 0 && gApp.IsFileInMemoryTextures(Player::getCapePathFromId(liveId)))
         return liveId;
 #endif
@@ -1288,7 +1293,14 @@ std::wstring GameSettings::GetPlayerSkinName(int profile)
 uint32_t GameSettings::GetPlayerSkinId(int profile)
 {
 #if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId();
+    const uint32_t liveId = LiveCosmeticId(profile);
+    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
+    const auto* assignment = PcAssignedProfile(profile);
+    if (liveId && liveRoot && assignment) {
+        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
+        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
+        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
+    }
     if (liveId != 0 && gApp.IsFileInMemoryTextures(CMinecraftApp::getSkinPathFromId(liveId)))
         return liveId;
 #endif

@@ -86,25 +86,26 @@ bool GameRunner::Start(const Profile& profile, QString* error, const QString& li
     mOutput = LogParser(LogLevel::Info);
     mErrors = LogParser(LogLevel::Warn);
     QString executable = LauncherPaths::GameExecutable();
-    if (!liveDirectory.isEmpty())
-    {
-#ifdef Q_OS_WIN
-        executable = QDir(QCoreApplication::applicationDirPath()).filePath("LCEReborn-Live.exe");
-#endif
-    }
+    // Keep the same executable/firewall identity for LAN and Live launches.
     if (!QFileInfo(executable).isFile())
     {
         *error = QString("The Live game executable is missing: %1").arg(QDir::toNativeSeparators(executable));
         return false;
     }
     mProcess.setProgram(executable);
-    mProcess.setArguments(Arguments(profile));
+    QStringList arguments = Arguments(profile);
+    if (!liveDirectory.isEmpty()) {
+        const int index = arguments.indexOf("--profiles");
+        if (index >= 0) arguments[index + 1] = liveDirectory + "/profiles.json";
+    }
+    mProcess.setArguments(arguments);
     mProcess.setWorkingDirectory(ProfileStore::GameDirFor(profile));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.remove("LCE_LIVE_DIR");
     environment.remove("LCE_LIVE_USER_ID");
     environment.remove("LCE_LIVE_SKIN_PATH");
     environment.remove("LCE_LIVE_CAPE_PATH");
+    environment.insert("LCE_PROFILE_ID", profile.id);
     if (!liveDirectory.isEmpty()) environment.insert("LCE_LIVE_DIR", liveDirectory);
     if (!liveUserId.isEmpty()) environment.insert("LCE_LIVE_USER_ID", liveUserId);
     if (!liveSkinPath.isEmpty()) environment.insert("LCE_LIVE_SKIN_PATH", liveSkinPath);
@@ -123,7 +124,16 @@ bool GameRunner::StartDetached(const Profile& profile, QString* error)
 {
     if (!Prepare(profile, error))
         return false;
-    if (!QProcess::startDetached(LauncherPaths::GameExecutable(), Arguments(profile), ProfileStore::GameDirFor(profile)))
+    QProcess process;
+    process.setProgram(LauncherPaths::GameExecutable());
+    process.setArguments(Arguments(profile));
+    process.setWorkingDirectory(ProfileStore::GameDirFor(profile));
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    for (const auto* key : {"LCE_LIVE_DIR", "LCE_LIVE_USER_ID", "LCE_LIVE_SKIN_PATH", "LCE_LIVE_CAPE_PATH"})
+        environment.remove(key);
+    environment.insert("LCE_PROFILE_ID", profile.id);
+    process.setProcessEnvironment(environment);
+    if (!process.startDetached())
     {
         *error = "The game could not be started.";
         return false;

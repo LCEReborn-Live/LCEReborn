@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcPlayerProfiles.hpp"
+#endif
 
 #ifdef _WIN32
 #include <stdio.h>
@@ -15,8 +18,56 @@ extern "C" __declspec(dllimport) int __stdcall MoveFileExW(const wchar_t*, const
 // fixed ASCII names owned by the client.
 namespace PcLiveBridge
 {
+inline std::wstring& AccountPrefix()
+{
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    static thread_local std::wstring value;
+#else
+    static std::wstring value;
+#endif
+    return value;
+}
+inline bool& BlockedAccount()
+{
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    static thread_local bool value = false;
+#else
+    static bool value = false;
+#endif
+    return value;
+}
+class Scope
+{
+    std::wstring previous;
+    bool blocked;
+public:
+    explicit Scope(int player) : previous(AccountPrefix()), blocked(BlockedAccount())
+    {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        const auto uuid = PcLivePlayerUuid(player);
+        const auto* profile = PcAssignedProfile(player);
+        BlockedAccount() = uuid.empty() || !profile || !PcProfileSessionReady(*profile);
+        AccountPrefix() = uuid.empty() ? L"" : L"accounts/" + std::wstring(uuid.begin(), uuid.end()) + L"/";
+#else
+        (void)player;
+#endif
+    }
+    ~Scope() { AccountPrefix() = previous; BlockedAccount() = blocked; }
+};
+// World transport is process-wide, even when invoked from an account-scoped menu.
+class WorldScope
+{
+    std::wstring previous;
+    bool blocked;
+public:
+    WorldScope() : previous(AccountPrefix()), blocked(BlockedAccount()) {
+        AccountPrefix().clear(); BlockedAccount() = false;
+    }
+    ~WorldScope() { AccountPrefix() = previous; BlockedAccount() = blocked; }
+};
 inline bool Enabled()
 {
+    if (BlockedAccount()) return false;
 #ifdef _WIN32
     const wchar_t* directory = _wgetenv(L"LCE_LIVE_DIR");
     return directory != NULL && *directory != L'\0';
@@ -28,6 +79,9 @@ inline bool Enabled()
 
 inline FILE* Open(const wchar_t* name, const wchar_t* mode)
 {
+    if (BlockedAccount() || !name) return NULL;
+    const std::wstring scopedName = AccountPrefix() + name;
+    name = scopedName.c_str();
 #ifdef _WIN32
     const wchar_t* directory = _wgetenv(L"LCE_LIVE_DIR");
     if (directory == NULL || *directory == L'\0' || name == NULL || mode == NULL)
@@ -80,6 +134,9 @@ inline bool NarrowName(const wchar_t* name, std::string& result)
 
 inline bool Remove(const wchar_t* name)
 {
+    if (BlockedAccount() || !name) return false;
+    const std::wstring scopedName = AccountPrefix() + name;
+    name = scopedName.c_str();
     if (name == NULL)
         return false;
 #ifdef _WIN32
@@ -106,6 +163,9 @@ inline bool Remove(const wchar_t* name)
 
 inline bool Rename(const wchar_t* from, const wchar_t* to)
 {
+    if (BlockedAccount() || !from || !to) return false;
+    const std::wstring scopedFrom = AccountPrefix() + from, scopedTo = AccountPrefix() + to;
+    from = scopedFrom.c_str(); to = scopedTo.c_str();
     if (from == NULL || to == NULL)
         return false;
 #ifdef _WIN32

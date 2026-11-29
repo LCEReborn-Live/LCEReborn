@@ -505,7 +505,10 @@ int Textures::loadTexture(_TEXTURE_NAME textureName, const std::wstring& name)
         || name == L"%clamp%misc/shadow" || name == L"gui/icons" || name == L"gui/gui" || name == L"misc/footprint"
         || name == L"mob/shulker/endergolem" || name == L"item/bed" || name == L"font/Default"
         || name == L"textures/blocks/campfire_smoke" || name == L"item/bell"
-        || name == L"misc/village_hero_effect" || name == L"misc/bad_omen_effect")
+        || name == L"misc/village_hero_effect" || name == L"misc/bad_omen_effect"
+        // These skins pack transparent hat/clothing faces directly next to other
+        // UV islands. Generic mip generation bleeds opaque pixels into them.
+        || name.find(L"mob/villager/tu80/") == 0)
     {
         sTextureMipmap = false;
     }

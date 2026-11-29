@@ -2867,6 +2867,11 @@ std::wstring CMinecraftApp::GetActionReplacement(int32_t controllerIndex, uint8_
 }
 std::wstring CMinecraftApp::GetVKReplacement(int32_t player, uint32_t key, bool fullSize)
 {
+#if LCE_PLATFORM_WIIU
+    // The join button on both the GamePad and the supported controllers.
+    if (key == VK_PAD_START)
+        return L"+";
+#endif
 #if LCE_PLATFORM_PC
     {
         int action = -1;

@@ -23,6 +23,7 @@ public:
 
 private:
     void accept() override;
+    void RefreshAccounts();
 
     const ProfileStore& mStore;
     Profile mProfile;
@@ -34,6 +35,9 @@ private:
     QComboBox* mAfterLaunch;
     QCheckBox* mSplitScreen;
     QCheckBox* mJoinPrompt;
+    QComboBox* mMode;
+    QComboBox* mAccount;
+    QLabel* mSession;
 };
 
 #endif

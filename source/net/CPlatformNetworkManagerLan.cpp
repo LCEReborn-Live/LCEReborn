@@ -61,6 +61,7 @@ unsigned int g_liveReportedRevision = 0;
 FILE* LiveFile(const wchar_t* file, const wchar_t* mode)
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::WorldScope world;
     return PcLiveBridge::Open(file, mode);
 #else
     (void)file;
@@ -1855,7 +1856,8 @@ void CPlatformNetworkManagerLan::StartListening()
     if (m_listening)
         return;
     std::string error;
-    if (!m_listenSocket.Listen(m_listenPort, error, getenv("LCE_LIVE_DIR") != 0))
+    // Live's loopback relay and ordinary LAN clients share the game listener.
+    if (!m_listenSocket.Listen(m_listenPort, error, false))
     {
         NET_LOG_WARN("Other players can't join this game: %s", error.c_str());
         return;
@@ -2456,7 +2458,7 @@ void CPlatformNetworkManagerLan::FinishJoining()
 void CPlatformNetworkManagerLan::UpdateBeacon()
 {
     EnterCriticalSection(&m_lock);
-    bool advertise = getenv("LCE_LIVE_DIR") == 0 && m_host && m_listening && !m_localGame && m_internalState == eState_Playing
+    bool advertise = m_host && m_listening && !m_localGame && m_internalState == eState_Playing
                      && m_sessionData.m_bPublicGame && m_sessionData.m_bGameStarted;
     if (advertise)
     {

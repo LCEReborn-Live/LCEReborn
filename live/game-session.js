@@ -6,11 +6,29 @@ import { SocialBridge } from './social-bridge.js';
 
 // One instance per launched game. The launcher sends credentials over stdin.
 console.log = () => {};
-const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+export function startAccount(init) {
 let bridge, directory, username, running = false, stopped = false, lastWorld = '';
 let timer, leaderboardTimer, leaderboardBusy = false, leaderboardSubmissionBusy = false;
 let leaderboardRetryAt = 0;
 let socialTimer, socialActionTimer, social;
+let nextPresence = 0, wasActive = false;
+
+async function participantPresence() {
+  if (init.owner || Date.now() < nextPresence || stopped) return;
+  nextPresence = Date.now() + 15000;
+  try {
+    const active = (await fs.readFile(path.join(init.rootDirectory, 'active-players.txt'), 'utf8'))
+      .trim().split('\n').includes(init.uuid);
+    if (!active && !wasActive) return;
+    let activity = '';
+    try { activity = JSON.parse(await fs.readFile(path.join(init.rootDirectory, 'presence.json'), 'utf8')).activity; } catch {}
+    const mini = ['battle', 'tumble', 'glide', 'build'].includes(activity);
+    await social.request('/v1/presence', 'POST', {
+      status: active ? (mini ? 'minigame' : 'game') : 'launcher', activity: active && mini ? activity : ''
+    });
+    wasActive = active;
+  } catch { /* Retry without changing identity or the world's owner. */ }
+}
 
 const leaderboardBoards = ['traveling', 'mining', 'farming', 'kills'];
 
@@ -105,7 +123,7 @@ async function tick() {
   running = true;
   try {
     let world;
-    try { world = (await fs.readFile(path.join(directory, 'world.txt'), 'utf8')).trim(); }
+    try { world = (await fs.readFile(path.join(init.rootDirectory, 'world.txt'), 'utf8')).trim(); }
     catch (error) { if (error.code !== 'ENOENT') throw error; world = '0'; }
     if (/^0$/.test(world) && lastWorld !== '0') {
       await bridge.setWorld(null); lastWorld = '0';
@@ -132,33 +150,42 @@ async function tick() {
         const miniGame = Number.isInteger(match.mini_game_id) ? match.mini_game_id : 0;
         return `${s.port}\t${String(s.name || s.owner).replace(/[\r\n\t]/g, ' ').slice(0, 96)}\t${miniGame}\t${match.enabled ? 1 : 0}\t${filters[0]}\t${filters[1]}`;
       }).join('\n');
-    const temporary = path.join(directory, 'servers.tmp');
+    const temporary = path.join(init.rootDirectory, 'servers.tmp');
     await fs.writeFile(temporary, lines, { encoding: 'utf8', mode: 0o600 });
-    await fs.rename(temporary, path.join(directory, 'servers.txt'));
-    const directoryTemp = path.join(directory, 'directory.tmp');
+    await fs.rename(temporary, path.join(init.rootDirectory, 'servers.txt'));
+    const directoryTemp = path.join(init.rootDirectory, 'directory.tmp');
     await fs.writeFile(directoryTemp, JSON.stringify(servers.map(({ owner, port }) => ({ owner, port }))), { encoding: 'utf8', mode: 0o600 });
-    await fs.rename(directoryTemp, path.join(directory, 'directory.json'));
+    await fs.rename(directoryTemp, path.join(init.rootDirectory, 'directory.json'));
   } catch (error) { console.error('Live:', error.message); }
   finally { running = false; }
 }
 
-input.once('line', line => {
-  try {
-    if (line.length > 8192) throw new Error('Invalid initialization');
-    const init = JSON.parse(line);
+
     if (typeof init.directory !== 'string' || typeof init.username !== 'string' || !init.username) throw new Error('Invalid initialization');
     directory = init.directory;
     username = init.username;
     bridge = new GameBridge({ apiUrl: init.apiUrl, token: init.token });
-    void tick();
-    timer = setInterval(() => void tick(), 2000);
-    social = new SocialBridge({ bridge, directory });
+    if (init.owner) {
+      void tick();
+      timer = setInterval(() => void tick(), 2000);
+    }
+    social = new SocialBridge({ bridge, directory, worldOwner: init.owner, rootDirectory: init.rootDirectory });
     void social.refresh();
     socialTimer = setInterval(() => {
       void social.refresh();
       void social.syncAchievements();
+      void participantPresence();
     }, 2000);
-    socialActionTimer = setInterval(() => {
+    socialActionTimer = setInterval(async () => {
+      try {
+        const revoked = await fs.readFile(path.join(init.rootDirectory, 'revoked-accounts.txt'), 'utf8');
+        if (revoked.trim().split('\n').includes(init.id)) {
+          await fs.writeFile(path.join(directory, 'auth.state'), 'expired', { mode: 0o600 });
+          await stop();
+          return;
+        }
+      } catch {}
+      if (stopped) return;
       void social.processAction().catch(error => console.error('Live social action:', error.message));
       void social.refreshProfile().catch(error => console.error('Live social profile:', error.message));
     }, 200);
@@ -166,18 +193,75 @@ input.once('line', line => {
       void processLeaderboardRequest();
       void processLeaderboardSubmissions();
     }, 150);
-  } catch { console.error('Live: invalid initialization'); process.exitCode = 1; input.close(); }
-});
-input.on('close', () => {
+  const stop = async () => {
   stopped = true;
   clearInterval(timer);
   clearInterval(leaderboardTimer);
   clearInterval(socialTimer);
   clearInterval(socialActionTimer);
-  void (async () => {
     while (running) await new Promise(resolve => setTimeout(resolve, 50));
     while (leaderboardBusy || leaderboardSubmissionBusy) await new Promise(resolve => setTimeout(resolve, 50));
     await social?.close();
     await bridge?.close();
-  })();
+  };
+  return stop;
+}
+
+const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+let closing = false;
+const stops = [];
+input.once('line', async line => {
+  try {
+    if (line.length > 256 * 1024) throw new Error('Initialization too large');
+    const init = JSON.parse(line);
+    if (!Array.isArray(init.accounts) || init.accounts.length > 64 || typeof init.directory !== 'string')
+      throw new Error('Invalid initialization');
+    const ids = new Set();
+    let owners = 0;
+    const checked = await Promise.all(init.accounts.map(async account => {
+      if (!/^[0-9a-f]{32}$/.test(account.uuid) || ids.has(account.id)) throw new Error('Duplicate account');
+      ids.add(account.id);
+      if (account.owner && ++owners > 1) throw new Error('Multiple world owners');
+      const directory = path.join(init.directory, 'accounts', account.uuid);
+      await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+      let response, user;
+      try {
+        response = await fetch(new URL('/v1/me', init.apiUrl), {
+          headers: { authorization: 'Bearer ' + account.token }, signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok && response.status !== 401 && response.status !== 403)
+          throw new Error('Account verification unavailable');
+        user = await response.json();
+      } catch (error) {
+        await fs.writeFile(path.join(directory, 'auth.state'), 'unavailable', { mode: 0o600 });
+        if (account.owner) throw error;
+        // An unavailable additional profile must not prevent the primary player
+        // from starting or destroy the additional account's saved session.
+        return null;
+      }
+      const valid = response.ok && String(user.id) === account.id && user.username === account.username;
+      await fs.writeFile(path.join(directory, 'auth.state'), valid ? 'ready' : 'expired', { mode: 0o600 });
+      if (!valid && account.owner) throw new Error('World owner must sign in again');
+      if (valid) {
+        for (const kind of ['skin', 'cape']) {
+          try {
+            const asset = await fetch(new URL('/v1/users/' + account.id + '/' + kind, init.apiUrl),
+              { signal: AbortSignal.timeout(5000) });
+            if (!asset.ok || !asset.headers.get('content-type')?.startsWith('image/png')) continue;
+            const bytes = Buffer.from(await asset.arrayBuffer());
+            if (bytes.length && bytes.length <= 512 * 1024)
+              await fs.writeFile(path.join(directory, kind + '.png'), bytes, { mode: 0o600 });
+          } catch { /* Cosmetics can be unavailable without invalidating the identity. */ }
+        }
+      }
+      return valid ? { ...account, directory, rootDirectory: init.directory, apiUrl: init.apiUrl } : null;
+    }));
+    if (closing) return;
+    for (const account of checked) if (account) stops.push(startAccount(account));
+    process.stdout.write('ready\n');
+  } catch { process.stderr.write('Live: session verification failed; sign in again or check connection.\n'); process.exitCode = 1; input.close(); }
+});
+input.on('close', async () => {
+  closing = true;
+  await Promise.all(stops.map(stop => stop()));
 });

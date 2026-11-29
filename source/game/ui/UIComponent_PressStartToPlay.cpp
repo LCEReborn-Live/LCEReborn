@@ -1,5 +1,6 @@
 #include "game/ui/UIComponent_PressStartToPlay.hpp"
 #include "game/core/StringIds.hpp"
+#include "game/core/VirtualPadKeys.hpp"
 
 #include <cwchar>
 #include <cstdio>
@@ -33,6 +34,8 @@ extern "C" unsigned int __stdcall mciSendStringW(const wchar_t*, wchar_t*, unsig
 #include "game/ui/fuiFile.hpp"
 #include "game/ui/fuiRenderNode.hpp"
 #include "platform/CProfile.hpp"
+#include "platform/CInput.hpp"
+#include "platform/Runtime.hpp"
 
 namespace
 {
@@ -81,7 +84,9 @@ UIComponent_PressStartToPlay::UIComponent_PressStartToPlay(int type, void* data,
     m_holdActionCancelled = false;
     m_holdCancelPending = false;
     m_achievementToastShowing = false;
-    SetText(UIString(L10N::GetString(IDS_PRESS_START_TO_JOIN)), false);
+    // The fullscreen UI is constructed before Minecraft's colour table.
+    // Format the invitation when it is first shown, after game initialization.
+    SetText(UIString(L""), false);
     m_saveIcon.setVisible(false);
     m_playerNameLabel.init(UIString(L""));
     m_mainPanel.setVisible(false);
@@ -175,6 +180,34 @@ void UIComponent_PressStartToPlay::SetText(UIString text, bool multiLine)
         static_cast<FJ_PressStartToPlay*>(m_movie->getRootNode()->getFuiNode())->SetMultiLineText(text.getString());
 }
 
+void UIComponent_PressStartToPlay::RefreshJoinText()
+{
+    const bool blocked = gApp.IsDrcPreventingSplitscreen();
+    std::wstring text = L10N::GetString(blocked ? 0x9a0686fb : IDS_PRESS_START_TO_JOIN);
+    if (!blocked)
+    {
+        int pad = m_playerId;
+#if LCE_PLATFORM_PC
+        // A free local-player slot is not the device asking to join.
+        pad = g_pInput->LastInputPad();
+        if (g_pInput->IsPadLocked(pad) || !g_pInput->IsPadConnected(pad))
+            for (int candidate = 4; candidate < 9; ++candidate)
+                if (!g_pInput->IsPadLocked(candidate) && g_pInput->IsPadConnected(candidate))
+                {
+                    pad = candidate;
+                    break;
+                }
+#endif
+        text = replaceAll(text, L"{*CONTROLLER_VK_START*}", gApp.GetVKReplacement(pad, VK_PAD_START, false));
+        text = gApp.FormatHTMLString(m_playerId, text, -1);
+    }
+    if (text != m_joinText)
+    {
+        m_joinText = text;
+        SetText(UIString(text), blocked);
+    }
+}
+
 void UIComponent_PressStartToPlay::showPressStart(int player, bool show)
 {
     if (gConsoleUIController.IsSceneInStack(0xff, EUIScene_MessageBox))
@@ -182,10 +215,7 @@ void UIComponent_PressStartToPlay::showPressStart(int player, bool show)
     m_showPressStart[player] = show;
     if (!gConsoleUIController.IsExpectingOrReloadingSkin() && hasMovie())
     {
-        if (gApp.IsDrcPreventingSplitscreen())
-            SetText(UIString(L10N::GetString(0x9a0686fb)), true);
-        else
-            SetText(UIString(L10N::GetString(IDS_PRESS_START_TO_JOIN)), false);
+        RefreshJoinText();
         m_mainPanel.setVisible(show);
         if (show)
         {
@@ -309,7 +339,8 @@ void UIComponent_PressStartToPlay::handleReload()
     m_saveIcon.setVisible(saveVisible);
     m_timerLabel.setVisible(m_showAutosaveTimer);
     m_timerLabel.setLabel(UIString(m_autosaveTimer), false, false);
-    SetText(UIString(L10N::GetString(IDS_PRESS_START_TO_JOIN)), false);
+    m_joinText.clear();
+    RefreshJoinText();
     bool any = false;
     for (int i = 0; i < 4; ++i)
     {
@@ -399,6 +430,13 @@ void UIComponent_PressStartToPlay::ShowBetaWatermark()
 void UIComponent_PressStartToPlay::tick()
 {
     UIScene::tick();
+    if (hasMovie() && !gConsoleUIController.IsExpectingOrReloadingSkin())
+        for (int i = 0; i < 4; ++i)
+            if (m_showPressStart[i])
+            {
+                RefreshJoinText();
+                break;
+            }
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (hasMovie() && !gConsoleUIController.IsExpectingOrReloadingSkin()) PollLiveSocial();
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
@@ -447,11 +485,14 @@ bool UIComponent_PressStartToPlay::hidesLowerScenes()
 
 void UIComponent_PressStartToPlay::PollLiveSocial()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (!PcLiveBridge::Enabled()) return;
     const long long now = System::processTimeInMilliSecs();
     if (now >= m_nextLivePoll)
     {
         m_nextLivePoll = now + 1000;
+        {
+        PcLiveBridge::Scope notificationScope(0);
         FILE* events = PcLiveBridge::Open(L"social-events.tsv", L"rb");
         if (events)
         {
@@ -482,6 +523,11 @@ void UIComponent_PressStartToPlay::PollLiveSocial()
             }
             std::fclose(events);
         }
+        }
+        for (int player = 0; player < 4; ++player) {
+            const std::string accountUuid = PcLivePlayerUuid(player);
+            if (accountUuid.empty()) continue;
+            PcLiveBridge::Scope accountScope(player);
         FILE* cloudAchievements = PcLiveBridge::Open(L"achievements-cloud.txt", L"rb");
         if (cloudAchievements)
         {
@@ -491,9 +537,9 @@ void UIComponent_PressStartToPlay::PollLiveSocial()
             text[size] = '\0';
             std::string snapshot(text);
             snapshot.erase(snapshot.find_last_not_of(" \t\r\n") + 1);
-            if (snapshot != m_lastCloudAchievementSnapshot)
+            if (snapshot != m_cloudByAccount[accountUuid])
             {
-                m_lastCloudAchievementSnapshot = snapshot;
+                m_cloudByAccount[accountUuid] = snapshot;
                 if (!snapshot.empty())
                 {
                     std::istringstream input(snapshot);
@@ -504,34 +550,34 @@ void UIComponent_PressStartToPlay::PollLiveSocial()
                         const long id = std::strtol(value.c_str(), &end, 10);
                         if (value.empty() || end == value.c_str() || *end != '\0' || id < 0 || id > 96)
                             continue;
-                        if (!gProfile->IsAwardsFlagSet(0, static_cast<int>(id)))
-                            gProfile->Award(0, static_cast<int>(id), false);
+                        if (!gProfile->IsAwardsFlagSet(player, static_cast<int>(id)))
+                            gProfile->Award(player, static_cast<int>(id), false);
                     }
                 }
             }
         }
-        // Only the launcher's primary profile belongs to this Live account.
-        // Never upload split-screen guest progress to the signed-in owner.
+        // Each identity has its own snapshots and authenticated bridge context.
         std::string achievements;
         for (int index = 0; index < UIScene_AchievementsMenu::DISPLAY_COUNT; ++index)
         {
             const int id = UIScene_AchievementsMenu::sDisplayList[index];
-            if (gProfile->IsAwardsFlagSet(0, id))
+            if (gProfile->IsAwardsFlagSet(player, id))
             {
                 if (!achievements.empty()) achievements += ',';
                 achievements += std::to_string(id);
             }
         }
         achievements += '\n';
-        if (achievements != m_lastAchievementSnapshot)
+        if (achievements != m_achievementsByAccount[accountUuid])
         {
             FILE* file = PcLiveBridge::Open(L"achievements.tmp", L"wb");
             if (file)
             {
                 const bool written = std::fwrite(achievements.data(), 1, achievements.size(), file) == achievements.size();
                 std::fclose(file);
-                if (written && PcLiveBridge::Rename(L"achievements.tmp", L"achievements.txt")) m_lastAchievementSnapshot = achievements;
+                if (written && PcLiveBridge::Rename(L"achievements.tmp", L"achievements.txt")) m_achievementsByAccount[accountUuid] = achievements;
             }
+        }
         }
     }
     // Existing achievement notifications always drain first. Social messages
@@ -541,4 +587,5 @@ void UIComponent_PressStartToPlay::PollLiveSocial()
         ShowAchievementToast(m_socialToasts.front());
         m_socialToasts.erase(m_socialToasts.begin());
     }
+#endif
 }

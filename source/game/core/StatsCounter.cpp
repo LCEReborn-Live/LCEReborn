@@ -1,4 +1,7 @@
 #include "game/core/StatsCounter.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcLiveBridge.hpp"
+#endif
 
 #include "game/core/GenericStats.hpp"
 #include "game/core/LeaderboardBoards.hpp"
@@ -11,7 +14,7 @@
 #include "game/world/block/Blocks.hpp"
 #include "platform/CProfile.hpp"
 #include "platform/CStorage.hpp"
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_PC
 #include "game/core/Minecraft.hpp"
 #endif
 
@@ -387,6 +390,14 @@ void StatsCounter::save(int profile, bool force, unsigned char* data)
 
 void StatsCounter::writeStats()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    int player = -1;
+    const auto* instance = Minecraft::GetInstance();
+    if (instance) for (int slot = 0; slot < 4; ++slot)
+        if (instance->mStats[slot] == this) { player = slot; break; }
+    PcLiveBridge::Scope accountScope(player);
+    if (!PcLiveBridge::Enabled()) return;
+#endif
 #if LCE_PLATFORM_WIIU
     const Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft == NULL || minecraft->mStats[0] != this)

@@ -357,6 +357,10 @@ bool CProfile::IsSignedIn(int quadrant)
 
 bool CProfile::IsSignedInLive(int quadrant)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const auto* assigned = PcAssignedProfile(quadrant);
+    if (assigned && assigned->live && !PcProfileSessionReady(*assigned)) return false;
+#endif
 #if LCE_PLATFORM_SWITCH
     if (quadrant == 0 && IsSignedIn(quadrant) && WiiULiveSignIn::IsSignedIn())
         return true;
@@ -389,36 +393,37 @@ int CProfile::RequestSignInUI(bool online, bool guest, bool subAccount, bool tri
     mRequestForce = force;
     mRequestTrial = trial;
     mRequestFromGame = fromGame;
-    if (quadrant >= 4 && quadrant < 9 && mPickerPad >= 0)
-        return 0;
+#if LCE_PLATFORM_SWITCH
     mSignInUIHandler = handler;
     mSignInUIContext = context;
-    if (quadrant >= 4 && quadrant < 9)
-    {
-        std::vector<PcPlayerProfile> choices = UnusedLauncherProfiles();
-        if (!choices.empty())
-        {
-            mPickerPad = quadrant;
-            gConsoleUIController.SetRawPadMenuOpen(quadrant, true);
-            if (gConsoleUIController.NavigateToScene(quadrant, EUIScene_CustomMenu,
-                                                     new PcProfilePickerPage(quadrant, choices),
-                                                     EUILayer_Fullscreen, EUIGroup_Fullscreen))
-                return 0;
-            mPickerPad = -1;
-            gConsoleUIController.SetRawPadMenuOpen(quadrant, false);
+    const int choice = SignInUser(quadrant);
+    SetSignInChoicesComplete(choice >= 0, choice, quadrant);
+#else
+    if (mPickerPad >= 0 || mSignInChoicesPending) {
+        // Serialize requests, retaining each callback and initiating device.
+        if (quadrant != mPickerPad) {
+            bool queued = false;
+            for (const auto& pending : mPendingPickers) if (pending.pad == quadrant) queued = true;
+            if (!queued) mPendingPickers.push_back({quadrant, handler, context});
         }
+        return 0;
     }
-    int choice = 0;
-    for (int player = 0; player < 4; ++player)
-    {
-        if (!IsSignedIn(player))
-        {
-            choice = player;
-            break;
-        }
+    mSignInUIHandler = handler;
+    mSignInUIContext = context;
+    if (quadrant >= 4 && quadrant < 9) {
+        mPickerPad = quadrant;
+        gConsoleUIController.SetRawPadMenuOpen(quadrant, true);
+        if (gConsoleUIController.NavigateToScene(quadrant, EUIScene_CustomMenu,
+            new PcProfilePickerPage(quadrant, PcReadPlayerProfiles()),
+            EUILayer_Fullscreen, EUIGroup_Fullscreen)) return 0;
+        mPickerPad = -1;
+        gConsoleUIController.SetRawPadMenuOpen(quadrant, false);
+        SetSignInChoicesComplete(false, -1, quadrant);
+        return 0;
     }
-    SignInUser(quadrant);
-    SetSignInChoicesComplete(true, choice, quadrant);
+    const int choice = SignInUser(quadrant);
+    SetSignInChoicesComplete(choice >= 0, choice, quadrant);
+#endif
     return 0;
 }
 
@@ -432,6 +437,9 @@ void CProfile::ProfilePickerClosed(int pad, const PcPlayerProfile* chosen)
     {
         SetSignInChoicesComplete(false, -1, pad);
         return;
+    }
+    if (!g_pInput->IsPadConnected(pad) || !PcProfileAvailable(*chosen)) {
+        SetSignInChoicesComplete(false, -1, pad); return;
     }
     const int quadrant = SignInAs(pad, chosen);
     SetSignInChoicesComplete(quadrant >= 0, quadrant, pad);
@@ -476,6 +484,15 @@ int CProfile::SignInAs(int pad, const PcPlayerProfile* chosen)
         SetSignInChange(true);
         return -1;
     }
+    PcPlayerProfile launch;
+    if (!chosen && quadrant == 0) {
+        const char* id = std::getenv("LCE_PROFILE_ID");
+        if (id) for (const auto& candidate : PcReadPlayerProfiles())
+            if (candidate.id == id) { launch = candidate; chosen = &launch; break; }
+    }
+#if !LCE_PLATFORM_SWITCH
+    if ((chosen && !PcProfileAvailable(*chosen)) || (!chosen && quadrant != 0)) return -1;
+#endif
     PROFILE_DETAILS& profile = mProfiles[quadrant];
     std::wstring name = chosen != NULL ? chosen->username : mPlayerName;
     if (chosen == NULL && quadrant != 0)
@@ -491,9 +508,18 @@ int CProfile::SignInAs(int pad, const PcPlayerProfile* chosen)
     // player identity.
     if (quadrant == 0 && launchUuid.size() == 32)
         profile.uuid = UuidFromHex(launchUuid);
-    profile.onlineAccount = false;
+    profile.onlineAccount = chosen && chosen->live;
     profile.signedIn = true;
-    OnSignin(pad);
+    PcPlayerProfile assignment;
+    if (chosen) assignment = *chosen;
+    else {
+        const std::wstring uuid = QuadrantOfflineXUID(quadrant).toString();
+        assignment.uuid.assign(uuid.begin(), uuid.end());
+        assignment.username = name;
+    }
+    PcAssignProfile(quadrant, &assignment);
+    QuerySigninStatus();
+    OnSignin(quadrant);
     if (pad >= 0)
         g_pInput->LockPad(pad, quadrant);
     SetSignInChange(true);
@@ -728,8 +754,11 @@ void CProfile::CheckForSignInChange()
     if (mSignInChoicesPending)
     {
         mSignInChoicesPending = false;
-        if (mSignInUIHandler != NULL)
-            mSignInUIHandler(mSignInUIContext, mSignInChoicesAccepted, mSignInChoice, mSignInChoiceExtra);
+        const auto handler = mSignInUIHandler;
+        void* context = mSignInUIContext;
+        mSignInUIHandler = nullptr; mSignInUIContext = nullptr;
+        if (handler != NULL)
+            handler(context, mSignInChoicesAccepted, mSignInChoice, mSignInChoiceExtra);
     }
 }
 
@@ -753,6 +782,12 @@ void CProfile::Tick()
     TickRichPresence();
     CheckForSignInChange();
     AwardManagerTick();
+    if (mPickerPad < 0 && !mSignInChoicesPending && !mPendingPickers.empty()) {
+        const auto pending = mPendingPickers.front(); mPendingPickers.pop_front();
+        if (g_pInput->IsPadConnected(pending.pad))
+            RequestSignInUI(false, false, false, false, true, pending.handler, pending.context, pending.pad);
+        else if (pending.handler) pending.handler(pending.context, false, -1, pending.pad);
+    }
     while (!mAvatarRequests.empty())
     {
         AvatarRequest request = mAvatarRequests.back();
@@ -767,6 +802,8 @@ void CProfile::Tick()
         {
             if (mProfiles[quadrant].signedIn)
             {
+                OnSignout(quadrant);
+                PcAssignProfile(quadrant, nullptr);
                 std::memset(&mProfiles[quadrant], 0, sizeof(PROFILE_DETAILS));
                 g_pInput->UnlockPad(quadrant);
             }

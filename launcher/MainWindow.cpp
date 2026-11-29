@@ -550,127 +550,57 @@ void MainWindow::ShowPage(int index)
 
 void MainWindow::LiveAccount()
 {
-    if (!mLiveToken.isEmpty())
-    {
-        QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/sessions/current")};
-        request.setRawHeader("Authorization", QByteArray("Bearer ") + mLiveToken.toUtf8());
-        QNetworkReply* reply = mLiveNetwork->deleteResource(request);
-        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-        mLiveToken.clear();
-        SaveLiveToken(QString());
-        mLiveName.clear();
-        mLiveUserId = 0; mLiveSkinCachePath.clear(); mLiveCapeCachePath.clear();
-        mPendingLiveJoinId = 0; mPendingLiveJoinOwner.clear(); ++mLiveJoinGeneration;
-        mSeenInvites.clear();
-        mSeenFriendRequests.clear();
-        if (mInvitePopup) mInvitePopup->close();
-        mLiveButton->setText("Live Sign In");
-        RefreshProfiles();
-        return;
-    }
-
-    QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/device/start")};
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setTransferTimeout(10000);
-    mLiveButton->setEnabled(false);
-    QNetworkReply* reply = mLiveNetwork->post(request, "{}");
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        const QJsonObject data = QJsonDocument::fromJson(reply->readAll()).object();
-        const QString deviceCode = data.value("device_code").toString();
-        const QString userCode = data.value("user_code").toString();
-        if (reply->error() != QNetworkReply::NoError || deviceCode.size() != 64 || userCode.size() != 12)
-        {
-            mLiveButton->setEnabled(true);
-            QMessageBox::warning(this, "LCE Live", "Could not start browser sign-in.");
-            reply->deleteLater();
-            return;
-        }
-        reply->deleteLater();
-        QUrl url("https://lcereborn.xyz/authorize");
-        url.setQuery("v=2");
-        url.setFragment(userCode);
-        if (!QDesktopServices::openUrl(url))
-        {
-            mLiveButton->setEnabled(true);
-            QMessageBox::warning(this, "LCE Live", "Could not open the browser.");
-            return;
-        }
-        auto* notice = new QMessageBox(QMessageBox::Information, "LCE Live",
-            QString("Confirm sign-in in your browser. Verify this code: %1").arg(userCode), QMessageBox::Cancel, this);
-        notice->setAttribute(Qt::WA_DeleteOnClose);
-        auto* timer = new QTimer(notice);
-        timer->setInterval(3000);
-        connect(notice, &QObject::destroyed, this, [this] { mLiveButton->setEnabled(true); });
-        connect(timer, &QTimer::timeout, this, [this, timer, notice, deviceCode] {
-            if (timer->property("waiting").toBool()) return;
-            timer->setProperty("waiting", true);
-            QNetworkRequest poll{QUrl("https://api.lcereborn.xyz/v1/device/token")};
-            poll.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-            poll.setTransferTimeout(10000);
-            QJsonObject body;
-            body.insert("device_code", deviceCode);
-            QNetworkReply* result = mLiveNetwork->post(poll, QJsonDocument(body).toJson(QJsonDocument::Compact));
-            QPointer<QTimer> safeTimer(timer);
-            QPointer<QMessageBox> safeNotice(notice);
-            connect(result, &QNetworkReply::finished, this, [this, result, safeTimer, safeNotice] {
-                const QJsonObject answer = QJsonDocument::fromJson(result->readAll()).object();
-                const int status = result->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-                result->deleteLater();
-                if (!safeTimer || !safeNotice) return;
-                safeTimer->setProperty("waiting", false);
-                if (status == 202) return;
-                safeTimer->stop();
-                const QString name = answer.value("user").toObject().value("username").toString();
-                const QString token = answer.value("token").toString();
-                safeNotice->close();
-                if (status != 201 || name.isEmpty() || token.isEmpty())
-                {
-                    QMessageBox::warning(this, "LCE Live", "Sign-in was declined, expired, or could not be completed.");
-                    return;
-                }
-                mLiveName = name;
-                mLiveToken = token;
-                mLiveUserId = answer.value("user").toObject().value("id").toVariant().toLongLong();
-                if (!SaveLiveToken(token)) mLog->AddLauncherMessage(LogLevel::Warn, "Could not save the Live session securely.");
-                mLiveButton->setText("Live Sign Out");
-                RefreshProfiles();
-                SendLivePresence();
-                PollLiveFriendRequests();
-                RefreshLiveCosmetics();
-                PollLiveInvites();
-                ContinueLiveJoin();
-            });
-        });
-        notice->show();
-        timer->start();
-    });
+    if (const Profile* profile = mStore.Selected())
+        ProfileDialog::Run(this, mStore, *profile, false);
 }
 
 void MainWindow::RestoreLiveSession()
 {
-    const QString token = LoadLiveToken();
-    if (token.isEmpty()) return;
-    mLiveSessionRestoring = true;
-    mLiveButton->setEnabled(false);
-    QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/me")};
-    request.setRawHeader("Authorization", QByteArray("Bearer ") + token.toUtf8());
-    request.setTransferTimeout(10000);
-    QNetworkReply* reply = mLiveNetwork->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, token] {
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QJsonObject account = QJsonDocument::fromJson(reply->readAll()).object();
-        const QString name = account.value("username").toString();
-        reply->deleteLater();
-        mLiveButton->setEnabled(true);
-        mLiveSessionRestoring = false;
-        if (status == 401) { SaveLiveToken(QString()); ContinueLiveJoin(); return; }
-        if (status != 200 || name.isEmpty()) { mLog->AddLauncherMessage(LogLevel::Warn, "Could not restore Live session. Check your connection."); return; }
-        mLiveName = name;
-        mLiveUserId = account.value("id").toVariant().toLongLong();
-        mLiveToken = token;
-        mLiveButton->setText("Live Sign Out");
-        RefreshProfiles(); SendLivePresence(); RefreshLiveCosmetics(); PollLiveInvites(); PollLiveFriendRequests();
-        ContinueLiveJoin();
+    connect(&mStore.Accounts(), &LiveAccounts::Changed, this, [this] {
+        if (mLiveBridge && !mLiveDirectory.isEmpty()) {
+            for (const auto& id : mGameAccountIds) {
+                const auto* account = mStore.Accounts().Find(id);
+                if (!account || !account->ready) {
+                    mRevokedGameAccounts.insert(id);
+                    QSaveFile state(mLiveDirectory + "/accounts/" + LiveAccounts::PlayerUuid(id) + "/auth.state");
+                    if (state.open(QIODevice::WriteOnly)) { state.write("expired"); state.commit(); }
+                    if (id.toLongLong() == mLiveUserId) mLiveToken.clear();
+                }
+            }
+            QSaveFile revoked(mLiveDirectory + "/revoked-accounts.txt");
+            if (revoked.open(QIODevice::WriteOnly)) {
+                for (const auto& id : mRevokedGameAccounts) revoked.write(id.toUtf8() + '\n');
+                revoked.commit();
+            }
+        }
+        RefreshProfiles();
+    });
+    const QString profileId = mStore.SelectedId();
+    auto* accountState = new QTimer(this);
+    accountState->setInterval(1000);
+    connect(accountState, &QTimer::timeout, this, [this] {
+        if (!mLiveBridge || mLiveDirectory.isEmpty()) return;
+        for (const auto& id : mGameAccountIds) {
+            const auto* account = mStore.Accounts().Find(id);
+            if (!account || !account->ready) continue;
+            QFile state(mLiveDirectory + "/accounts/" + LiveAccounts::PlayerUuid(id) + "/auth.state");
+            if (state.open(QIODevice::ReadOnly) && state.readAll().trimmed() == "expired")
+                mStore.Accounts().Expire(id);
+        }
+    });
+    accountState->start();
+    mStore.Accounts().Restore(LoadLiveToken(), [this, profileId](QString id) {
+        // Migrate only the initiating profile, without changing its offline UUID.
+        if (const auto* found = mStore.Find(profileId)) {
+            Profile profile = *found;
+            if (!profile.live && profile.accountId.isEmpty()) {
+                profile.live = true; profile.accountId = id;
+                mStore.Put(profile); SaveProfiles();
+            }
+        }
+        const auto* account = mStore.Accounts().Find(id);
+        if (account && account->persisted) SaveLiveToken(QString());
+        RefreshProfiles();
     });
 }
 
@@ -713,8 +643,9 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
         {
             if (status == 401)
             {
+                const QString expiredId = QString::number(mLiveUserId);
                 mLiveToken.clear(); mLiveName.clear(); mLiveUserId = 0;
-                SaveLiveToken(QString());
+                mStore.Accounts().SignOut(expiredId);
                 mLiveButton->setText("Live Sign In");
                 RefreshProfiles();
             }
@@ -1176,8 +1107,23 @@ void MainWindow::RefreshProfiles()
 {
     if (const Profile* profile = mStore.Selected())
     {
-        mProfileButton->setText(mLiveName.isEmpty() ? profile->username : mLiveName);
-        mProfileButton->SetSubtitle(mLiveName.isEmpty() ? profile->name : QString("LCE Live Â· %1").arg(profile->name));
+        // Keep the world's owner fixed while a game is running.
+        if (!mRunner->IsRunning() && !mGameLaunchPending) {
+            const auto* account = profile->live ? mStore.Accounts().Find(profile->accountId) : nullptr;
+            const QString next = account && account->ready ? account->token : QString();
+            if (next != mLiveToken) {
+                mLiveSkinCachePath.clear(); mLiveCapeCachePath.clear();
+                mSeenInvites.clear(); mSeenFriendRequests.clear();
+                ++mLiveJoinGeneration;
+            }
+            mLiveToken = next;
+            mLiveName = account ? account->name : QString();
+            mLiveUserId = account ? account->id.toLongLong() : 0;
+        }
+        mLiveButton->setText("Live Accounts");
+        const auto* shown = profile->live ? mStore.Accounts().Find(profile->accountId) : nullptr;
+        mProfileButton->setText(shown ? shown->name : profile->username);
+        mProfileButton->SetSubtitle(QString());
         mProfileButton->SetIcon(Skins::FaceFor(*profile, kSlotIconSize), true);
         mProfileButton->setToolTip(QString("Playing as %1 with the profile %2").arg(profile->username, profile->name));
         mLog->SetLogsFolder(ProfileStore::GameDirFor(*profile) + "/logs");
@@ -1220,14 +1166,24 @@ void MainWindow::RefreshStatus()
 void MainWindow::Play()
 {
     if (mGameLaunchPending || mRunner->IsRunning()) return;
+    const Profile* selected = mStore.Selected();
+    if (!selected) return;
+    const auto* account = mStore.Accounts().Find(selected->accountId);
+    if (selected->live && (!account || !account->ready)) {
+        QMessageBox::warning(this, "LCE Live", "This profile requires a verified Live session. Sign in again in its settings.");
+        return;
+    }
     if (mLiveToken.isEmpty()) { StartGame(); return; }
     mGameLaunchPending = true;
     mPlay->setEnabled(false);
     const QString session = mLiveToken;
-    RefreshLiveCosmetics([this, session] {
+    const QString initiatingProfile = selected->id;
+    RefreshLiveCosmetics([this, session, initiatingProfile] {
         mGameLaunchPending = false;
         mPlay->setEnabled(true);
-        if (session != mLiveToken) { mPendingLiveJoinOwner.clear(); return; }
+        if (session != mLiveToken || mStore.SelectedId() != initiatingProfile) {
+            mPendingLiveJoinOwner.clear(); RefreshProfiles(); return;
+        }
         StartGame();
     });
 }
@@ -1250,55 +1206,20 @@ void MainWindow::StartGame()
         activeProfile.username = mLiveName;
     if (!mLiveToken.isEmpty() && mLiveUserId > 0)
         activeProfile.uuid = LivePlayerUuid(mLiveUserId);
-    QString liveSkinPath;
-    QString liveCapePath;
-    if (!mLiveToken.isEmpty() && mLiveUserId > 0)
-    {
-        const QString liveAssetDir = ProfileStore::GameDirFor(activeProfile) + "/live";
-        if (QDir().mkpath(liveAssetDir))
-        {
-            const QString localSkin = liveAssetDir + "/skin.png";
-            const QString localCape = liveAssetDir + "/cape.png";
-            QFile::remove(localSkin);
-            QFile::remove(localCape);
-            if (!mLiveSkinCachePath.isEmpty() && QFile::copy(mLiveSkinCachePath, localSkin))
-                liveSkinPath = "live/skin.png";
-            if (!mLiveCapeCachePath.isEmpty() && QFile::copy(mLiveCapeCachePath, localCape))
-                liveCapePath = "live/cape.png";
-        }
-    }
+    QString liveSkinPath, liveCapePath;
     const QString packsDir = ProfileStore::GameDirFor(activeProfile) + "/packs";
-    const QString livePackPath = packsDir + "/LCE-Live-Cosmetics.pck";
-    QByteArray skinBytes;
-    QByteArray capeBytes;
-    if (!mLiveSkinCachePath.isEmpty())
-    {
-        QFile skinFile(mLiveSkinCachePath);
-        if (skinFile.open(QIODevice::ReadOnly)) skinBytes = skinFile.readAll();
-    }
-    if (!mLiveCapeCachePath.isEmpty())
-    {
-        QFile capeFile(mLiveCapeCachePath);
-        if (capeFile.open(QIODevice::ReadOnly)) capeBytes = capeFile.readAll();
-    }
-    const QByteArray livePack = BuildLiveCosmeticPck(mLiveUserId, activeProfile.username, skinBytes, capeBytes);
-    if (!livePack.isEmpty() && QDir().mkpath(packsDir))
-    {
-        QSaveFile file(livePackPath);
-        if (!file.open(QIODevice::WriteOnly) || file.write(livePack) != livePack.size() || !file.commit())
-            mLog->AddLauncherMessage(LogLevel::Warn, "Could not create the Live skin and cape PCK.");
-    }
-    else
-    {
-        QFile::remove(livePackPath);
-        if ((!skinBytes.isEmpty() || !capeBytes.isEmpty()) && !QDir(packsDir).exists())
-            mLog->AddLauncherMessage(LogLevel::Warn, "Could not create the game's packs folder for Live cosmetics.");
-    }
+    // Remove the old process-wide cosmetic pack; account packs are generated below.
+    QFile::remove(packsDir + "/LCE-Live-Cosmetics.pck");
     mLog->AddLauncherMessage(LogLevel::Info, QString("Starting the game as %1 with the profile %2.")
                                                  .arg(activeProfile.username, activeProfile.name));
     QString error;
     QString liveDirectory;
-    if (!mLiveToken.isEmpty())
+    bool needsBridge = activeProfile.live;
+    for (const auto& saved : mStore.Profiles()) {
+        const auto* account = saved.live ? mStore.Accounts().Find(saved.accountId) : nullptr;
+        needsBridge = needsBridge || (account && account->ready);
+    }
+    if (needsBridge)
     {
         if (mLiveBridge && mLiveBridge->state() != QProcess::NotRunning)
         {
@@ -1355,27 +1276,86 @@ void MainWindow::StartGame()
             QMessageBox::warning(this, "Live", "Could not start Live networking.");
             return;
         }
-        const QJsonObject init{{"apiUrl", "https://api.lcereborn.xyz"}, {"token", mLiveToken},
-                               {"username", mLiveName}, {"directory", liveDirectory}};
+        QJsonArray accounts;
+        mGameAccountIds.clear(); mRevokedGameAccounts.clear();
+        for (const auto& record : mStore.Accounts().Records()) {
+            if (!record.ready) continue;
+            bool referenced = false;
+            for (const auto& saved : mStore.Profiles())
+                referenced = referenced || (saved.live && saved.accountId == record.id);
+            if (!referenced) continue;
+            mGameAccountIds.insert(record.id);
+            const QString uuid = LiveAccounts::PlayerUuid(record.id);
+            QDir().mkpath(liveDirectory + "/accounts/" + uuid);
+            accounts.append(QJsonObject{{"id", record.id}, {"uuid", uuid}, {"token", record.token},
+                {"username", record.name}, {"directory", liveDirectory + "/accounts/" + uuid},
+                {"owner", activeProfile.live && record.id == activeProfile.accountId}});
+        }
+        QJsonArray profiles;
+        for (const Profile& saved : mStore.Profiles()) {
+            const auto* account = saved.live ? mStore.Accounts().Find(saved.accountId) : nullptr;
+            profiles.append(QJsonObject{{"id", saved.id}, {"name", saved.name},
+                {"username", account ? account->name : saved.username}, {"offlineUuid", saved.uuid},
+                {"uuid", account ? LiveAccounts::PlayerUuid(account->id) : saved.uuid},
+                {"mode", saved.live ? "live" : "offline"}, {"accountId", saved.accountId},
+                {"available", !saved.live || (account && account->ready)}});
+        }
+        QSaveFile manifest(liveDirectory + "/profiles.json");
+        if (!manifest.open(QIODevice::WriteOnly)
+            || manifest.write(QJsonDocument(QJsonObject{{"profiles", profiles}}).toJson()) < 0 || !manifest.commit()) {
+            bridge->closeWriteChannel();
+            QMessageBox::warning(this, "Profiles", "Could not prepare player profiles.");
+            return;
+        }
+        const QJsonObject init{{"apiUrl", "https://api.lcereborn.xyz"},
+                               {"accounts", accounts}, {"directory", liveDirectory}};
         bridge->write(QJsonDocument(init).toJson(QJsonDocument::Compact) + '\n');
+        if (!bridge->waitForReadyRead(15000) || bridge->readAllStandardOutput().trimmed() != "ready") {
+            bridge->closeWriteChannel();
+            QMessageBox::warning(this, "LCE Live", "Could not verify account sessions. Sign in again or check your connection.");
+            return;
+        }
+        // A separate pack preserves model flags (including slim arms) for each account.
+        for (const auto& value : accounts) {
+            const auto account = value.toObject();
+            const QString directoryPath = account.value("directory").toString();
+            QFile skin(directoryPath + "/skin.png"), cape(directoryPath + "/cape.png");
+            const QByteArray skinData = skin.open(QIODevice::ReadOnly) ? skin.readAll() : QByteArray();
+            const QByteArray capeData = cape.open(QIODevice::ReadOnly) ? cape.readAll() : QByteArray();
+            const QString id = account.value("id").toString();
+            const QByteArray pack = BuildLiveCosmeticPck(id.toLongLong(), account.value("username").toString(), skinData, capeData);
+            if (!pack.isEmpty() && QDir().mkpath(packsDir)) {
+                QSaveFile output(packsDir + "/LCE-Live-Cosmetics-" + id + ".pck");
+                if (output.open(QIODevice::WriteOnly)) { output.write(pack); output.commit(); }
+            }
+        }
         QTimer* inviteTimer = new QTimer(bridge);
         inviteTimer->setInterval(1000);
-        connect(inviteTimer, &QTimer::timeout, this, [this, inviteTimer, liveDirectory] {
+        const QString worldAccountId = activeProfile.live ? activeProfile.accountId : QString();
+        const auto* worldAccount = mStore.Accounts().Find(worldAccountId);
+        const QString worldToken = worldAccount ? worldAccount->token : QString();
+        const auto ownerSessionValid = [this, worldAccountId, worldToken] {
+            const auto* account = mStore.Accounts().Find(worldAccountId);
+            return !worldToken.isEmpty() && account && account->ready && account->token == worldToken
+                && !mRevokedGameAccounts.contains(worldAccountId);
+        };
+        connect(inviteTimer, &QTimer::timeout, this, [this, inviteTimer, liveDirectory, worldToken, ownerSessionValid] {
             const QString inviteFile = liveDirectory + "/invite.txt";
             if (inviteTimer->property("busy").toBool() || !QFile::exists(inviteFile)) return;
             QFile::remove(inviteFile);
-            if (mLiveToken.isEmpty()) return;
+            if (!ownerSessionValid()) return;
             inviteTimer->setProperty("busy", true);
             QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/friends")};
-            request.setRawHeader("Authorization", QByteArray("Bearer ") + mLiveToken.toUtf8());
+            request.setRawHeader("Authorization", QByteArray("Bearer ") + worldToken.toUtf8());
             request.setTransferTimeout(10000);
             QNetworkReply* reply = mLiveNetwork->get(request);
             QPointer<QTimer> safeTimer(inviteTimer);
-            connect(reply, &QNetworkReply::finished, this, [this, reply, safeTimer] {
+            connect(reply, &QNetworkReply::finished, this, [this, reply, safeTimer, worldToken, ownerSessionValid] {
                 const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                 const QJsonArray friends = QJsonDocument::fromJson(reply->readAll()).object().value("friends").toArray();
                 reply->deleteLater();
                 if (!safeTimer) return;
+                if (!ownerSessionValid()) { safeTimer->setProperty("busy", false); return; }
                 QStringList names;
                 for (const QJsonValue& value : friends) names << value.toObject().value("username").toString();
                 names.removeAll(QString());
@@ -1390,9 +1370,9 @@ void MainWindow::StartGame()
                                                            0, false, &accepted, Qt::WindowStaysOnTopHint);
                 if (!safeTimer) return;
                 safeTimer->setProperty("busy", false);
-                if (!accepted || name.isEmpty()) return;
+                if (!accepted || name.isEmpty() || !ownerSessionValid()) return;
                 QNetworkRequest invite{QUrl("https://api.lcereborn.xyz/v1/servers/mine/invites")};
-                invite.setRawHeader("Authorization", QByteArray("Bearer ") + mLiveToken.toUtf8());
+                invite.setRawHeader("Authorization", QByteArray("Bearer ") + worldToken.toUtf8());
                 invite.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
                 invite.setTransferTimeout(10000);
                 QNetworkReply* sent = mLiveNetwork->post(invite, QJsonDocument(QJsonObject{{"username", name}}).toJson(QJsonDocument::Compact));
@@ -1407,7 +1387,7 @@ void MainWindow::StartGame()
         inviteTimer->start();
     }
     // An AppImage's files go away when the launcher exits, so there the launcher waits hidden for the game instead.
-    if (profile->afterLaunch == AfterLaunch::Close && !LauncherPaths::RunsFromAppImage() && mLiveToken.isEmpty())
+    if (profile->afterLaunch == AfterLaunch::Close && !LauncherPaths::RunsFromAppImage() && liveDirectory.isEmpty())
     {
         if (!mRunner->StartDetached(activeProfile, &error))
         {

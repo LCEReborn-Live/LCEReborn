@@ -216,6 +216,8 @@ private:
     std::deque<int> mSignOutQueue;
     SignInUIHandler mSignInUIHandler;
     int mPickerPad = -1;
+    struct PendingPicker { int pad; SignInUIHandler handler; void* context; };
+    std::deque<PendingPicker> mPendingPickers;
     SignInChoicesHandler mSignInChoicesHandler;
     void* mSignInUIContext;
     bool mSignInChoicesPending;

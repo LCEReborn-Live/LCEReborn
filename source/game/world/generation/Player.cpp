@@ -535,8 +535,29 @@ void Player::SetNoCollisionSize()
     mField0x828 = 2;
 }
 
+bool Player::needsCrawlPose()
+{
+    if (mField0x828 != 0 || isSpectator() || isSleeping() || isPassenger() || isFallFlying()
+        || mAbilities.mFlying || getDamageNearbyMobs())
+        return false;
+    const double x = mBoundingBox->mMinX;
+    const double y = mBoundingBox->mMinY;
+    const double z = mBoundingBox->mMinZ;
+    // Test actual collision shapes: an open trapdoor leaves room to stand.
+    const float standingHeight = isSneaking() ? 1.65f : 1.8f;
+    return mLevel->hasBlockCubes(AABB::newTemp(x, y, z, x + 0.6, y + standingHeight, z + 0.6))
+        && !mLevel->hasBlockCubes(AABB::newTemp(x, y, z, x + 0.6, y + 0.6, z + 0.6));
+}
+
 void Player::updatePlayerSize()
 {
+    if (!isInWater())
+    {
+        if (needsCrawlPose())
+            startSwimming();
+        else if (isSwimming())
+            stopSwimming();
+    }
     float width;
     float height;
     if (mField0x828 == 1)
@@ -3140,7 +3161,7 @@ void Player::travel(float x, float y, float z)
     double oldY = mY;
     double oldZ = mZ;
 
-    if (isSwimming())
+    if (isSwimming() && isInWater())
     {
         Vec3* look = getLookAngle();
         float swimFollow = look->y < -0.2f ? 0.085f : 0.06f;

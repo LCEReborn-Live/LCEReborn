@@ -1,3 +1,6 @@
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/CProfile.hpp"
+#endif
 #include "game/core/LceLeaderboardManager.hpp"
 
 #include <cstdio>
@@ -174,21 +177,15 @@ bool LceLeaderboardManager::WriteStats(unsigned int count, RegisterScore* scores
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (!PcLiveBridge::Enabled() || scores == NULL || count == 0)
         return true;
-    std::ostringstream contents;
-    bool any = false;
-    for (unsigned int i = 0; i < count; ++i)
-    {
+    for (unsigned int i = 0; i < count; ++i) {
+        if (!PcLiveBridge::Enabled()) continue;
         const int board = LiveBoardIndex(scores[i].m_eStatsType);
-        if (board < 0 || scores[i].m_usNumStats == 0 || scores[i].m_usNumStats > MAX_STATS_PER_SCORE)
-            continue;
+        if (board < 0 || scores[i].m_usNumStats == 0 || scores[i].m_usNumStats > MAX_STATS_PER_SCORE) continue;
+        std::ostringstream contents;
         contents << board;
         for (unsigned int column = 0; column < scores[i].m_usNumStats; ++column)
             contents << '\t' << scores[i].m_auiStats[column];
         contents << '\n';
-        any = true;
-    }
-    if (any)
-    {
         static unsigned int submitId = 0;
         const std::wstring name = L"leaderboard-submit-" +
             std::to_wstring(static_cast<unsigned long long>(System::processTimeInMilliSecs())) + L"-" +
@@ -284,6 +281,7 @@ bool LceLeaderboardManager::ReadStats_Friends(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_pad);
     if (PcLiveBridge::Enabled())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
@@ -309,6 +307,7 @@ bool LceLeaderboardManager::ReadStats_MyScore(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_pad);
     if (PcLiveBridge::Enabled())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
@@ -329,6 +328,7 @@ bool LceLeaderboardManager::ReadStats_TopRank(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_pad);
     if (PcLiveBridge::Enabled())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
@@ -345,6 +345,10 @@ bool LceLeaderboardManager::ReadStats_TopRank(LeaderboardReadListener* pReadList
 
 void LceLeaderboardManager::RequestFromLive(const char* filter, unsigned int startRank, unsigned int count)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_pad);
+#endif
+
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     const int board = LiveBoardIndex(static_cast<EStatsType>(m_board));
     if (board < 0 || filter == NULL || count == 0 || count > 50)
@@ -421,6 +425,10 @@ void LceLeaderboardManager::RequestFromLive(const char* filter, unsigned int sta
 
 bool LceLeaderboardManager::ReadLiveResponse()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_pad);
+#endif
+
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     FILE* file = PcLiveBridge::Open(L"leaderboard.response", L"rb");
     if (file == NULL)

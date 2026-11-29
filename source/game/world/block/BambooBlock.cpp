@@ -28,14 +28,16 @@ std::vector<CuboidBlockModel::Part> makeModel(int stage)
     const float low = 8.0f - width / 2;
     const float high = 8.0f + width / 2;
     CuboidBlockModel::Part stem{{{{low, 0, low}, {high, 16, high}}}, {}};
+    // The stalk atlas stores separate vertical strips. Starting at U=2 for
+    // the thick variant crossed the boundary between two strips.
     for (auto& face : stem.faces)
-        face = {{thick ? 2.0f : 0.0f, 0, thick ? 5.0f : 2.0f, 16}, StalkTexture, -1};
+        face = {{0, 0, width, 16}, StalkTexture, -1};
     stem.faces[0] = {{13, 4, 13 + width, 4 + width}, StalkTexture, 0};
     stem.faces[1] = {{13, 0, 13 + width, width}, StalkTexture, 1};
     if (stage < ThinSmall)
         return {stem};
 
-    const float inset = stage >= ThinLarge ? 0.5f : 2.5f;
+    const float inset = 0.8f;
     const auto texture = stage >= ThinLarge ? LargeLeavesTexture : SmallLeavesTexture;
     CuboidBlockModel::Part eastWest{{{{inset, 0, 8}, {16 - inset, 16, 8}}}, {}, 45};
     CuboidBlockModel::Part northSouth{{{{8, 0, inset}, {8, 16, 16 - inset}}}, {}, 45};
@@ -230,7 +232,7 @@ TextureAtlasSprite* BambooBlock::getTexture(const Direction*, const BlockState* 
 void BambooBlock::registerIcons(IconRegister* icons)
 {
     mTextures = {icons->registerIcon(L"bamboo_shoot"), icons->registerIcon(L"bamboo_stalk"),
-                 icons->registerIcon(L"bamboo_leaf"), icons->registerIcon(L"bamboo_large_leaves")};
+                 icons->registerIcon(L"bamboo_small_leaves"), icons->registerIcon(L"bamboo_large_leaves")};
     mIcon = mTextures[ShootTexture];
 }
 

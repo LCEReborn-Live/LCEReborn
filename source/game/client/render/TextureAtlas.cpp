@@ -1010,7 +1010,9 @@ void TextureAtlas::loadUVs()
         addIcon(true, 33, 14, L"dark_oak_trapdoor");
         addIcon(true, 33, 15, L"jungle_trapdoor");
         addIcon(true, 31, 14, L"bamboo_stalk");
-        addIcon(true, 31, 15, L"bamboo_large_leaves");
+        // TU80: small and large crowns are distinct from the single leaf.
+        addIcon(true, 31, 15, L"bamboo_small_leaves");
+        addIcon(true, 32, 14, L"bamboo_large_leaves");
         addIcon(true, 34, 0, L"bamboo_shoot");
         addIcon(true, 34, 1, L"bamboo_leaf");
         addIcon(true, 34, 2, L"flower_lily_of_the_valley");
@@ -1232,8 +1234,9 @@ void TextureAtlas::stitch()
                                 : cell.column >= 9 ? L"planks_oak" : cell.column < 2 ? L"reeds"
                                 : cell.column == 2 ? L"flower_oxeye_daisy"
                                 : cell.column == 3 ? L"flower_blue_orchid" : L"flower_rose");
-        if (mIconType == 0 && cell.row == 31 && height < 32 * cellSize
-            && (it->first == L"bamboo_stalk" || it->first == L"bamboo_large_leaves"))
+        if (mIconType == 0 && height < (cell.row + 1) * cellSize
+            && (it->first == L"bamboo_stalk" || it->first == L"bamboo_small_leaves"
+                || it->first == L"bamboo_large_leaves"))
             cell = mSpriteCells.at(L"reeds");
         if (mIconType == 1 && cell.row == 16 && height < 17 * cellSize && it->first == L"bamboo")
             cell = mSpriteCells.at(L"reeds");

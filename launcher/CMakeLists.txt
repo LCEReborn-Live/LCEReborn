@@ -33,6 +33,7 @@ qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   GameLog.cpp
   GameRunner.cpp
   LauncherPaths.cpp
+  LiveAccounts.cpp
   MainWindow.cpp
   NewsTab.cpp
   ProfileDialog.cpp
@@ -75,6 +76,25 @@ if(LCE_BUILD_LIVE_JOIN_TESTS)
     CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
 option(LCE_BUILD_GAME_DOWNLOAD_TESTS "Build the isolated game download/import integration check" OFF)
+option(LCE_BUILD_LIVE_UI_TESTS "Build isolated Live profile card rendering checks" OFF)
+option(LCE_BUILD_PROFILE_TESTS "Build launcher profile/account regression checks" OFF)
+if(LCE_BUILD_PROFILE_TESTS)
+  add_executable(LCERebornProfileAccountsTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_accounts_test.cpp"
+    Profiles.cpp LiveAccounts.cpp ProfileDialog.cpp Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)
+  target_link_libraries(LCERebornProfileAccountsTest PRIVATE Qt6::Widgets Qt6::Network)
+  if(WIN32)
+    target_link_libraries(LCERebornProfileAccountsTest PRIVATE crypt32)
+  endif()
+  set_target_properties(LCERebornProfileAccountsTest PROPERTIES
+    CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
+if(LCE_BUILD_LIVE_UI_TESTS)
+  add_executable(LCERebornProfileCardTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_card_test.cpp"
+    Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)
+  target_link_libraries(LCERebornProfileCardTest PRIVATE Qt6::Widgets)
+  set_target_properties(LCERebornProfileCardTest PROPERTIES
+    CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
 if(LCE_BUILD_GAME_DOWNLOAD_TESTS)
   add_executable(LCERebornGameFilesTest "${CMAKE_SOURCE_DIR}/tools/tests/game_files_test.cpp"
     GameDownload.cpp GameFiles.cpp)

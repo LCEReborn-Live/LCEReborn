@@ -229,6 +229,9 @@ int UIScene_LiveFriends::getSceneType()
 
 void UIScene_LiveFriends::tick()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     UIScene::tick();
     if (m_hasFocus && HandleMouseInput()) return;
     const long long now = System::processTimeInMilliSecs();
@@ -240,11 +243,17 @@ void UIScene_LiveFriends::tick()
 
 bool UIScene_LiveFriends::handlesPointer()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     return true;
 }
 
 bool UIScene_LiveFriends::HandleMouseInput()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
 #if LCE_PLATFORM_PC
     float pointerX = 0.0f;
     float pointerY = 0.0f;
@@ -380,6 +389,9 @@ int UIScene_LiveFriends::GetFaceTexture(const Entry& entry)
 
 void UIScene_LiveFriends::ReleaseFaceTextures()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft != NULL && minecraft->getTextureManager() != NULL)
         for (size_t index = 0; index < m_faceTextures.size(); ++index)
@@ -389,6 +401,9 @@ void UIScene_LiveFriends::ReleaseFaceTextures()
 
 void UIScene_LiveFriends::customDraw(const char* name, fuiRect* rect)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (std::strcmp(name, "LiveProfile") != 0) return;
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft == NULL || minecraft->mFont == NULL) return;
@@ -546,6 +561,9 @@ std::wstring UIScene_LiveFriends::RegisterFaceIcon(const Entry& entry)
 
 void UIScene_LiveFriends::SetTabTitles()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (m_movie == NULL) return;
     FJ_FuiNode* root = m_movie->getRootNode()->getFuiNode();
     const char* names[eTab_Count] = {"LoadGameTabTitle", "NewGameTabTitle", "JoinGameTabTitle"};
@@ -564,6 +582,9 @@ void UIScene_LiveFriends::SetTabTitles()
 
 void UIScene_LiveFriends::ApplyReferenceLayout()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (m_movie == NULL) return;
     FJ_FuiNode* root = m_movie->getRootNode()->getFuiNode();
     if (m_inviteMode)
@@ -628,6 +649,9 @@ void UIScene_LiveFriends::ApplyReferenceLayout()
 
 void UIScene_LiveFriends::handleReload()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (m_movie == NULL) return;
     FJ_LoadCreateJoinMenu* document = static_cast<FJ_LoadCreateJoinMenu*>(m_movie->getRootNode()->getFuiNode());
     document->ShowSaveSizeBar(false);
@@ -641,6 +665,9 @@ void UIScene_LiveFriends::handleReload()
 
 bool UIScene_LiveFriends::ReadSocial()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     std::string snapshot;
     const bool valid = WiiULiveSocial::ReadSnapshot(snapshot);
@@ -705,6 +732,9 @@ bool UIScene_LiveFriends::ReadSocial()
 
 void UIScene_LiveFriends::PollLive()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     const long long now = System::processTimeInMilliSecs();
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     m_liveConnected = WiiULiveSocial::Connected();
@@ -841,6 +871,9 @@ std::wstring UIScene_LiveFriends::EntryLabel(const Entry& entry) const
 
 void UIScene_LiveFriends::PopulateLists()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (m_movie == NULL) return;
     for (int tab = 0; tab < eTab_Count; ++tab)
     {
@@ -868,6 +901,9 @@ void UIScene_LiveFriends::PopulateLists()
 
 void UIScene_LiveFriends::SendAction(char action, unsigned int id)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (!m_pendingAction.empty())
     {
         if (m_inviteMode && action == 'V' && m_pendingOperation == 'V')
@@ -915,6 +951,9 @@ void UIScene_LiveFriends::SendAction(char action, unsigned int id)
 
 bool UIScene_LiveFriends::JoinEntry(const Entry& entry)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (!gProfile->AllowedToPlayMultiplayer(m_playerId) || !WiiULiveGames::Join(entry.id))
     {
@@ -933,6 +972,9 @@ bool UIScene_LiveFriends::JoinEntry(const Entry& entry)
 
 void UIScene_LiveFriends::SelectTab(ETab tab)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (tab < eTab_Friends || tab >= eTab_Count || tab == m_tab) return;
     m_tab = tab;
     gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
@@ -943,6 +985,9 @@ void UIScene_LiveFriends::SelectTab(ETab tab)
 
 void UIScene_LiveFriends::ActivateEntry(int selection)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (m_tab == eTab_Friends && !m_inviteMode && selection == 0)
     { RequestAddFriend(); return; }
     if (m_tab == eTab_Friends && !m_inviteMode) --selection;
@@ -964,6 +1009,9 @@ void UIScene_LiveFriends::ActivateEntry(int selection)
 
 void UIScene_LiveFriends::RequestAddFriend()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (!m_liveConnected) { m_message = L"Live is offline. Try again shortly."; return; }
     if (m_addFriendKeyboardPending || !m_pendingAction.empty()) return;
     wchar_t initial[21] = {};
@@ -1007,6 +1055,7 @@ int UIScene_LiveFriends::AddFriendKeyboardReturned(void* context, bool accepted)
                 }
                 else scene->m_message = L"Could not send the request.";
 #else
+                PcLiveBridge::Scope callbackScope(scene->m_playerId);
                 FILE* file = PcLiveBridge::Open(L"social-action.tmp", L"wb");
                 if (file)
                 {
@@ -1030,6 +1079,9 @@ int UIScene_LiveFriends::AddFriendKeyboardReturned(void* context, bool accepted)
 
 void UIScene_LiveFriends::handlePress(int controlId, int childId)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (controlId == static_cast<int>(m_tab)) ActivateEntry(childId);
     else if (controlId >= 0 && controlId < eTab_Count)
     {
@@ -1040,6 +1092,9 @@ void UIScene_LiveFriends::handlePress(int controlId, int childId)
 
 void UIScene_LiveFriends::handleTouchInput(unsigned int, int, int, int touchBox, bool pressed, bool, bool)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (!pressed || m_inviteMode || touchBox < 4 || touchBox >= 4 + eTab_Count)
         return;
     SelectTab(static_cast<ETab>(touchBox - 4));
@@ -1047,6 +1102,9 @@ void UIScene_LiveFriends::handleTouchInput(unsigned int, int, int, int touchBox,
 
 void UIScene_LiveFriends::handleFocusChange(int controlId, int childId)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     if (controlId >= 0 && controlId < eTab_Count)
         m_lists[controlId].updateChildFocus(childId);
 }
@@ -1054,6 +1112,9 @@ void UIScene_LiveFriends::handleFocusChange(int controlId, int childId)
 void UIScene_LiveFriends::handleInput(int playerId, int action, bool repeat, bool pressed, bool released,
                                      bool& handled)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     gConsoleUIController.AnimateKeyPress(playerId, action, repeat, pressed, released);
     if (!pressed)
     {
@@ -1109,6 +1170,9 @@ void UIScene_LiveFriends::handleInput(int playerId, int action, bool repeat, boo
 
 void UIScene_LiveFriends::updateTooltips()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     gConsoleUIController.SetTooltips(m_playerId, IDS_TOOLTIPS_SELECT, IDS_TOOLTIPS_BACK,
                                      m_tab == eTab_Friends ? -1 : IDS_PRO_NOTONLINE_DECLINE,
                                      m_tab == eTab_Friends && !m_inviteMode ? IDS_TOOLTIPS_NEXT_PAGE : -1, -1, -1, -1, -1,
@@ -1117,6 +1181,9 @@ void UIScene_LiveFriends::updateTooltips()
 
 void UIScene_LiveFriends::updateComponents()
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    PcLiveBridge::Scope accountScope(m_playerId);
+#endif
     // Pause-menu subscenes inherit the in-world backdrop from PauseMenu. Keep
     // it for the invite picker instead of replacing it with the title panorama.
     m_layer->showComponent(m_playerId, EUIScene_Panorama, !m_inviteMode);

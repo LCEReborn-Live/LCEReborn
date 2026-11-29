@@ -281,6 +281,7 @@ public:
     void moveCloak();
     void resetAttackStrengthTicker();
     void updatePlayerSize();
+    bool needsCrawlPose();
     void PlayerRingSoundEffect(int32_t ring);
     void tick();
     int getPortalWaitTime();

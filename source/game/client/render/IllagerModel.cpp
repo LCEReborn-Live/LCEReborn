@@ -151,6 +151,17 @@ void IllagerModel::setupAnim(float limbSwing, float limbSwingAmount, float ageIn
     mLeg1->mXRot = cosf(limbSwing * 0.6662f + 3.1415927f) * 1.4f * limbSwingAmount * 0.5f;
     mLeg0->mYRot = 0.0f;
     mLeg1->mYRot = 0.0f;
+    mLeg0->mZRot = 0.0f;
+    mLeg1->mZRot = 0.0f;
+
+    if (mRiding)
+    {
+        mLeg0->mXRot = mLeg1->mXRot = -1.4137167f;
+        mLeg0->mYRot = 0.31415927f;
+        mLeg1->mYRot = -0.31415927f;
+        mLeg0->mZRot = 0.07853982f;
+        mLeg1->mZRot = -0.07853982f;
+    }
 
     int armPose = boost::static_pointer_cast<AbstractIllager>(entity)->getArmPose();
 
@@ -243,8 +254,8 @@ void IllagerModel::setupAnim(float limbSwing, float limbSwingAmount, float ageIn
     {
         mRightArm->mYRot = mLeftArm->mYRot = 0.0f;
         mRightArm->mZRot = mLeftArm->mZRot = 0.0f;
-        mRightArm->mXRot = mLeg1->mXRot;
-        mLeftArm->mXRot = mLeg0->mXRot;
+        mRightArm->mXRot = mRiding ? -0.62831855f : mLeg1->mXRot;
+        mLeftArm->mXRot = mRiding ? -0.62831855f : mLeg0->mXRot;
     }
 }
 

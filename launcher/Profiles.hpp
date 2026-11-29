@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
+#include "LiveAccounts.hpp"
 
 enum class AfterLaunch
 {
@@ -18,6 +19,8 @@ struct Profile
     QString name;
     QString username;
     QString uuid;
+    bool live = false;
+    QString accountId;
     QString gameDir;
     QString language;
     AfterLaunch afterLaunch = AfterLaunch::KeepOpen;
@@ -39,6 +42,7 @@ public:
     const Profile* Find(const QString& id) const;
     const Profile* Selected() const;
     QString SelectedId() const { return mSelected; }
+    LiveAccounts& Accounts() const { return *mAccounts; }
 
     void Select(const QString& id);
     void Put(const Profile& profile);
@@ -58,6 +62,7 @@ private:
     QString mPath;
     QVector<Profile> mProfiles;
     QString mSelected;
+    LiveAccounts* mAccounts;
 };
 
 #endif

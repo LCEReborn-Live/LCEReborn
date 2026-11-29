@@ -21,13 +21,15 @@ ProfilePopup::ProfilePopup(const ProfileStore& store, QWidget* parent) : QFrame(
     layout->setSpacing(6);
     for (const Profile& profile : store.Profiles())
     {
-        auto* row = new GameButton(profile.username, panel);
+        const auto* account = profile.live ? store.Accounts().Find(profile.accountId) : nullptr;
+        auto* row = new GameButton(account ? account->name : profile.username, panel);
         row->SetPixelSize(20);
         row->SetSubtitle(profile.name);
         row->SetIcon(Skins::FaceFor(profile, kSlotIconSize), true);
         row->SetPrimary(profile.id == store.SelectedId());
         row->setFixedHeight(62);
         row->setAccessibleName(profile.name);
+        row->setToolTip(profile.live ? "LCE Live - " + (account ? account->status : QString("Sign in required")) : "Offline");
         const QString id = profile.id;
         connect(row, &GameButton::clicked, this, [this, id] {
             emit ProfileChosen(id);

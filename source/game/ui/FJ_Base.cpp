@@ -576,3 +576,11 @@ void FJ_Base::CopyNavigationFrom(FJ_Base& source)
     m_navRightName = source.m_navRightName;
     setTabIndex(source.getTabIndex());
 }
+
+void FJ_Base::SetNavigation(const std::string& up, const std::string& down,
+                            const std::string& left, const std::string& right)
+{
+    SetNavigation(up, down);
+    m_navLeftName = left;
+    m_navRightName = right;
+}

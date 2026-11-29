@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,7 +14,7 @@
 
 namespace
 {
-const int kFormatVersion = 1;
+const int kFormatVersion = 2;
 
 QString AfterLaunchName(AfterLaunch value)
 {
@@ -51,6 +52,7 @@ QString RandomPlayerUuid()
 
 ProfileStore::ProfileStore(const QString& path, QObject* parent) : QObject(parent), mPath(path)
 {
+    mAccounts = new LiveAccounts(QFileInfo(path).dir().filePath("launcher_accounts.ini"), this);
 }
 
 bool ProfileStore::Load(QString* error)
@@ -82,6 +84,8 @@ bool ProfileStore::Load(QString* error)
             profile.name = object.value("name").toString().trimmed();
             profile.username = object.value("username").toString().trimmed();
             profile.uuid = object.value("uuid").toString().toLower();
+            profile.live = object.value("mode").toString() == "live";
+            profile.accountId = object.value("accountId").toString();
             profile.gameDir = object.value("gameDir").toString();
             profile.language = object.value("language").toString();
             profile.afterLaunch = AfterLaunchFromName(object.value("afterLaunch").toString());
@@ -120,6 +124,8 @@ bool ProfileStore::Save(QString* error) const
         object.insert("name", profile.name);
         object.insert("username", profile.username);
         object.insert("uuid", profile.uuid);
+        object.insert("mode", profile.live ? "live" : "offline");
+        object.insert("accountId", profile.accountId);
         object.insert("gameDir", profile.gameDir);
         object.insert("language", profile.language);
         object.insert("afterLaunch", AfterLaunchName(profile.afterLaunch));

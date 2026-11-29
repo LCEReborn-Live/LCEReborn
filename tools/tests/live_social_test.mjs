@@ -8,7 +8,7 @@ import { SocialBridge } from '../../live/social-bridge.js';
 async function setup(t) {
   const directory = await fs.mkdtemp(path.join(tmpdir(), 'live-social-'));
   const calls = [];
-  const state = { friends: [], incoming: [], sent: [], invitations: [], status: 200, worlds: [] };
+  const state = { friends: [], incoming: [], sent: [], invitations: [], status: 200, worlds: [], achievements: [] };
   const bridge = { apiUrl: 'https://example.test', token: 'a'.repeat(64),
     refresh: async () => state.worlds,
     fetchImpl: async (url, options = {}) => {
@@ -20,6 +20,10 @@ async function setup(t) {
       if (url.pathname === '/v1/friends/requests') data = { incoming: state.incoming };
       if (url.pathname === '/v1/friends/requests/sent') data = { sent: state.sent };
       if (url.pathname === '/v1/game-invites') data = { invitations: state.invitations };
+      if (url.pathname === '/v1/me/achievements') {
+        if (options.method === 'PUT') state.achievements = JSON.parse(options.body).unlocked;
+        data = { catalog: 'lce-wiiu-v1', unlocked: state.achievements.map(id => ({ id })) };
+      }
       if (/\/users\/\d+\/achievements$/.test(url.pathname)) data = {
         catalog: 'lce-wiiu-v1', unlocked: [{ id: 0 }, { id: 96 }]
       };

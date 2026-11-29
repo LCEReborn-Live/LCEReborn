@@ -13,10 +13,12 @@ public:
     virtual ~PcProfilePickerPage();
 
     virtual void Build(UIScene_CustomMenu& menu);
+    virtual bool Tick(UIScene_CustomMenu& menu);
     virtual void OnPress(UIScene_CustomMenu& menu, int id);
     virtual void OnClose(UIScene_CustomMenu& menu);
     virtual bool IsOverlay() const;
     virtual bool ShowLogo() const;
+    virtual bool KeepDescriptionOpen() const { return true; }
 
 private:
     int mPad;

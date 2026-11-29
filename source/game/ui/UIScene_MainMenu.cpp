@@ -133,6 +133,24 @@ unsigned int UIScene_MainMenu::mapElementsAndNames()
 {
     UIScene::mapElementsAndNames();
     fuiRenderNode* root = m_movie->getRootNode();
+#if LCE_PLATFORM_PC || LCE_PLATFORM_WIIU
+    // Upsell was authored as a taller promotional button. Use the same skin
+    // (including selected/pressed/disabled frames) as its Packs neighbour,
+    // retaining the instance name used by the scene and navigation.
+    FJ_FuiNode* document = root->getFuiNode();
+    FJ_FuiNode* upsell = document->getChildByName("ButtonUpsell");
+    if (upsell != NULL && upsell->asFJ_Base() != NULL)
+    {
+        FJ_FuiNode* live = FJ_Factory::createObject("fourj.Buttons.FJ_MenuButton_Normal",
+                                                   root, true, "ButtonUpsell");
+        live->asFJ_Base()->CopyNavigationFrom(*upsell->asFJ_Base());
+        live->setX(upsell->getX());
+        live->setY(upsell->getY());
+        const int index = document->getChildIndex(upsell);
+        document->removeChild(upsell, true);
+        document->addChildAt(live, index);
+    }
+#endif
     {
         m_buttons[0].setupControl(this, root, std::string("Button1"));
         m_controls.push_back(&m_buttons[0]);
@@ -240,6 +258,12 @@ void UIScene_MainMenu::layoutLiveMenuButtons()
     fuiRenderNode* exitNode = m_buttons[6].getFuiRenderNode();
     exitNode->setY(std::floor(rowY + splitRowHeight + rowGap + 0.5f));
     m_buttons[6].UpdateControl();
+
+    // Enter the split row in its first column, as in the other menu grids.
+    m_buttons[4].getFuiRenderNode()->getFuiNode()->asFJ_Base()->SetNavigation("Button4", "Button6", "", "");
+    packsNode->asFJ_Base()->SetNavigation("Button5", "Button7", "", "ButtonUpsell");
+    liveNode->asFJ_Base()->SetNavigation("Button5", "Button7", "Button6", "");
+    exitNode->getFuiNode()->asFJ_Base()->SetNavigation("Button6", "", "", "");
 
     gConsoleUIController.TouchBoxRebuild(this);
 #endif
@@ -427,6 +451,8 @@ void UIScene_MainMenu::handleInput(int playerId, int action, bool repeat, bool p
         break;
     case EControllerActions_MenuUp:
     case EControllerActions_MenuDown:
+    case EControllerActions_MenuLeft:
+    case EControllerActions_MenuRight:
         sendInputToMovie(action, repeat, pressed, released);
         break;
     }

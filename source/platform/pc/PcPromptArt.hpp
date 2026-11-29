@@ -1,6 +1,8 @@
 #ifndef PLATFORM_PC_PCPROMPTART_HPP
 #define PLATFORM_PC_PCPROMPTART_HPP
 
+#include <string>
+
 enum EPcPadFamily
 {
     EPcPadFamily_Xbox,
@@ -49,5 +51,6 @@ int PcPadPromptArt(EPcPadFamily family, EPcPadElement element);
 bool PcPromptArtSize(int art, int* width, int* height);
 bool PcPromptArtPixels(int art, int* width, int* height, const unsigned char** rgba);
 int PcPromptArtTexture(int art);
+std::string PcPromptArtText(int art);
 
 #endif

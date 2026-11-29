@@ -8,19 +8,13 @@
 #include "game/client/render/Renderer.hpp"
 #include "game/client/render/Tesselator.hpp"
 #include "game/core/BufferBuilder.hpp"
-#include "game/core/CMinecraftApp.hpp"
-#include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/ColourTable.hpp"
 #include "game/core/GlStateManager.hpp"
-#include "game/core/L10N.hpp"
 #include "game/core/Minecraft.hpp"
-#include "game/world/generation/MultiplayerLocalPlayer.hpp"
-#include "game/network/CGameNetworkManager.hpp"
 #include "game/util/ResourceLocation.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "game/world/block/SignBlockEntity.hpp"
 #include "game/world/block/StandingSignBlock.hpp"
-#include "game/core/StringIds.hpp"
 #include "game/core/XLanguage.hpp"
 
 
@@ -33,25 +27,11 @@ SignRenderer::SignRenderer()
     for (int i = 0; i < 200; ++i)
         mTextCache[i].uniqueId = -1;
     mTextCacheCount = 0;
-    mCensorText = false;
     mLanguage = XGetLanguage();
 }
 
 SignRenderer::~SignRenderer()
 {
-}
-
-void SignRenderer::CensorString(std::wstring& text)
-{
-    if (text.compare(L" ") != 0)
-    {
-        unsigned int language = XGetLanguage();
-        if (language == XC_LANGUAGE_JAPANESE || language == XC_LANGUAGE_KOREAN || language == XC_LANGUAGE_TCHINESE
-            || language == XC_LANGUAGE_ZH_HANS)
-            text = L"Censored";
-        else
-            text = L10N::GetString(IDS_STRINGVERIFY_CENSORED);
-    }
 }
 
 void SignRenderer::render(boost::shared_ptr<BlockEntity> blockEntity, double x, double y, double z, float partialTicks,
@@ -146,43 +126,12 @@ void SignRenderer::render(boost::shared_ptr<BlockEntity> blockEntity, double x, 
             builder->begin();
             builder->color((int)colour);
 
-            bool localCreator = false;
-            if (sign->getCreatedPlayerUUID() != L"")
-            {
-                for (int i = 0; i < 4; ++i)
-                {
-                    boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mLocalPlayers[i];
-                    if (player && player->getUUID() == sign->getCreatedPlayerUUID())
-                    {
-                        localCreator = true;
-                        break;
-                    }
-                }
-            }
-
             bool rendered = true;
             for (int line = 0; line < 4; ++line)
             {
                 text = std::wstring(sign->mMessages[line]);
-                if ((mCensorText || sign->wasCreatedByRestrictedPlayer()) && !localCreator
-                    && !(CGameNetworkManager::sInstance.IsHost() && sign->wasCreatedByHostPlayer()))
-                {
-                    CensorString(text);
-                }
-                else if (sign->IsVerified())
-                {
-                    if (sign->IsCensored())
-                        CensorString(text);
-                }
-                else if (mLanguage == XC_LANGUAGE_JAPANESE || mLanguage == XC_LANGUAGE_KOREAN
-                         || mLanguage == XC_LANGUAGE_TCHINESE || mLanguage == XC_LANGUAGE_ZH_HANS)
-                {
-                    text = L"Awaiting Approval";
-                }
-                else
-                {
-                    text = L10N::GetString(IDS_STRINGVERIFY_AWAITING_APPROVAL);
-                }
+                // Live signs show their saved text. Legacy platform approval and
+                // voice-chat restriction flags do not describe this sign's content.
 
                 if (line == sign->mSelectedLine)
                     text = L"> " + text + L" <";
@@ -233,12 +182,10 @@ void SignRenderer::render(boost::shared_ptr<BlockEntity> blockEntity, double x, 
 
 void SignRenderer::tick()
 {
-    bool censorText = gApp.IsConsoleChatCensored();
     int language = XGetLanguage();
-    if (censorText != mCensorText || mLanguage != language)
+    if (mLanguage != language)
     {
         mLanguage = language;
-        mCensorText = censorText;
         for (int i = 0; i < 200; ++i)
             mTextCache[i].uniqueId = -1;
         mTextCacheCount = 0;

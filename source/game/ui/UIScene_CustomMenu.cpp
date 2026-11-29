@@ -216,6 +216,7 @@ void UIScene_CustomMenu::PlaceDescriptionBehindList(FJ_FuiNode* menu)
 
 void UIScene_CustomMenu::tick()
 {
+    if (m_page && m_page->Tick(*this)) return;
     UIScene::tick();
     int now = static_cast<int>(System::processTimeInMilliSecs());
     float target = m_descriptionOpen ? 1.0f : 0.0f;

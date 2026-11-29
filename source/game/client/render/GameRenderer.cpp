@@ -789,7 +789,8 @@ void GameRenderer::tick(bool tickWorld)
 
 static bool isPickable_apply(boost::shared_ptr<Entity> entity)
 {
-    return entity->isPickable() || eTYPE_DERIVED_FROM(EntityType::ITEM_ENTITY, entity->GetType());
+    // Dropped items cannot be attacked and must not interrupt mining behind them.
+    return entity->isPickable();
 }
 
 void GameRenderer::pick(float partialTick)

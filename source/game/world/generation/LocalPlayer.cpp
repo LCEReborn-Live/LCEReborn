@@ -837,7 +837,8 @@ void LocalPlayer::aiStep()
     const bool stopSwimmingForBlocks = !keepSprintForInput && !aboveMaterial->blocksMotion()
                                        && !currentMaterial->blocksMotion();
     const bool stopSwimmingForView = belowMaterial == Material::AIR && viewAngle > 45.0f;
-    if ((!isInWater() || stopSwimmingForBlocks || stopSwimmingForView) && mLevel->mIsClientSide && isSwimming())
+    if ((!isInWater() || stopSwimmingForBlocks || stopSwimmingForView) && mLevel->mIsClientSide && isSwimming()
+        && !needsCrawlPose())
     {
         stopSwimming();
     }

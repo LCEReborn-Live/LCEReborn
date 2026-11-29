@@ -1,3 +1,4 @@
+#include <map>
 #ifndef GAME_UI_UICOMPONENT_PRESSSTARTTOPLAY_HPP
 #define GAME_UI_UICOMPONENT_PRESSSTARTTOPLAY_HPP
 
@@ -59,10 +60,13 @@ public:
     virtual bool hidesLowerScenes();
 
 private:
+    void RefreshJoinText();
+    std::wstring m_joinText;
     void PollLiveSocial();
     long long m_nextLivePoll = 0;
     unsigned long long m_lastLiveNotification = 0;
     bool m_socialToastShowing = false;
+    std::map<std::string, std::string> m_cloudByAccount, m_achievementsByAccount;
     std::string m_lastAchievementSnapshot;
     std::string m_lastCloudAchievementSnapshot;
     std::vector<Toast> m_socialToasts;

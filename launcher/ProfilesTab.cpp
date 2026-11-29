@@ -67,6 +67,7 @@ ProfilesTab::ProfilesTab(ProfileStore& store, QWidget* parent)
             mStore.Select(CurrentId());
     });
     connect(&mStore, &ProfileStore::Changed, this, &ProfilesTab::Reload);
+    connect(&mStore.Accounts(), &LiveAccounts::Changed, this, &ProfilesTab::Reload);
     Reload();
 }
 
@@ -81,7 +82,11 @@ void ProfilesTab::Reload()
         item->setData(Qt::DecorationRole, Skins::FaceFor(profile, kSlotIconSize));
         item->setData(GameRowDelegate::kSlotRole, true);
         const QString folder = QDir::toNativeSeparators(ProfileStore::GameDirFor(profile));
-        item->setData(GameRowDelegate::kSubtitleRole, QString("%1 - %2").arg(profile.username, folder));
+        const auto* account = profile.live ? mStore.Accounts().Find(profile.accountId) : nullptr;
+        item->setData(GameRowDelegate::kSubtitleRole, profile.live
+            ? QString("%1 - LCE Live - %2").arg(account ? account->name : profile.username,
+                account ? account->status : QString("Sign in required"))
+            : QString("%1 - Offline").arg(profile.username));
         item->setToolTip(folder);
         if (profile.id == mStore.SelectedId())
             mList->setCurrentItem(item);

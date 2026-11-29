@@ -76,8 +76,6 @@ private:
     QString mLiveName;
     QString mLiveToken;
     qint64 mLiveUserId = 0;
-    QString mLiveSkinCachePath;
-    QString mLiveCapeCachePath;
     bool mCosmeticsRefreshPending = false;
     std::function<void()> mCosmeticsReadyCallback;
     QString mLiveDirectory;

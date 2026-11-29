@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QPainter>
 #include <QPolygonF>
+#include <QtEndian>
 
 #include <algorithm>
 #include <cmath>
@@ -56,7 +57,9 @@ struct PackItem
 
 quint32 SelectedSkinId(const Profile& profile)
 {
-    QFile file(ProfileStore::GameDirFor(profile) + "/saves/options/options_" + profile.uuid + ".dat");
+    const QString uuid = profile.live && !profile.accountId.isEmpty()
+        ? LiveAccounts::PlayerUuid(profile.accountId) : profile.uuid;
+    QFile file(ProfileStore::GameDirFor(profile) + "/saves/options/options_" + uuid + ".dat");
     if (!file.open(QIODevice::ReadOnly) || file.size() < kSkinIdOffset + 4)
         return 0;
     const QByteArray data = file.read(kSkinIdOffset + 4);
@@ -103,8 +106,14 @@ QString ReadUtf16(QDataStream& stream, quint32 length)
 
 bool FindPackItem(QIODevice& device, const QString& itemName, int depth, PackItem* found)
 {
+    const QByteArray header = device.peek(4);
+    if (header.size() != 4)
+        return false;
+    const quint32 bigVersion = qFromBigEndian<quint32>(header.constData());
+    const quint32 littleVersion = qFromLittleEndian<quint32>(header.constData());
     QDataStream stream(&device);
-    stream.setByteOrder(QDataStream::BigEndian);
+    stream.setByteOrder(littleVersion >= 3 && littleVersion < bigVersion
+        ? QDataStream::LittleEndian : QDataStream::BigEndian);
 
     quint32 version = 0;
     quint32 keyCount = 0;
@@ -173,6 +182,8 @@ bool FindPackItem(QIODevice& device, const QString& itemName, int depth, PackIte
         if (stream.status() != QDataStream::Ok)
             return false;
 
+        if (item.size > static_cast<quint64>(device.bytesAvailable()) || item.size > std::numeric_limits<int>::max())
+            return false;
         if (wanted || (item.type == kNestedPackType && depth < 2))
         {
             QByteArray data(static_cast<int>(item.size), Qt::Uninitialized);
@@ -248,21 +259,6 @@ Skin DlcSkin(quint32 skinId, const QString& packsDir)
             return skin;
         }
     }
-    return skin;
-}
-
-Skin SkinFor(const Profile& profile)
-{
-    const quint32 skinId = SelectedSkinId(profile);
-    if ((skinId & kDlcSkinBit) != 0)
-    {
-        const Skin skin = DlcSkin(skinId, ProfileStore::GameDirFor(profile) + "/packs");
-        if (!skin.texture.isNull())
-            return skin;
-    }
-    const quint32 index = (skinId & kDlcSkinBit) == 0 && (skinId & kUgcSkinMask) == 0 ? (skinId & kDefaultSkinMask) : 0;
-    Skin skin;
-    skin.texture = QImage(DefaultSkinPath(index == 0 ? 1 : index));
     return skin;
 }
 
@@ -591,6 +587,28 @@ namespace Skins
 {
 QImage FaceFor(const Profile& profile, int size)
 {
-    return FrontView(SkinFor(profile), size);
+    bool validAccount = false;
+    const qint64 accountId = profile.accountId.toLongLong(&validAccount);
+    const bool liveProfile = profile.live && validAccount && accountId > 0;
+    const quint32 skinId = SelectedSkinId(profile);
+    const quint32 liveSkinId = liveProfile ? LiveAccounts::CosmeticSkinId(accountId) : 0;
+    if ((skinId & kDlcSkinBit) != 0 && skinId != liveSkinId)
+    {
+        const QImage packFace = FrontView(DlcSkin(skinId, ProfileStore::GameDirFor(profile) + "/packs"), size);
+        if (!packFace.isNull())
+            return packFace;
+    }
+    if (liveProfile)
+    {
+        Skin live;
+        live.texture = QImage(LauncherPaths::DataDir() + "/live/cosmetics/" +
+                              QString::number(accountId) + "/skin.png", "PNG");
+        if (live.texture.width() == 64 && (live.texture.height() == 64 || live.texture.height() == 32))
+            return FrontView(live, size);
+    }
+    const quint32 index = (skinId & (kDlcSkinBit | kUgcSkinMask)) == 0 ? (skinId & kDefaultSkinMask) : 0;
+    Skin classic;
+    classic.texture = QImage(DefaultSkinPath(index == 0 ? 1 : index));
+    return FrontView(classic, size);
 }
 }

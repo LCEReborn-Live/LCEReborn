@@ -173,6 +173,7 @@ async function tick() {
     void social.refresh();
     socialTimer = setInterval(() => {
       void social.refresh();
+      void social.syncAvatar();
       void social.syncAchievements();
       void participantPresence();
     }, 2000);
@@ -181,7 +182,7 @@ async function tick() {
         const revoked = await fs.readFile(path.join(init.rootDirectory, 'revoked-accounts.txt'), 'utf8');
         if (revoked.trim().split('\n').includes(init.id)) {
           await fs.writeFile(path.join(directory, 'auth.state'), 'expired', { mode: 0o600 });
-          await stop();
+          await stop(false);
           return;
         }
       } catch {}
@@ -193,7 +194,8 @@ async function tick() {
       void processLeaderboardRequest();
       void processLeaderboardSubmissions();
     }, 150);
-  const stop = async () => {
+  const stop = async (publishAvatar = true) => {
+  if (stopped) return;
   stopped = true;
   clearInterval(timer);
   clearInterval(leaderboardTimer);
@@ -201,6 +203,10 @@ async function tick() {
   clearInterval(socialActionTimer);
     while (running) await new Promise(resolve => setTimeout(resolve, 50));
     while (leaderboardBusy || leaderboardSubmissionBusy) await new Promise(resolve => setTimeout(resolve, 50));
+    if (publishAvatar && social) {
+      await social.avatarSyncing;
+      await social.syncAvatar();
+    }
     await social?.close();
     await bridge?.close();
   };

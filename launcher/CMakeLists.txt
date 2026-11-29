@@ -34,6 +34,7 @@ qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   GameRunner.cpp
   LauncherPaths.cpp
   LiveAccounts.cpp
+  LiveCosmeticPack.cpp
   MainWindow.cpp
   NewsTab.cpp
   ProfileDialog.cpp
@@ -89,6 +90,14 @@ if(LCE_BUILD_PROFILE_TESTS)
     CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
 if(LCE_BUILD_LIVE_UI_TESTS)
+  add_executable(LCERebornProfileAvatarTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_avatar_test.cpp"
+    Skins.cpp Profiles.cpp LiveAccounts.cpp LiveCosmeticPack.cpp LauncherPaths.cpp)
+  target_link_libraries(LCERebornProfileAvatarTest PRIVATE Qt6::Widgets Qt6::Network)
+  if(WIN32)
+    target_link_libraries(LCERebornProfileAvatarTest PRIVATE crypt32)
+  endif()
+  set_target_properties(LCERebornProfileAvatarTest PROPERTIES
+    CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
   add_executable(LCERebornProfileCardTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_card_test.cpp"
     Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)
   target_link_libraries(LCERebornProfileCardTest PRIVATE Qt6::Widgets)

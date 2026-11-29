@@ -70,6 +70,36 @@ bool ReadSkin(const std::wstring& name, std::vector<unsigned char>& data)
 }
 #endif
 }
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+bool DecodeLivePackFace(const unsigned char* bytes, std::size_t length, BufferedImage& face)
+{
+    png_image image = {};
+    image.version = PNG_IMAGE_VERSION;
+    if (length > 8192 || !png_image_begin_read_from_memory(&image, bytes, length)) return false;
+    if (image.width != 32 || image.height != 32)
+    {
+        png_image_free(&image);
+        return false;
+    }
+    image.format = PNG_FORMAT_RGBA;
+    unsigned char rgba[32 * 32 * 4];
+    if (!png_image_finish_read(&image, NULL, rgba, 32 * 4, NULL))
+    {
+        png_image_free(&image);
+        return false;
+    }
+    png_image_free(&image);
+    int* pixels = face.getData();
+    for (int i = 0; i < 32 * 32; ++i)
+    {
+        pixels[i] = static_cast<int>((static_cast<unsigned int>(rgba[i * 4 + 3]) << 24) |
+            (static_cast<unsigned int>(rgba[i * 4]) << 16) |
+            (static_cast<unsigned int>(rgba[i * 4 + 1]) << 8) | rgba[i * 4 + 2]);
+    }
+    return true;
+}
+#endif
+
 std::wstring RegisterLiveFaceIcon(UIScene& scene, unsigned int id, const std::string& revision)
 {
     std::vector<unsigned char> bytes;
@@ -93,6 +123,17 @@ std::wstring RegisterLiveFaceIcon(UIScene& scene, unsigned int id, const std::st
     wchar_t fileName[64];
     std::swprintf(fileName, 64, L"friend-%u.skin.png", id);
     if (!ReadSkin(fileName, bytes)) return std::wstring();
+#endif
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (!revision.empty() && revision[0] == 'p')
+    {
+        BufferedImage face(32, 32, 1);
+        if (!DecodeLivePackFace(bytes.data(), bytes.size(), face)) return std::wstring();
+        unsigned char* textureBytes = new unsigned char[bytes.size()];
+        std::memcpy(textureBytes, bytes.data(), bytes.size());
+        scene.registerSubstitutionTexture(textureName, textureBytes, static_cast<unsigned int>(bytes.size()), true);
+        return textureName;
+    }
 #endif
     BufferedImage skin(&bytes[0], static_cast<unsigned int>(bytes.size()));
     if (skin.getData() == NULL || skin.getWidth() < 64 || skin.getHeight() < 16) return std::wstring();

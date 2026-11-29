@@ -109,3 +109,38 @@ test('achievement upload deduplicates snapshots and selected profiles are cached
   assert.equal(await read('social-profile.tsv'), '7\tok\t0,96');
   assert.equal(calls.filter(call => call.url === '/v1/users/7/achievements').length, 1);
 });
+
+test('PCK head uploads once, appears in the friends snapshot, then falls back to the Live skin', async t => {
+  const { social, bridge, state, read, calls, write } = await setup(t);
+  const avatar = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAMElEQVR4nO3OIQEAAAgDMGJg6d/mhSAGZmJ+len9VAICAgICAgICAgICAgICAnkOHG6rKHnTj5I2AAAAAElFTkSuQmCC', 'base64');
+  const skin = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAmklEQVR4nO3QMQ0AIADAMASgB/lYAxklYcf+ZmPudX5uaICuARqga4AG6BqgAboGaICuARqga4AG6BqgAboGaICuARqga4AG6BqgAboGaICuARqga4AG6BqgAboGaICuARqga4AG6BqgAboGaICuARqga4AG6BqgAboGaICuARqga4AG6BowH0DIARfYifHSKvvrIgAAAABJRU5ErkJggg==', 'base64');
+  const baseFetch = bridge.fetchImpl;
+  bridge.fetchImpl = async (url, options) => {
+    if (url.pathname.endsWith('/avatar') || url.pathname.endsWith('/skin')) {
+      calls.push({ url: url.pathname, ...options });
+      if (options.method === 'PUT' || options.method === 'DELETE') return Response.json({ ok: true });
+      return new Response(url.pathname.endsWith('/avatar') ? avatar : skin,
+        { headers: { 'content-type': 'image/png' } });
+    }
+    return baseFetch(url, options);
+  };
+  const friend = { id: 4, username: 'FriendOne', cosmetics_updated_at: 137, avatar_updated_at: 137 };
+  state.friends = [friend];
+  state.invitations = [{ owner_id: 4, owner: 'FriendOne' }];
+  await write('local-avatar.png', avatar);
+  await social.syncAvatar();
+  await social.syncAvatar();
+  assert.equal(calls.filter(call => call.method === 'PUT' && call.url === '/v1/me/avatar').length, 1);
+  assert.deepEqual(calls.find(call => call.method === 'PUT').body, avatar);
+  await social.refresh();
+  assert.equal((await read('social.tsv')).split('\n')[0].split('\t')[6], 'p137');
+  assert.ok((await fs.readFile(path.join(social.directory, 'friend-4.skin.png'))).equals(avatar));
+  assert.equal(calls.find(call => call.url === '/v1/users/4/avatar').headers.authorization, 'Bearer ' + 'a'.repeat(64));
+  await write('local-avatar.png', '');
+  await social.syncAvatar();
+  assert.equal(calls.filter(call => call.method === 'DELETE' && call.url === '/v1/me/avatar').length, 1);
+  friend.avatar_updated_at = 0;
+  await social.refresh();
+  assert.equal((await read('social.tsv')).split('\n')[0].split('\t')[6], '137');
+  assert.ok((await fs.readFile(path.join(social.directory, 'friend-4.skin.png'))).equals(skin));
+});

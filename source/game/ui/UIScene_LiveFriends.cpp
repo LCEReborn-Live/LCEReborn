@@ -355,33 +355,55 @@ int UIScene_LiveFriends::GetFaceTexture(const Entry& entry)
     if (!ReadSkin(fileName, bytes)) return -1;
 #endif
 
-    BufferedImage skin(&bytes[0], static_cast<unsigned int>(bytes.size()));
-    if (skin.getData() == NULL || skin.getWidth() < 64 || skin.getHeight() < 16) return -1;
-    arrayWithLength<int> base(64, false), hat(64, false);
-    skin.getRGB(8, 8, 8, 8, base, 0, 8, 0);
-    skin.getRGB(40, 8, 8, 8, hat, 0, 8, 0);
-    BufferedImage face(8, 8, 1);
-    int* pixels = face.getData();
-    for (int pixel = 0; pixel < 64; ++pixel)
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const bool packFace = !revision.empty() && revision[0] == 'p';
+#else
+    constexpr bool packFace = false;
+#endif
+    BufferedImage face(packFace ? 32 : 8, packFace ? 32 : 8, 1);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (packFace)
     {
-        const unsigned int under = static_cast<unsigned int>(base[pixel]);
-        const unsigned int over = static_cast<unsigned int>(hat[pixel]);
-        const unsigned int alpha = over >> 24;
-        const unsigned int underAlpha = under >> 24;
-        const unsigned int outAlpha = alpha + (underAlpha * (255 - alpha) + 127) / 255;
-        unsigned int channels[3] = {(under >> 16) & 255, (under >> 8) & 255, under & 255};
-        const unsigned int top[3] = {(over >> 16) & 255, (over >> 8) & 255, over & 255};
-        if (outAlpha != 0)
-            for (int channel = 0; channel < 3; ++channel)
-                channels[channel] = (top[channel] * alpha + channels[channel] * underAlpha * (255 - alpha) / 255
-                                     + outAlpha / 2) / outAlpha;
-        pixels[pixel] = static_cast<int>((outAlpha << 24) | (channels[0] << 16) | (channels[1] << 8) | channels[2]);
+        if (!DecodeLivePackFace(bytes.data(), bytes.size(), face)) return -1;
+    }
+    else
+#endif
+    {
+        BufferedImage skin(&bytes[0], static_cast<unsigned int>(bytes.size()));
+        if (skin.getData() == NULL || skin.getWidth() < 64 || skin.getHeight() < 16) return -1;
+        arrayWithLength<int> base(64, false), hat(64, false);
+        skin.getRGB(8, 8, 8, 8, base, 0, 8, 0);
+        skin.getRGB(40, 8, 8, 8, hat, 0, 8, 0);
+        int* pixels = face.getData();
+        for (int pixel = 0; pixel < 64; ++pixel)
+        {
+            const unsigned int under = static_cast<unsigned int>(base[pixel]);
+            const unsigned int over = static_cast<unsigned int>(hat[pixel]);
+            const unsigned int alpha = over >> 24;
+            const unsigned int underAlpha = under >> 24;
+            const unsigned int outAlpha = alpha + (underAlpha * (255 - alpha) + 127) / 255;
+            unsigned int channels[3] = {(under >> 16) & 255, (under >> 8) & 255, under & 255};
+            const unsigned int top[3] = {(over >> 16) & 255, (over >> 8) & 255, over & 255};
+            if (outAlpha != 0)
+                for (int channel = 0; channel < 3; ++channel)
+                    channels[channel] = (top[channel] * alpha + channels[channel] * underAlpha * (255 - alpha) / 255
+                                         + outAlpha / 2) / outAlpha;
+            pixels[pixel] = static_cast<int>((outAlpha << 24) | (channels[0] << 16) | (channels[1] << 8) | channels[2]);
+        }
     }
     face.preMultiplyAlpha();
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft == NULL || minecraft->getTextureManager() == NULL) return -1;
     const int texture = minecraft->getTextureManager()->getTexture(&face, C4JRender::eTextureFormat_RGBA8, false);
-    m_faceTextures.push_back(FaceTexture(entry.id, texture, revision));
+    const auto previous = std::find_if(m_faceTextures.begin(), m_faceTextures.end(),
+        [&](const FaceTexture& faceTexture) { return faceTexture.userId == entry.id; });
+    if (previous != m_faceTextures.end())
+    {
+        minecraft->getTextureManager()->releaseTexture(previous->texture);
+        *previous = FaceTexture(entry.id, texture, revision);
+    }
+    else
+        m_faceTextures.push_back(FaceTexture(entry.id, texture, revision));
     GlStateManager::bindTexture(texture);
     GlStateManager::texParameteri(0, 1, 1);
     return texture;

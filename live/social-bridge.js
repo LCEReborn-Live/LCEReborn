@@ -4,6 +4,7 @@ import path from 'node:path';
 const field = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 96);
 const validId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const catalog = 'lce-wiiu-v1';
+const avatarLimit = 8192;
 
 // Only the launcher-owned process holds the bearer token. The game exchanges
 // bounded snapshots and commands through its private per-session directory.
@@ -56,34 +57,69 @@ export class SocialBridge {
   }
 
   async skin(user, signal) {
-    const id = Number(user.id), version = Number(user.cosmetics_updated_at) || 0;
+    const id = Number(user.id);
+    const avatarVersion = Number(user.avatar_updated_at) || 0;
+    const kind = avatarVersion ? 'avatar' : 'skin';
+    const version = avatarVersion || Number(user.cosmetics_updated_at) || 0;
     const previous = this.skins.get(id);
-    if (previous?.version === version && (version || this.now() - previous.checked < 60000)) return previous.revision;
+    if (previous?.kind === kind && previous.version === version &&
+        (version || this.now() - previous.checked < 60000)) return previous.revision;
     const file = `friend-${id}.skin.png`;
     try {
-      const response = await this.bridge.fetchImpl(new URL(`/v1/users/${id}/skin`, this.bridge.apiUrl), {
+      const response = await this.bridge.fetchImpl(new URL(`/v1/users/${id}/${kind}`, this.bridge.apiUrl), {
+        ...(avatarVersion ? { headers: { authorization: `Bearer ${this.bridge.token}` } } : {}),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000)
       });
       if (response.status === 404) {
         await fs.unlink(path.join(this.directory, file)).catch(() => {});
-        this.skins.set(id, { version, revision: '0', checked: this.now() });
+        this.skins.set(id, { kind, version, revision: '0', checked: this.now() });
         return '0';
       }
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) return previous?.revision || '0';
       const chunks = []; let length = 0;
       for await (const chunk of response.body) {
         length += chunk.length;
-        if (length > 512 * 1024) throw new Error('Oversized skin');
+        if (length > (avatarVersion ? avatarLimit : 512 * 1024)) throw new Error('Oversized avatar');
         chunks.push(chunk);
       }
       const png = Buffer.concat(chunks);
-      if (png.length < 24 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a'
-          || png.readUInt32BE(16) !== 64 || ![32, 64].includes(png.readUInt32BE(20))) return previous?.revision || '0';
-      const revision = String(version || this.now());
+      if (png.length < 33 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a'
+          || png.readUInt32BE(16) !== (avatarVersion ? 32 : 64)
+          || !(avatarVersion ? [32] : [32, 64]).includes(png.readUInt32BE(20))) return previous?.revision || '0';
+      const revision = (avatarVersion ? 'p' : '') + (version || this.now());
       await this.write(file, png);
-      this.skins.set(id, { version, revision, checked: this.now() });
+      this.skins.set(id, { kind, version, revision, checked: this.now() });
       return revision;
     } catch { return previous?.revision || '0'; }
+  }
+
+  async syncAvatar() {
+    if (this.closed || this.avatarSyncing || this.now() < (this.avatarRetryAt || 0)) return;
+    this.avatarSyncing = this.syncAvatarNow().finally(() => { this.avatarSyncing = null; });
+    await this.avatarSyncing;
+  }
+
+  async syncAvatarNow() {
+    try {
+      const file = await fs.open(path.join(this.directory, 'local-avatar.png'), 'r');
+      const buffer = Buffer.alloc(avatarLimit + 1);
+      let bytesRead;
+      try { ({ bytesRead } = await file.read(buffer)); }
+      finally { await file.close(); }
+      if (bytesRead > avatarLimit || this.closed) return;
+      const png = buffer.subarray(0, bytesRead);
+      if (this.uploadedAvatar?.equals(png)) return;
+      const response = await this.bridge.fetchImpl(new URL('/v1/me/avatar', this.bridge.apiUrl), {
+        method: bytesRead ? 'PUT' : 'DELETE',
+        headers: { authorization: `Bearer ${this.bridge.token}`,
+          ...(bytesRead ? { 'content-type': 'image/png' } : {}) },
+        body: bytesRead ? png : undefined, signal: AbortSignal.timeout(8000)
+      });
+      if (response.ok) this.uploadedAvatar = png;
+      else this.avatarRetryAt = this.now() + (response.status === 404 ? 300000 : 60000);
+    } catch (error) {
+      if (error.code !== 'ENOENT') this.avatarRetryAt = this.now() + 60000;
+    }
   }
 
   async refresh() {
@@ -108,7 +144,9 @@ export class SocialBridge {
       }
       // A slow avatar server cannot stall social polling for every friend.
       // Deduplicate users and cap both concurrency and total download time.
-      const users = [...new Map(rows.map(row => [row.id, row])).values()];
+      const uniqueUsers = new Map();
+      for (const row of rows) if (!uniqueUsers.has(row.id)) uniqueUsers.set(row.id, row);
+      const users = [...uniqueUsers.values()];
       const avatarDeadline = AbortSignal.timeout(7000);
       let next = 0;
       await Promise.all(Array.from({ length: Math.min(4, users.length) }, async () => {
@@ -243,5 +281,6 @@ export class SocialBridge {
     this.closed = true;
     await this.refreshing;
     await this.publishing;
+    await this.avatarSyncing;
   }
 }

@@ -1,6 +1,9 @@
 #if LCE_PLATFORM_PC
 #include "platform/pc/PcPlayerProfiles.hpp"
 #endif
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcAvatar.hpp"
+#endif
 #include "game/core/GameSettings.hpp"
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/CConsoleMinecraftApp.hpp"
@@ -1131,6 +1134,10 @@ void GameSettings::ClearGameSettingsChangedFlag(int profile)
 }
 void GameSettings::ApplyGameSettingsChanged(int profile)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const uint32_t skinId = gGameSettings[profile]->mSkinId;
+    PcWriteLivePackAvatar(profile, skinId == LiveCosmeticId(profile) ? 0 : skinId);
+#endif
     ActionGameSettings(profile, eGameSetting_MusicVolume);
     ActionGameSettings(profile, eGameSetting_SoundVolume);
     ActionGameSettings(profile, eGameSetting_Gamma);
@@ -1276,6 +1283,9 @@ void GameSettings::SetPlayerSkin(int profile, unsigned int id, bool changed)
     {
         current->mChanged = 1;
         telemetryManagerInstance->RecordSkinChanged(profile, id);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        PcWriteLivePackAvatar(profile, id == LiveCosmeticId(profile) ? 0 : id);
+#endif
     }
     if (Minecraft::GetInstance()->mLocalPlayers[profile] != NULL)
         Minecraft::GetInstance()->mLocalPlayers[profile].get()->setAndBroadcastCustomSkin(id);

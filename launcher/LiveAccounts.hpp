@@ -26,6 +26,7 @@ public:
     void Expire(const QString& id);
     void Remove(const QString& id);
     static QString PlayerUuid(const QString& userId);
+    static quint32 CosmeticSkinId(qint64 userId);
 signals:
     void Changed();
 private:

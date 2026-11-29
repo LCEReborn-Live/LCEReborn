@@ -15,6 +15,11 @@
 #include <string>
 #include <vector>
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcLiveBridge.hpp"
+#include <memory>
+#include <png.h>
+#endif
 namespace
 {
 const unsigned int kHeadHiddenBit = 1u << 10;
@@ -537,3 +542,52 @@ BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
     delete steve;
     return result;
 }
+
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+void PcWriteLivePackAvatar(int player, unsigned int skinId)
+{
+    const std::string uuid = PcLivePlayerUuid(player);
+    if (uuid.empty()) return;
+    PcLiveBridge::WorldScope bridgeScope;
+    if (!PcLiveBridge::Enabled()) return;
+
+    // A failed or unavailable pack clears the previous selection for this account.
+    constexpr int size = 32;
+    std::unique_ptr<BufferedImage> avatar;
+    if ((skinId & 0x80000000u) != 0)
+    {
+        const std::wstring path = CMinecraftApp::getSkinPathFromId(skinId);
+        if (gApp.mDLCManager.getSkinFile(path) && gApp.IsFileInMemoryTextures(path))
+            avatar.reset(PcRenderSkinHead(skinId, 1, size));
+    }
+    const std::wstring prefix = L"accounts/" + std::wstring(uuid.begin(), uuid.end()) + L"/local-avatar";
+    const std::wstring temporary = prefix + L".tmp";
+    FILE* file = PcLiveBridge::Open(temporary.c_str(), L"wb");
+    if (!file) return;
+    bool written = true;
+    if (avatar && avatar->getData())
+    {
+        unsigned char rgba[size * size * 4];
+        const int* pixels = avatar->getData();
+        for (int i = 0; i < size * size; ++i)
+        {
+            const unsigned int pixel = static_cast<unsigned int>(pixels[i]);
+            rgba[i * 4] = static_cast<unsigned char>(pixel >> 16);
+            rgba[i * 4 + 1] = static_cast<unsigned char>(pixel >> 8);
+            rgba[i * 4 + 2] = static_cast<unsigned char>(pixel);
+            rgba[i * 4 + 3] = static_cast<unsigned char>(pixel >> 24);
+        }
+        png_image image = {};
+        image.version = PNG_IMAGE_VERSION;
+        image.width = size;
+        image.height = size;
+        image.format = PNG_FORMAT_RGBA;
+        written = png_image_write_to_stdio(&image, file, 0, rgba, size * 4, NULL, NULL, NULL) != 0;
+    }
+    const bool closed = std::fclose(file) == 0;
+    if (written && closed)
+        PcLiveBridge::Rename(temporary.c_str(), (prefix + L".png").c_str());
+    else
+        PcLiveBridge::Remove(temporary.c_str());
+}
+#endif

@@ -1,9 +1,10 @@
 ﻿#include "MainWindow.hpp"
 
+#include "LiveCosmeticPack.hpp"
+
 #include <QApplication>
 #include <QCoreApplication>
 #include <QCloseEvent>
-#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -11,7 +12,6 @@
 #include <QSaveFile>
 #include <QFrame>
 #include <QDateTime>
-#include <QDataStream>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QPropertyAnimation>
@@ -75,12 +75,6 @@ namespace
 unsigned int gLiveInviteSoundGeneration = 0;
 #endif
 
-QString LivePlayerUuid(qint64 userId)
-{
-    const QByteArray identity = QByteArray("LCEReborn-Live-player-v1:") + QByteArray::number(userId);
-    return QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex().left(32);
-}
-
 void PlayLiveInviteSound(QObject* context)
 {
 #ifdef Q_OS_WIN
@@ -139,94 +133,6 @@ bool SaveLiveToken(const QString& token)
 #else
     return false;
 #endif
-}
-
-static void WritePckString(QDataStream& stream, const QString& value)
-{
-    stream << static_cast<quint32>(value.size());
-    for (const QChar character : value)
-        stream << static_cast<quint16>(character.unicode());
-    stream << static_cast<quint32>(0);
-}
-
-static void WritePckParameter(QDataStream& stream, quint32 index, const QString& value)
-{
-    stream << index;
-    WritePckString(stream, value);
-}
-
-static quint32 LiveSkinModelFlag(const QByteArray& bytes)
-{
-    const QImage skin = QImage::fromData(bytes).convertToFormat(QImage::Format_ARGB32);
-    if (skin.size() != QSize(64, 64)) return 0x00040000u;
-    const QRect armRegions[] = {QRect(50, 16, 2, 4), QRect(54, 20, 2, 12), QRect(42, 48, 2, 4),
-                                QRect(46, 52, 2, 12)};
-    for (const QRect& region : armRegions)
-    {
-        for (int y = region.top(); y <= region.bottom(); ++y)
-        {
-            for (int x = region.left(); x <= region.right(); ++x)
-            {
-                if (qAlpha(skin.pixel(x, y)) < 255) return 0x00080000u;
-            }
-        }
-    }
-    return 0x00040000u;
-}
-
-static QByteArray BuildLiveCosmeticPck(qint64 userId, const QString& username, const QByteArray& skin,
-                                       const QByteArray& cape)
-{
-    if (userId <= 0 || (skin.isEmpty() && cape.isEmpty()))
-        return {};
-
-    const quint32 skinId = static_cast<quint32>((static_cast<quint64>(userId) * 2654435761ULL) & 0x7fffffffULL);
-    const QString id = QString::number(skinId == 0 ? 1 : skinId).rightJustified(8, QChar('0'));
-    const QString skinPath = "dlcskin" + id + ".png";
-    const QString capePath = "dlccape" + id + ".png";
-    QStringList properties{"DISPLAYNAME", "GAME_FLAGS", "FREE"};
-    if (!skin.isEmpty()) properties.append("ANIM");
-    if (!cape.isEmpty()) properties.append("CAPEPATH");
-    const QHash<QString, quint32> propertyIndex{{"DISPLAYNAME", 0}, {"GAME_FLAGS", 1}, {"FREE", 2},
-                                                {"ANIM", 3}, {"CAPEPATH", 4}};
-
-    QByteArray bytes;
-    QDataStream stream(&bytes, QIODevice::WriteOnly);
-    stream.setByteOrder(QDataStream::LittleEndian);
-    stream << quint32(3) << static_cast<quint32>(properties.size());
-    for (quint32 index = 0; index < static_cast<quint32>(properties.size()); ++index)
-    {
-        stream << index;
-        WritePckString(stream, properties.at(static_cast<int>(index)));
-    }
-    stream << static_cast<quint32>((!skin.isEmpty() ? 1 : 0) + (!cape.isEmpty() ? 1 : 0));
-    if (!skin.isEmpty())
-    {
-        stream << static_cast<quint32>(skin.size()) << quint32(0);
-        WritePckString(stream, skinPath);
-    }
-    if (!cape.isEmpty())
-    {
-        stream << static_cast<quint32>(cape.size()) << quint32(1);
-        WritePckString(stream, capePath);
-    }
-    if (!skin.isEmpty())
-    {
-        stream << static_cast<quint32>(cape.isEmpty() ? 4 : 5);
-        WritePckParameter(stream, propertyIndex.value("DISPLAYNAME"), username);
-        WritePckParameter(stream, propertyIndex.value("GAME_FLAGS"), "0x00");
-        WritePckParameter(stream, propertyIndex.value("FREE"), "1");
-        WritePckParameter(stream, propertyIndex.value("ANIM"),
-                          QString("0x%1").arg(LiveSkinModelFlag(skin), 8, 16, QChar('0')));
-        if (!cape.isEmpty()) WritePckParameter(stream, propertyIndex.value("CAPEPATH"), capePath);
-        stream.writeRawData(skin.constData(), skin.size());
-    }
-    if (!cape.isEmpty())
-    {
-        stream << quint32(0);
-        stream.writeRawData(cape.constData(), cape.size());
-    }
-    return stream.status() == QDataStream::Ok ? bytes : QByteArray();
 }
 
 QString LoadLiveToken()
@@ -625,7 +531,7 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
     }
     mCosmeticsRefreshPending = true;
     const QString session = mLiveToken;
-    auto finish = [this, completion] {
+    auto finish = [this, completion, session] {
         mCosmeticsRefreshPending = false;
         if (completion) completion();
         if (mCosmeticsReadyCallback)
@@ -634,6 +540,8 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
             mCosmeticsReadyCallback = std::function<void()>();
             waiting();
         }
+        if (mLiveToken != session && !mCosmeticsRefreshPending)
+            RefreshLiveCosmetics();
     };
 
     QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/me/cosmetics")};
@@ -665,21 +573,18 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
         if (!QDir().mkpath(folder)) { finish(); return; }
         const QString skinPath = folder + "/skin.png";
         const QString capePath = folder + "/cape.png";
-        mLiveSkinCachePath = QFileInfo::exists(skinPath) ? skinPath : QString();
-        mLiveCapeCachePath = QFileInfo::exists(capePath) ? capePath : QString();
         const bool hasSkin = metadata.value("skin").toBool();
         const bool hasCape = metadata.value("cape").toBool();
         auto remaining = std::make_shared<int>(2);
-        auto oneFinished = [this, remaining, finish] {
+        auto oneFinished = [remaining, finish] {
             if (--(*remaining) == 0) finish();
         };
         const auto download = [this, session, userId, oneFinished](const QString& kind, const QString& path, bool present) {
             const bool skinAsset = kind == "skin";
             if (!present)
             {
-                QFile::remove(path);
-                if (skinAsset) mLiveSkinCachePath.clear();
-                else mLiveCapeCachePath.clear();
+                if (QFile::remove(path) && skinAsset)
+                    mStore.NotifySkinsChanged();
                 oneFinished();
                 return;
             }
@@ -692,11 +597,15 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
                 assetReply->deleteLater();
                 if (session == mLiveToken && assetStatus == 200 && !bytes.isEmpty())
                 {
-                    QSaveFile file(path);
-                    if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit())
+                    QFile cached(path);
+                    const bool unchanged = cached.open(QIODevice::ReadOnly) && cached.readAll() == bytes;
+                    cached.close();
+                    if (!unchanged)
                     {
-                        if (skinAsset) mLiveSkinCachePath = path;
-                        else mLiveCapeCachePath = path;
+                        QSaveFile file(path);
+                        if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() &&
+                            file.commit() && skinAsset)
+                            mStore.NotifySkinsChanged();
                     }
                 }
                 oneFinished();
@@ -1119,9 +1028,10 @@ void MainWindow::RefreshProfiles()
             const auto* account = profile->live ? mStore.Accounts().Find(profile->accountId) : nullptr;
             const QString next = account && account->ready ? account->token : QString();
             if (next != mLiveToken) {
-                mLiveSkinCachePath.clear(); mLiveCapeCachePath.clear();
                 mSeenInvites.clear(); mSeenFriendRequests.clear();
                 ++mLiveJoinGeneration;
+                if (!next.isEmpty())
+                    QTimer::singleShot(0, this, [this] { RefreshLiveCosmetics(); });
             }
             mLiveToken = next;
             mLiveName = account ? account->name : QString();
@@ -1212,7 +1122,7 @@ void MainWindow::StartGame()
     if (!mLiveName.isEmpty())
         activeProfile.username = mLiveName;
     if (!mLiveToken.isEmpty() && mLiveUserId > 0)
-        activeProfile.uuid = LivePlayerUuid(mLiveUserId);
+        activeProfile.uuid = LiveAccounts::PlayerUuid(QString::number(mLiveUserId));
     QString liveSkinPath, liveCapePath;
     const QString packsDir = ProfileStore::GameDirFor(activeProfile) + "/packs";
     // Remove the old process-wide cosmetic pack; account packs are generated below.
@@ -1330,7 +1240,8 @@ void MainWindow::StartGame()
             const QByteArray skinData = skin.open(QIODevice::ReadOnly) ? skin.readAll() : QByteArray();
             const QByteArray capeData = cape.open(QIODevice::ReadOnly) ? cape.readAll() : QByteArray();
             const QString id = account.value("id").toString();
-            const QByteArray pack = BuildLiveCosmeticPck(id.toLongLong(), account.value("username").toString(), skinData, capeData);
+            const QByteArray pack = BuildLiveCosmeticPck(id.toLongLong(), account.value("username").toString(),
+                                                        skinData, capeData);
             if (!pack.isEmpty() && QDir().mkpath(packsDir)) {
                 QSaveFile output(packsDir + "/LCE-Live-Cosmetics-" + id + ".pck");
                 if (output.open(QIODevice::WriteOnly)) { output.write(pack); output.commit(); }

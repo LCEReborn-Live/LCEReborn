@@ -28,7 +28,7 @@ inline int RunShaderContinuationsRegression()
         "#elif defined A \\\r\n && VAL == 5 \\\r\n && !defined C\r\n"
         "#if VAL > 4\r\nselected\r\n#else\r\nwrong2\r\n#endif\r\n#endif\r\n";
     const auto nestedOutput = ShaderPreprocessConditionals(nested, aOnly, true);
-    if (nestedOutput.find("#define VAL (2 +  3)") == std::string::npos
+    if (nestedOutput.find(nested.substr(0, nested.find("#if 0"))) == std::string::npos
         || nestedOutput.find("selected") == std::string::npos || nestedOutput.find("wrong") != std::string::npos
         || std::count(nestedOutput.begin(), nestedOutput.end(), '\n') != 13) return 73;
 

@@ -2,6 +2,7 @@
 #define PLATFORM_PC_GLAPI_HPP
 
 #include <stddef.h>
+#include <stdint.h>
 
 #if defined(_WIN32) && !defined(_WIN64)
 #define LCE_GL_APIENTRY __stdcall
@@ -21,6 +22,8 @@ typedef char GLchar;
 typedef unsigned char GLubyte;
 typedef ptrdiff_t GLintptr;
 typedef ptrdiff_t GLsizeiptr;
+typedef uint64_t GLuint64;
+typedef struct __GLsync* GLsync;
 
 namespace Gl
 {
@@ -291,6 +294,11 @@ const GLenum UNSIGNED_INT_24_8 = 0x84FA;
 const GLenum PIXEL_PACK_BUFFER = 0x88EB;
 const GLenum STREAM_READ = 0x88E1;
 const GLbitfield MAP_READ_BIT = 0x0001;
+const GLenum SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+const GLenum ALREADY_SIGNALED = 0x911A;
+const GLenum TIMEOUT_EXPIRED = 0x911B;
+const GLenum CONDITION_SATISFIED = 0x911C;
+const GLenum WAIT_FAILED = 0x911D;
 }
 
 #define LCE_GL_FUNCTIONS(X)                                                                                            \
@@ -341,6 +349,9 @@ const GLbitfield MAP_READ_BIT = 0x0001;
     X(void, BufferSubData, (GLenum target, GLintptr offset, GLsizeiptr size, const void* data))                        \
     X(void*, MapBufferRange, (GLenum target, GLintptr offset, GLsizeiptr length, GLbitfield access))                   \
     X(GLboolean, UnmapBuffer, (GLenum target))                                                                         \
+    X(GLsync, FenceSync, (GLenum condition, GLbitfield flags))                                                         \
+    X(GLenum, ClientWaitSync, (GLsync sync, GLbitfield flags, GLuint64 timeout))                                       \
+    X(void, DeleteSync, (GLsync sync))                                                                                 \
     X(void, BindBufferRange, (GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size))           \
     X(void, GenVertexArrays, (GLsizei n, GLuint * arrays))                                                             \
     X(void, DeleteVertexArrays, (GLsizei n, const GLuint* arrays))                                                     \

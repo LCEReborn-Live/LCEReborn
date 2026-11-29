@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include "platform/pc/Log.hpp"
 
@@ -12,7 +13,40 @@ namespace
 {
 const unsigned long long kUnusedFrames = 600;
 const size_t kMaxEntries = 512;
+const size_t kLinearEntries = 32;
 const int kMaxSize = 4096;
+
+template <typename T>
+void HashField(std::size_t& hash, const T& value)
+{
+    const std::string_view bytes(reinterpret_cast<const char*>(&value), sizeof(value));
+    hash ^= std::hash<std::string_view>()(bytes) + 0x9e3779b9u + (hash << 6) + (hash >> 2);
+}
+
+std::size_t MaterialHash(const ShaderAlbedoRequest& request)
+{
+    std::size_t hash = 0;
+    HashField(hash, request.mode);
+    HashField(hash, request.layers);
+    HashField(hash, request.textures);
+    HashField(hash, request.sizes);
+    HashField(hash, request.colours);
+    HashField(hash, request.diffuse);
+    HashField(hash, request.mask);
+    return hash;
+}
+
+bool SameMaterial(const ShaderAlbedoRequest& left, const ShaderAlbedoRequest& right)
+{
+    // Float bits remain significant without comparing struct padding. Texture
+    // versions select whether to rebake, so they are not part of the material key.
+    return left.mode == right.mode && left.layers == right.layers
+           && std::memcmp(left.textures, right.textures, sizeof(left.textures)) == 0
+           && std::memcmp(left.sizes, right.sizes, sizeof(left.sizes)) == 0
+           && std::memcmp(left.colours, right.colours, sizeof(left.colours)) == 0
+           && std::memcmp(left.diffuse, right.diffuse, sizeof(left.diffuse)) == 0
+           && std::memcmp(left.mask, right.mask, sizeof(left.mask)) == 0;
+}
 
 const char* const kVertexSource = R"(#version 330 core
 out vec2 vUv;
@@ -314,9 +348,36 @@ bool ShaderAlbedoBaker::Bake(const ShaderAlbedoRequest& request, Entry& entry)
 GLuint ShaderAlbedoBaker::Resolve(const ShaderAlbedoRequest& request, unsigned long long frame, bool& stateChanged)
 {
     stateChanged = false;
-    for (Entry& entry : mEntries)
+    size_t reuse = mEntries.size();
+    // Hashing all material fields costs more than scanning a small, contiguous
+    // cache. Larger scenes use the index without changing key equality.
+    if (mEntries.size() <= kLinearEntries)
     {
-        if (std::memcmp(&entry.request, &request, sizeof(request)) == 0)
+        for (size_t index = 0; index < mEntries.size(); ++index)
+        {
+            if (SameMaterial(mEntries[index].request, request))
+            {
+                reuse = index;
+                break;
+            }
+        }
+    }
+    else
+    {
+        const auto matches = mEntryIndex.equal_range(MaterialHash(request));
+        for (auto match = matches.first; match != matches.second; ++match)
+        {
+            if (SameMaterial(mEntries[match->second].request, request))
+            {
+                reuse = match->second;
+                break;
+            }
+        }
+    }
+    if (reuse != mEntries.size())
+    {
+        Entry& entry = mEntries[reuse];
+        if (std::memcmp(entry.request.versions, request.versions, sizeof(request.versions)) == 0)
         {
             entry.lastUsed = frame;
             return entry.texture;
@@ -329,38 +390,43 @@ GLuint ShaderAlbedoBaker::Resolve(const ShaderAlbedoRequest& request, unsigned l
     if (!EnsureResources())
         return 0;
 
-    ShaderAlbedoRequest unversioned = request;
-    std::memset(unversioned.versions, 0, sizeof(unversioned.versions));
-    Entry* reuse = nullptr;
-    for (Entry& entry : mEntries)
-    {
-        ShaderAlbedoRequest previous = entry.request;
-        std::memset(previous.versions, 0, sizeof(previous.versions));
-        if (std::memcmp(&previous, &unversioned, sizeof(unversioned)) == 0)
-        {
-            reuse = &entry;
-            break;
-        }
-    }
-    if (reuse == nullptr)
+    const bool added = reuse == mEntries.size();
+    if (added)
     {
         if (mEntries.size() >= kMaxEntries)
             Trim(frame + kUnusedFrames);
+        reuse = mEntries.size();
         mEntries.emplace_back();
-        reuse = &mEntries.back();
+        mEntries.back().materialHash = MaterialHash(request);
     }
 
-    if (!Bake(request, *reuse))
+    Entry& entry = mEntries[reuse];
+    if (!Bake(request, entry))
     {
-        if (reuse->texture != 0)
-            Gl::DeleteTextures(1, &reuse->texture);
-        reuse->texture = 0;
-        reuse->request = ShaderAlbedoRequest();
+        if (entry.texture != 0)
+            Gl::DeleteTextures(1, &entry.texture);
+        if (added)
+            mEntries.pop_back();
+        else
+        {
+            const auto matches = mEntryIndex.equal_range(entry.materialHash);
+            for (auto match = matches.first; match != matches.second; ++match)
+            {
+                if (match->second == reuse)
+                {
+                    mEntryIndex.erase(match);
+                    break;
+                }
+            }
+            entry = Entry();
+        }
         return 0;
     }
-    reuse->request = request;
-    reuse->lastUsed = frame;
-    return reuse->texture;
+    entry.request = request;
+    entry.lastUsed = frame;
+    if (added)
+        mEntryIndex.emplace(entry.materialHash, reuse);
+    return entry.texture;
 }
 
 void ShaderAlbedoBaker::Trim(unsigned long long frame)
@@ -380,7 +446,13 @@ void ShaderAlbedoBaker::Trim(unsigned long long frame)
             mEntries[kept] = entry;
         ++kept;
     }
+    if (kept == mEntries.size())
+        return;
+
     mEntries.resize(kept);
+    mEntryIndex.clear();
+    for (size_t index = 0; index < mEntries.size(); ++index)
+        mEntryIndex.emplace(mEntries[index].materialHash, index);
 }
 
 void ShaderAlbedoBaker::Release()
@@ -391,6 +463,7 @@ void ShaderAlbedoBaker::Release()
             Gl::DeleteTextures(1, &entry.texture);
     }
     mEntries.clear();
+    mEntryIndex.clear();
     if (mProgram != 0)
         Gl::DeleteProgram(mProgram);
     if (mFramebuffer != 0)

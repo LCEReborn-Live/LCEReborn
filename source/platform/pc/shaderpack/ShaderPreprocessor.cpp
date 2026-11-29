@@ -284,9 +284,8 @@ std::string ShaderSpliceDirectiveLines(const std::string& text)
     return output;
 }
 
-std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros macros, bool keepDefines)
+std::string ShaderPreprocessConditionals(const std::string& text, ShaderMacros macros, bool keepDefines)
 {
-    const auto text = ShaderSpliceDirectiveLines(source);
     std::string output;
     std::vector<Branch> branches;
     long lineNumber = 0;
@@ -294,12 +293,32 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
     size_t start = 0;
     while (start < text.size())
     {
-        size_t end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        std::string line = text.substr(start, end - start);
-        start = end + 1;
-        long currentLine = ++lineNumber;
+        const size_t sourceStart = start;
+        size_t physicalLines = 0;
+        std::string line;
+        bool continued;
+        do
+        {
+            size_t end = text.find('\n', start);
+            const bool hasNewline = end != std::string::npos;
+            if (!hasNewline)
+                end = text.size();
+            size_t contentEnd = end;
+            if (contentEnd > start && text[contentEnd - 1] == '\r')
+                --contentEnd;
+            continued = hasNewline && contentEnd > start && text[contentEnd - 1] == '\\';
+            line.append(text, start, (continued ? contentEnd - 1 : end) - start);
+            start = hasNewline ? end + 1 : end;
+            ++physicalLines;
+        } while (continued && start < text.size());
+
+        // Evaluate the complete logical line, but retain its physical lines so
+        // GLSL diagnostics and the #line markers around includes stay aligned.
+        std::string source = text.substr(sourceStart, start - sourceStart);
+        if (source.empty() || source.back() != '\n')
+            source += '\n';
+        long currentLine = lineNumber + 1;
+        lineNumber += static_cast<long>(physicalLines);
 
         std::string trimmed = Trim(line);
         bool active = branches.empty() || branches.back().active;
@@ -318,7 +337,7 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
                 else
                     condition = active && (macros.count(Trim(argument)) != 0) == (directive == "ifdef");
                 branches.push_back(Branch{active, condition, condition});
-                output += '\n';
+                output.append(physicalLines, '\n');
                 continue;
             }
             if (directive == "elif" && !branches.empty())
@@ -328,7 +347,7 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
                                  ShaderEvaluateExpression(argument, macros) != 0.0;
                 branch.active = condition;
                 branch.taken = branch.taken || condition;
-                output += '\n';
+                output.append(physicalLines, '\n');
                 continue;
             }
             if (directive == "else" && !branches.empty())
@@ -336,13 +355,13 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
                 Branch& branch = branches.back();
                 branch.active = branch.parentActive && !branch.taken;
                 branch.taken = true;
-                output += '\n';
+                output.append(physicalLines, '\n');
                 continue;
             }
             if (directive == "endif" && !branches.empty())
             {
                 branches.pop_back();
-                output += '\n';
+                output.append(physicalLines, '\n');
                 continue;
             }
             if (directive == "define" || directive == "undef")
@@ -365,9 +384,10 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
                     if (keepDefines && redefined && !lineFile.empty())
                         output += "#undef " + name + "\n#line " + std::to_string(currentLine) + " " + lineFile + "\n";
                     if (keepDefines)
-                        output += line;
+                        output += source;
                 }
-                output += '\n';
+                if (!active || !keepDefines)
+                    output.append(physicalLines, '\n');
                 continue;
             }
             if (directive == "line")
@@ -384,14 +404,14 @@ std::string ShaderPreprocessConditionals(const std::string& source, ShaderMacros
             }
             if (directive == "line" && keepDefines)
             {
-                output += line;
-                output += '\n';
+                output += source;
                 continue;
             }
         }
         if (active)
-            output += line;
-        output += '\n';
+            output += source;
+        else
+            output.append(physicalLines, '\n');
     }
     return output;
 }

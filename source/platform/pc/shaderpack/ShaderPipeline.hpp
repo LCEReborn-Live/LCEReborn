@@ -9,6 +9,7 @@
 #include "platform/pc/GlApi.hpp"
 #include "platform/pc/shaderpack/ShaderAdapters.hpp"
 #include "platform/pc/shaderpack/ShaderAlbedoBaker.hpp"
+#include "platform/pc/shaderpack/ShaderDepthReadback.hpp"
 #include "platform/pc/shaderpack/ShaderExpression.hpp"
 #include "platform/pc/shaderpack/ShaderFxaa.hpp"
 #include "platform/pc/shaderpack/ShaderProgramSet.hpp"
@@ -395,8 +396,7 @@ private:
     float mEyeBrightnessSmooth[2] = {};
     float mCenterDepthSmooth = 1.0f;
     float mCenterDepth = 1.0f;
-    GLuint mDepthReadBuffer = 0;
-    bool mDepthReadPending = false;
+    ShaderDepthReadback mDepthReadback;
     float mPreviousView[16] = {};
     float mPreviousProjection[16] = {};
     double mPreviousCamera[3] = {};

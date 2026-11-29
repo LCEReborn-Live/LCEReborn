@@ -695,6 +695,46 @@ public:
         GLint mGammaLocation;
     };
 
+    struct TerrainRasterState
+    {
+        GpuState gpu;
+        ShaderDrawTarget target;
+        GLuint program;
+        int width;
+        int height;
+        bool shadow;
+        bool alpha;
+
+        bool Matches(const GpuState& next, const ShaderDrawTarget& nextTarget, GLuint nextProgram,
+                     int nextWidth, int nextHeight, bool nextShadow, bool nextAlpha) const
+        {
+            // Compare every input used by the raster block in PrepareDraw. Texture bindings,
+            // matrices, alpha testing and other shader uniforms are still updated for every draw.
+            // Compare members explicitly: GpuState/ShaderDrawTarget can contain padding.
+            return program == nextProgram && width == nextWidth && height == nextHeight
+                   && shadow == nextShadow && alpha == nextAlpha
+                   && target.framebuffer == nextTarget.framebuffer && target.width == nextTarget.width
+                   && target.height == nextTarget.height && target.blendOverride == nextTarget.blendOverride
+                   && target.blendEnable == nextTarget.blendEnable
+                   && memcmp(target.blend, nextTarget.blend, sizeof(target.blend)) == 0
+                   && target.bufferBlendOff == nextTarget.bufferBlendOff
+                   && gpu.mVertexShader == next.mVertexShader && gpu.mPixelShader == next.mPixelShader
+                   && gpu.mDepthTest == next.mDepthTest && gpu.mDepthWrite == next.mDepthWrite
+                   && gpu.mDepthFunc == next.mDepthFunc && gpu.mStencilFunc == next.mStencilFunc
+                   && gpu.mStencilReference == next.mStencilReference
+                   && gpu.mStencilCompareMask == next.mStencilCompareMask
+                   && gpu.mStencilWriteMask == next.mStencilWriteMask && gpu.mCullBack == next.mCullBack
+                   && gpu.mFrontFaceCCW == next.mFrontFaceCCW
+                   && gpu.mPolygonOffsetScale == next.mPolygonOffsetScale
+                   && gpu.mPolygonOffsetBias == next.mPolygonOffsetBias && gpu.mBlendEnable == next.mBlendEnable
+                   && gpu.mBlendSource == next.mBlendSource && gpu.mBlendDestination == next.mBlendDestination
+                   && memcmp(gpu.mBlendColour, next.mBlendColour, sizeof(gpu.mBlendColour)) == 0
+                   && gpu.mColourMask == next.mColourMask
+                   && memcmp(gpu.mViewport, next.mViewport, sizeof(gpu.mViewport)) == 0
+                   && memcmp(gpu.mScissor, next.mScissor, sizeof(gpu.mScissor)) == 0;
+        }
+    };
+
     Device();
 
     void Create(int width, int height);
@@ -721,7 +761,7 @@ public:
     GLuint StreamVertexTexture();
     void ExecuteTextureStorage(Texture& texture, const void* pixels);
     void ExecuteTextureLevel(Texture& texture, int level, int width, int height, const void* pixels);
-    bool PrepareDraw(Renderer& renderer, Context& context, bool reuseTerrainRaster = false);
+    bool PrepareDraw(Renderer& renderer, Context& context, bool cacheTerrainRaster = false);
     void DrawRange(int primitiveType, unsigned int firstVertex, unsigned int count);
     void DrawStream(Renderer& renderer, Context& context, const void* vertices, unsigned int size,
                     unsigned int stride, int layout, int primitiveType, unsigned int count);
@@ -753,9 +793,8 @@ public:
     bool mPixelConstantsBound;
     Context* mBoundConstantContext;
     bool mCacheValid;
-#if LCE_PLATFORM_SWITCH
     bool mTerrainRasterReady;
-#endif
+    TerrainRasterState mTerrainRasterState;
     GLuint mCurrentFramebuffer;
     GLuint mCurrentProgram;
     GLuint mCurrentVertexArray;
@@ -901,9 +940,7 @@ bool Renderer::Device::IsGlThread() const
 void Renderer::Device::Invalidate()
 {
     mCacheValid = false;
-#if LCE_PLATFORM_SWITCH
     mTerrainRasterReady = false;
-#endif
     mCurrentFramebuffer = 0xFFFFFFFFu;
     mCurrentProgram = 0xFFFFFFFFu;
     mCurrentVertexArray = 0xFFFFFFFFu;
@@ -1301,6 +1338,7 @@ void Renderer::Device::BindFramebuffer(GLuint framebuffer)
 {
     if (mCurrentFramebuffer != framebuffer)
     {
+        mTerrainRasterReady = false;
         Gl::BindFramebuffer(Gl::FRAMEBUFFER, framebuffer);
         mCurrentFramebuffer = framebuffer;
     }
@@ -1346,6 +1384,7 @@ void Renderer::Device::SetCapability(int index, GLenum capability, bool bEnable)
 
     if (mCapabilities[index] != value)
     {
+        mTerrainRasterReady = false;
         if (bEnable)
         {
             Gl::Enable(capability);
@@ -1366,6 +1405,7 @@ void Renderer::Device::SetColourMaskMode(int mode, unsigned char mask)
         return;
     }
 
+    mTerrainRasterReady = false;
     if (mode == ColourMaskMode_OrderIndependentAlpha)
     {
         Gl::ColorMaski(0, 1, 1, 1, 0);
@@ -1692,7 +1732,7 @@ const ShaderLinkedProgram* Renderer::Device::PreparePackDraw(Renderer& renderer,
     return program;
 }
 
-bool Renderer::Device::PrepareDraw(Renderer& renderer, Context& context, bool reuseTerrainRaster)
+bool Renderer::Device::PrepareDraw(Renderer& renderer, Context& context, bool cacheTerrainRaster)
 {
     if (!IsGlThread() || renderer.mScreen != 0)
     {
@@ -1721,22 +1761,27 @@ bool Renderer::Device::PrepareDraw(Renderer& renderer, Context& context, bool re
     bool bShadowDraw = mPackDraw && ShaderPipeline::Get().InShadow();
 
     bool bAlphaTarget = !mPackDraw && mTarget == RenderTarget_OrderIndependentAlpha;
-#if LCE_PLATFORM_SWITCH
-    // A terrain layer uses the same raster state for every chunk. Uniforms,
-    // uploads and vertex buffers still go through the usual draw path.
-    const bool terrainRaster = !mPackDraw && gpu.mVertexShader == RenderVertexShader_Terrain;
-    const bool rasterAlreadySet = reuseTerrainRaster && terrainRaster && mTerrainRasterReady;
-    mTerrainRasterReady = terrainRaster;
-#else
-    (void)reuseTerrainRaster;
-    constexpr bool rasterAlreadySet = false;
-#endif
+    if (mPackDraw)
+    {
+        // PrepareTargets still runs on every draw: it owns the pack's framebuffer attachments
+        // and draw buffers. Keep the renderer's binding cache in sync even when raster state matches.
+        mCurrentFramebuffer = packTarget.framebuffer;
+    }
+    else
+    {
+        packTarget.framebuffer = bAlphaTarget ? mAlphaFramebuffer : mMainFramebuffer;
+    }
+
+    const bool terrainRaster = cacheTerrainRaster && gpu.mVertexShader == RenderVertexShader_Terrain;
+    const GLuint rasterProgram = mPackDraw ? packProgram->name : 0;
+    const bool rasterAlreadySet = terrainRaster && mTerrainRasterReady
+                                  && mTerrainRasterState.Matches(gpu, packTarget, rasterProgram, mWidth, mHeight,
+                                                                 bShadowDraw, bAlphaTarget);
+    mTerrainRasterReady = false;
     if (!rasterAlreadySet)
     {
         if (mPackDraw)
         {
-            mCurrentFramebuffer = packTarget.framebuffer;
-
             if (bShadowDraw)
             {
                 Gl::Viewport(0, 0, packTarget.width, packTarget.height);
@@ -1832,6 +1877,15 @@ bool Renderer::Device::PrepareDraw(Renderer& renderer, Context& context, bool re
         }
 
         Gl::BlendColor(gpu.mBlendColour[0], gpu.mBlendColour[1], gpu.mBlendColour[2], gpu.mBlendColour[3]);
+    }
+
+    if (terrainRaster)
+    {
+        if (!rasterAlreadySet)
+        {
+            mTerrainRasterState = {gpu, packTarget, rasterProgram, mWidth, mHeight, bShadowDraw, bAlphaTarget};
+        }
+        mTerrainRasterReady = true;
     }
 
     if (mPackDraw)
@@ -2009,6 +2063,8 @@ void Renderer::Device::DrawStream(Renderer& renderer, Context& context, const vo
 void Renderer::Device::DrawScreenQuad(int vertexShader, int pixelShader, const float* quad, float flipY,
                                       float gamma)
 {
+    // Screen passes set raster state directly rather than going through PrepareDraw.
+    mTerrainRasterReady = false;
     const Program& program = GetProgram(vertexShader, pixelShader);
     UseProgram(program.mName);
 
@@ -2817,6 +2873,10 @@ void Renderer::DoScreenGrabOnNextPresent()
 
 void Renderer::TEMP_PatchStateFromIggy()
 {
+    if (IsGlThread())
+    {
+        mDevice->Invalidate();
+    }
     StateSetViewport(mCurrentViewport);
     mCurrentPixelShader = -1;
     mCurrentVertexShader = -1;
@@ -2876,6 +2936,8 @@ void Renderer::Clear(int flags)
     else if (IsGlThread() && mScreen == 0 && (flags & 3) != 0)
     {
         mDevice->FlushPending(*this);
+        // Clear changes the scissor and write masks independently of the context's draw state.
+        mDevice->mTerrainRasterReady = false;
         bool bAlphaTarget = mDevice->mTarget == RenderTarget_OrderIndependentAlpha;
         mDevice->BindFramebuffer(bAlphaTarget ? mDevice->mAlphaFramebuffer : mDevice->mMainFramebuffer);
 
@@ -5126,10 +5188,8 @@ bool Renderer::CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask)
     Context& context = getContext();
     int vertexType = mCommandBufferVertexTypes[slot];
     unsigned char primitiveType = mCommandBufferPrimitiveTypes[slot];
-#if LCE_PLATFORM_SWITCH
     if (bApplyMatrix && IsGlThread())
         mDevice->mTerrainRasterReady = false;
-#endif
 
     if (!bApplyMatrix)
     {
@@ -5539,11 +5599,9 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
             device->mPendingTerrainQuadData = !mQuadData.empty() || mQuadTexture != 0;
         }
 
-        bool reuseTerrainRaster = false;
-#if LCE_PLATFORM_SWITCH
-        reuseTerrainRaster = !bApplyMatrix && !mRecordState;
-#endif
-        bool bDraw = device != NULL && device->PrepareDraw(*renderer, context, reuseTerrainRaster)
+        // Only consecutive terrain buffers without recorded state commands can reuse raster state.
+        // Per-chunk uniforms, uploads, vertex/quad textures and draw order remain unchanged.
+        bool bDraw = device != NULL && device->PrepareDraw(*renderer, context, !mRecordState)
                      && EnsureUploaded(device, LayoutForVertexType(shaderVertexType));
 
         if (device != NULL)

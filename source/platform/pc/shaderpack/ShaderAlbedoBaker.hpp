@@ -1,6 +1,8 @@
 #ifndef PLATFORM_PC_SHADERPACK_SHADERALBEDOBAKER_HPP
 #define PLATFORM_PC_SHADERPACK_SHADERALBEDOBAKER_HPP
 
+#include <cstddef>
+#include <unordered_map>
 #include <vector>
 
 #include "platform/pc/GlApi.hpp"
@@ -41,6 +43,7 @@ private:
         int width = 0;
         int height = 0;
         unsigned long long lastUsed = 0;
+        std::size_t materialHash = 0;
     };
 
     bool EnsureResources();
@@ -57,6 +60,7 @@ private:
     GLint mMaskLocations[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool mFailed = false;
     std::vector<Entry> mEntries;
+    std::unordered_multimap<std::size_t, std::size_t> mEntryIndex;
 };
 
 #endif

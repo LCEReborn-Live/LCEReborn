@@ -798,10 +798,9 @@ void ShaderPipeline::Unload()
     if (mBlockMapBuffer != 0)
         Gl::DeleteBuffers(1, &mBlockMapBuffer);
     mBlockMapBuffer = 0;
-    if (mDepthReadBuffer != 0)
-        Gl::DeleteBuffers(1, &mDepthReadBuffer);
-    mDepthReadBuffer = 0;
-    mDepthReadPending = false;
+    mDepthReadback.Release();
+    mCenterDepth = 1.0f;
+    mCenterDepthSmooth = 1.0f;
     for (GLuint& sampler : mSamplers)
     {
         if (sampler != 0)
@@ -943,11 +942,6 @@ bool ShaderPipeline::Reload(int dimension)
     CreateImages(false);
     AllocateBufferObjects(false);
     mSetupPending = true;
-
-    Gl::GenBuffers(1, &mDepthReadBuffer);
-    Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, mDepthReadBuffer);
-    Gl::BufferData(Gl::PIXEL_PACK_BUFFER, 4, nullptr, Gl::STREAM_READ);
-    Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, 0);
 
     mWidth = 0;
     mHeight = 0;
@@ -1702,6 +1696,7 @@ void ShaderPipeline::ResizeTargets(int width, int height)
         return;
     mWidth = scaledWidth;
     mHeight = scaledHeight;
+    mDepthReadback.Release();
 
     for (int buffer = 0; buffer < 16; ++buffer)
     {
@@ -3235,20 +3230,7 @@ void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainF
 
 void ShaderPipeline::ReadCenterDepth()
 {
-    if (!mDepthReadPending || mDepthReadBuffer == 0)
-        return;
-    Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, mDepthReadBuffer);
-    void* mapped = Gl::MapBufferRange(Gl::PIXEL_PACK_BUFFER, 0, 4, Gl::MAP_READ_BIT);
-    if (mapped != nullptr)
-    {
-        float depth = 1.0f;
-        std::memcpy(&depth, mapped, sizeof(depth));
-        Gl::UnmapBuffer(Gl::PIXEL_PACK_BUFFER);
-        if (std::isfinite(depth))
-            mCenterDepth = std::max(0.0f, std::min(depth, 1.0f));
-    }
-    Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, 0);
-    mDepthReadPending = false;
+    mDepthReadback.Read(mCenterDepth);
 }
 
 void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int screenHeight)
@@ -3288,15 +3270,9 @@ void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int scree
         mFxaa.Apply(mainFramebuffer, screenWidth, screenHeight, mAntialiasing,
                     Gl::TEXTURE0 + static_cast<GLenum>(ShaderTextureUnit_FirstPack));
 
-    if (mDepthReadBuffer != 0)
-    {
-        Gl::BindFramebuffer(Gl::READ_FRAMEBUFFER, mGbufferFramebuffer);
-        Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, mDepthReadBuffer);
-        Gl::ReadPixels(mWidth / 2, mHeight / 2, 1, 1, Gl::DEPTH_COMPONENT, Gl::FLOAT, nullptr);
-        Gl::BindBuffer(Gl::PIXEL_PACK_BUFFER, 0);
-        Gl::BindFramebuffer(Gl::FRAMEBUFFER, 0);
-        mDepthReadPending = true;
-    }
+    Gl::BindFramebuffer(Gl::READ_FRAMEBUFFER, mGbufferFramebuffer);
+    mDepthReadback.Queue(mWidth / 2, mHeight / 2);
+    Gl::BindFramebuffer(Gl::FRAMEBUFFER, 0);
 
     for (int unit = ShaderTextureUnit_Normals; unit < ShaderTextureUnit_FirstPack + 24; ++unit)
     {

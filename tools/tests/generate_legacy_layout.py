@@ -73,8 +73,21 @@ for (tab,col), family in families.items():
     for row in family:
         row['vertical'] = position if row['visible'] else -1
         position += row['visible']
+inventory_tabs = [0,1,2,4,5,6]
+for tab in inventory_tabs:
+    column = 0
+    for key in sorted(key for key in families if key[0] == tab):
+        eligible = [r for r in families[key] if r['visible'] and r.get('table') == '0']
+        if not eligible:
+            continue
+        for position, row in enumerate(eligible):
+            row['tab_2x2'] = inventory_tabs.index(tab)
+            row['family_2x2'] = column
+            row['vertical_2x2'] = position
+        column += 1
 target=root/'docs/crafting';target.mkdir(parents=True,exist_ok=True)
-fields=['index','id','aux','count','name','visible','mode','display_tab','family','vertical','content_note','source','confidence']
+fields=['index','id','aux','count','name','visible','mode','display_tab','family','vertical',
+        'tab_2x2','family_2x2','vertical_2x2','content_note','source','confidence']
 with (target/'ps4-1.95-layout.tsv').open('w',newline='',encoding='utf8') as f:
     w=csv.DictWriter(f,fields,delimiter='\t',extrasaction='ignore');w.writeheader()
     for row in rows:

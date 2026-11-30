@@ -88,6 +88,8 @@ void RegisterAwardsWithProfileManager()
 void ShutdownAndExit()
 {
 #if LCE_PLATFORM_WIIU
+    static_cast<CStorage*>(gStorage)->FinishSettingsWrites();
+    static_cast<CStorage*>(gStorage)->FinishWorldSave();
     WiiUSecureRandom::StopRequests();
     WiiULiveSignIn::Shutdown();
     WiiULiveRelay::Shutdown();

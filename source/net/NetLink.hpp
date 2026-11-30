@@ -57,7 +57,7 @@ public:
     void SendControl(unsigned char channel, const std::vector<unsigned char>& payload);
     bool TakeControl(Frame& frame);
     void CloseAfterFlush();
-    void Close();
+    void Close(const char* error = nullptr);
 
     bool IsClosed();
     std::string Error();
@@ -79,7 +79,7 @@ private:
     void ReadLoop();
     void WriteLoop();
     bool Stopped();
-    bool ReadExact(unsigned char* data, size_t size);
+    bool ReadExact(unsigned char* data, size_t size, bool expectPayload = false);
     void Fail(const std::string& error);
 
     unsigned int m_systemId;
@@ -104,7 +104,17 @@ private:
     int64_t m_openedAt;
     int64_t m_connectedAt;
     size_t m_queuedBytes;
-    std::deque<std::vector<unsigned char> > m_outbox;
+    size_t m_inboxBytes = 0;
+    size_t m_peakQueuedBytes = 0;
+    size_t m_peakQueuedFrames = 0;
+    int64_t m_peakQueueAge = 0;
+    int64_t m_peakSendTime = 0;
+    struct QueuedFrame
+    {
+        std::vector<unsigned char> bytes;
+        int64_t queuedAt;
+    };
+    std::deque<QueuedFrame> m_outbox;
     std::deque<Frame> m_inbox;
     std::string m_error;
 };

@@ -2,6 +2,8 @@
 #define PLATFORM_WIIU_C4JTHREADIMPL_HPP
 
 #include <stdint.h>
+#include <atomic>
+#include <memory>
 #include <coreinit/thread.h>
 
 #include "platform/wiiu/C4JEventImpl.hpp"
@@ -21,7 +23,8 @@ public:
     static const char* getCurrentThreadName();
     static void threadDeallocator(void* thread, void* stack);
     static uint32_t OSCreateThread4J(OSThread* thread, int (*entry)(int, void*), int argumentCount, void* argument,
-                                     void* stack, unsigned int stackSize, int priority, unsigned short attributes);
+                                     void* stack, unsigned int stackSize, int priority, unsigned short attributes,
+                                     bool ownsStack = true);
     static int entryPoint(int argumentCount, void* argument);
     static void Sleep(int milliseconds) { ::Sleep(milliseconds); }
 
@@ -35,21 +38,22 @@ public:
     virtual int GetExitCode();
     virtual const char* getName();
     virtual void SetDeleteOnExit(bool deleteOnExit);
+    bool WasCreated() const { return m_thread != NULL; }
     static void SetMainThreadID();
 
 private:
+    void Unregister();
     void* m_argument;
     int (*m_entry)(void*);
     int m_stackSize;
     char m_name[64];
     int m_processor;
-    void* m_stack;
-    bool m_running;
-    bool m_started;
-    uint32_t m_exitCode;
+    std::atomic<bool> m_running;
+    std::atomic<bool> m_started;
+    std::atomic<int> m_exitCode;
     uint64_t m_startTime;
     bool m_deleteOnExit;
-    C4JEventImpl* m_completionEvent;
+    std::shared_ptr<C4JEventImpl> m_completionEvent;
     uint32_t m_priority;
     OSThread* m_thread;
 };

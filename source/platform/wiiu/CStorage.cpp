@@ -272,6 +272,7 @@ void CStorage::Tick()
     TickSaveGame();
     TickDLC();
     TickOptions();
+    FlushVideoSettings(false);
     GenericDataTick();
 }
 void CStorage::Init(SavingMessageCallback callback, void* context, const char*)
@@ -376,7 +377,11 @@ void CStorage::InitialiseProfileData(unsigned short version, unsigned int profil
         m_profileWriteState[profile].state = 0;
         m_profileWriteState[profile].timer = 0;
         m_profileReadState[profile].state = 0;
-        m_profileReadState[profile].reserved = 0;
+        m_profileReadState[profile].runningThread = false;
+        m_profileWriteState[profile].runningThread = false;
+        m_profileWriteState[profile].pending = false;
+        m_profileReadBuffers[profile] = NULL;
+        m_profileBuffers[profile] = NULL;
     }
 
     m_gameProfileData = (unsigned char*)std::calloc(gameDataSize, 1);
@@ -385,14 +390,13 @@ void CStorage::InitialiseProfileData(unsigned short version, unsigned int profil
     m_gameProfileSizes = gameDataSizes;
 
     FSInitCmdBlock(&m_profileCommandBlock);
-    FSAddClient(&m_profileClient, FS_ERROR_FLAG_ALL);
+    m_profileStorageReady = FSAddClient(&m_profileClient, FS_ERROR_FLAG_ALL) == FS_STATUS_OK;
     StateChangeNotification notification = {stateChangeCallback, NULL, NULL};
     FSSetStateChangeNotification(&m_profileClient, &notification);
 
     m_profileInitialised = false;
     m_optionsIcon = NULL;
     m_optionsIconSize = 0;
-    m_profileResult = 0;
     m_profileReserved = 0;
 }
 int CStorage::SetDefaultOptionsCallback(DefaultOptionsCallback callback, void* context)
@@ -420,48 +424,81 @@ unsigned char* CStorage::GetGameDefinedProfileData(int profile)
 {
     return m_gameProfileData + m_gameProfileStride * profile;
 }
+namespace
+{
+enum ProfileOperationState
+{
+    ProfileIdle,
+    WriteQueued,
+    Writing,
+    WriteComplete,
+    WriteFailed,
+    ReadQueued,
+    Reading,
+    ReadComplete,
+    ReadFailed
+};
+
+bool ValidProfile(int profile)
+{
+    return profile >= 0 && profile < 4;
+}
+}
+
 void CStorage::ReadFromProfile(int profile, int value)
 {
-    if (profile == -1 || m_profileReadState[profile].state != 0)
+    if (!m_profileStorageReady || !ValidProfile(profile) || m_profileReadState[profile].state != ProfileIdle)
         return;
-    m_profileReadState[profile].value = value;
-    m_profileReadState[profile].state = 5;
+    auto& read = m_profileReadState[profile];
+    read.value = value;
+    read.filename = GetOptionsFilename(profile);
+    if (read.filename.empty())
+        return;
+    read.state = ReadQueued;
 }
+
 void CStorage::ClearProfileWriteTimer(int profile)
 {
-    if (profile != -1)
+    if (ValidProfile(profile))
         m_profileWriteState[profile].timer = 0;
 }
+
 void CStorage::WriteToProfile(int profile, bool write, bool force)
 {
-    if (profile == -1 || !write)
+    if (!m_profileStorageReady || !ValidProfile(profile) || !write)
         return;
-    if (m_profileWriteState[profile].state == 0)
-        m_profileWriteState[profile].state = 1;
-    else if (m_profileWriteState[profile].state != 1)
-        return;
+    auto& state = m_profileWriteState[profile];
+    if (state.state == ProfileIdle)
+    {
+        state.filename = GetOptionsFilename(profile);
+        if (state.filename.empty())
+            return;
+        state.state = WriteQueued;
+    }
+    else if (state.state != WriteQueued)
+        state.pending = true;
     if (force)
         ClearProfileWriteTimer(profile);
 }
+
 void CStorage::DeleteOptionsData(int)
 {
 }
+
 void CStorage::ForceQueuedProfileWrites(int profile)
 {
-    int i;
-    if (profile == 255)
+    if (profile == -1 || profile == 255)
     {
-        for (i = 0; i < 4; ++i)
+        for (int i = 0; i < 4; ++i)
             ClearProfileWriteTimer(i);
     }
     else
         ClearProfileWriteTimer(profile);
 }
+
 int CStorage::IsOptionsWriteInProgressOrPending(int profile)
 {
-    if (m_profileWriteState[profile].state == 2 || m_profileWriteState[profile].state == 1)
-        return 1;
-    return 0;
+    return ValidProfile(profile) && m_profileWriteState[profile].state != ProfileIdle;
 }
 void CStorage::SetOptionsIcon(unsigned char* data, unsigned int size)
 {
@@ -482,249 +519,328 @@ void CStorage::SetOptionDefaults(int profile)
 }
 std::string CStorage::GetOptionsFilename(int profile)
 {
-    PlayerUID player(0);
-    char filename[128];
-    gProfileInstance->GetXUID(profile, &player, false);
-    std::sprintf(filename, "options_%ls", player.toString().c_str());
-    return std::string(filename);
+    if (!gProfileInstance->IsSignedIn(profile) || gProfileInstance->IsGuest(profile))
+        return {};
+    const auto id = gProfileInstance->LocalOptionsXUID(profile).toString();
+    return "options_" + std::string(id.begin(), id.end());
 }
+
 unsigned int CStorage::SaveOptionsThreadProc(int profile)
 {
+    auto& write = m_profileWriteState[profile];
     OSFastMutex_Lock(&m_storageMutex);
-    if (!gProfileInstance->IsSignedIn(profile) || gProfileInstance->IsGuest(profile))
-    {
-        m_profileWriteState[profile].state = 4;
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
     gProfileInstance->EnterInitSaveDirCS();
     FSFileHandle handle;
-    unsigned char slot = nn::act::GetSlotNo();
-    int result = SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, GetOptionsFilename(profile).c_str(), "w",
+    const unsigned char slot = nn::act::GetSlotNo();
+    int result = SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, write.filename.c_str(), "w",
                               &handle, FS_ERROR_FLAG_ALL);
-    if (result == 0)
+    if (result == FS_STATUS_OK)
     {
-        unsigned int size = m_gameProfileStride + 2;
-        result = FSWriteFile(&m_profileClient, &m_profileCommandBlock, m_profileBuffers[profile], 1, size, handle, 0,
-                             FS_ERROR_FLAG_ALL);
-        FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
-        if (result == (int)size
-            && SAVEFlushQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL) == 0)
-            m_profileWriteState[profile].state = 3;
+        const int size = m_gameProfileStride + 2;
+        const int count = FSWriteFile(&m_profileClient, &m_profileCommandBlock, m_profileBuffers[profile], 1,
+                                      size, handle, 0, FS_ERROR_FLAG_ALL);
+        const int closeStatus = FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
+        if (count != size || closeStatus != FS_STATUS_OK)
+            result = count < 0 ? count : (closeStatus < 0 ? closeStatus : FS_STATUS_FATAL_ERROR);
         else
-        {
+            result = SAVEFlushQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL);
+        if (result != FS_STATUS_OK)
             SAVERollbackQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL);
-            m_profileWriteState[profile].state = 4;
-        }
-    }
-    else
-    {
-        SAVERollbackQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        m_profileWriteState[profile].state = 4;
     }
     gProfileInstance->LeaveInitSaveDirCS();
     OSFastMutex_Unlock(&m_storageMutex);
+    write.result = result;
+    write.state = result == FS_STATUS_OK ? WriteComplete : WriteFailed;
     return 0;
 }
+
 int CStorage::_SaveOptionsThreadProc(int slot, void*)
 {
-    s_storage->SaveOptionsThreadProc(slot);
-    return 0;
+    return s_storage->SaveOptionsThreadProc(slot);
 }
+
 unsigned int CStorage::LoadOptionsThreadProc(int profile)
 {
+    auto& read = m_profileReadState[profile];
+    bool loaded = false;
     OSFastMutex_Lock(&m_storageMutex);
-    if (!gProfileInstance->IsSignedIn(profile) || gProfileInstance->IsGuest(profile))
-    {
-        m_profileReadState[profile].state = 8;
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
     gProfileInstance->EnterInitSaveDirCS();
     FSFileHandle handle;
-    unsigned char slot = nn::act::GetSlotNo();
-    int result = SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, GetOptionsFilename(profile).c_str(), "r",
-                              &handle, FS_ERROR_FLAG_ALL);
-    if (result == 0)
+    const unsigned char slot = nn::act::GetSlotNo();
+    int result = SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, read.filename.c_str(),
+                              "r", &handle, FS_ERROR_FLAG_ALL);
+    if (result == FS_STATUS_NOT_FOUND && !read.legacyFilename.empty() && read.legacyFilename != read.filename)
     {
-        FSStat stat;
-        if (FSGetStatFile(&m_profileClient, &m_profileCommandBlock, handle, &stat, FS_ERROR_FLAG_ALL) == 0)
-        {
-            unsigned char* buffer = (unsigned char*)MEMAllocFromDefaultHeapEx((m_gameProfileStride + 0x3fU) & ~0x3fU,
-                                                                              64);
-            m_profileReadBuffers[profile] = buffer;
-            FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, 2, handle, 0, FS_ERROR_FLAG_ALL);
-            unsigned short storedVersion = *(unsigned short*)buffer;
-            if (storedVersion == m_profileVersion)
-            {
-                if (FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, m_gameProfileStride, handle, 0,
-                               FS_ERROR_FLAG_ALL)
-                    == m_gameProfileStride)
-                {
-                    m_profileReadState[profile].state = 7;
-                    FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
-                    gProfileInstance->LeaveInitSaveDirCS();
-                    OSFastMutex_Unlock(&m_storageMutex);
-                    return 0;
-                }
-                m_profileUpdateRequired = true;
-                FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
-            }
-            else if (m_oldProfileVersionCallback != NULL)
-            {
-                std::memset(buffer, 0, m_gameProfileStride);
-                int bytesRead = FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, m_gameProfileStride,
-                                           handle, 0, FS_ERROR_FLAG_ALL);
-                FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
-                if (bytesRead <= m_gameProfileStride)
-                {
-                    m_oldProfileVersionCallback(m_oldProfileVersionContext, buffer, storedVersion, profile);
-                    m_profileReadState[profile].state = 7;
-                    gProfileInstance->LeaveInitSaveDirCS();
-                    OSFastMutex_Unlock(&m_storageMutex);
-                    return 0;
-                }
-            }
-            else
-            {
-                FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
-                MEMFreeToDefaultHeap(buffer);
-                m_profileReadState[profile].state = 8;
-                gProfileInstance->LeaveInitSaveDirCS();
-                OSFastMutex_Unlock(&m_storageMutex);
-                return 0;
-            }
-        }
-        else
-            FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
+        result = SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, read.legacyFilename.c_str(),
+                              "r", &handle, FS_ERROR_FLAG_ALL);
+        read.migrated = result == FS_STATUS_OK;
     }
-    else if (result != -6)
-        m_profileUpdateRequired = true;
-    m_profileReadState[profile].state = 8;
+    if (result == FS_STATUS_OK)
+    {
+        auto* buffer = static_cast<unsigned char*>(
+            MEMAllocFromDefaultHeapEx((m_gameProfileStride + 0x3fU) & ~0x3fU, 64));
+        m_profileReadBuffers[profile] = buffer;
+        if (buffer != NULL)
+        {
+            const int header = FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, 2, handle, 0,
+                                          FS_ERROR_FLAG_ALL);
+            if (header == 2)
+            {
+                std::memcpy(&read.version, buffer, sizeof(read.version));
+                const bool oldVersion = read.version > 0 && read.version < m_profileVersion
+                    && m_oldProfileVersionCallback != NULL;
+                if (oldVersion || read.version == m_profileVersion)
+                {
+                    std::memset(buffer, 0, m_gameProfileStride);
+                    const int count = FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1,
+                                                 m_gameProfileStride, handle, 0, FS_ERROR_FLAG_ALL);
+                    loaded = count == m_gameProfileStride || (oldVersion && count > 0);
+                }
+            }
+            read.corrupt = !loaded;
+        }
+        FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
+    }
     gProfileInstance->LeaveInitSaveDirCS();
     OSFastMutex_Unlock(&m_storageMutex);
+    read.state = loaded ? ReadComplete : ReadFailed;
     return 0;
 }
+
 int CStorage::_LoadOptionsThreadProc(int slot, void*)
 {
-    s_storage->LoadOptionsThreadProc(slot);
-    return 0;
+    return s_storage->LoadOptionsThreadProc(slot);
 }
+
 void CStorage::CheckForProfileUpdatesRequired()
 {
-    unsigned int now = GetTickCount();
-    int profile;
-    for (profile = 0; profile < 4; ++profile)
+    const unsigned int now = GetTickCount();
+    for (int profile = 0; profile < 4; ++profile)
     {
-        if (m_profileWriteState[profile].timer != 0 && GetSaveDisabled())
-            m_profileWriteState[profile].timer = GetTickCount() + 300000;
-        if (m_profileWriteState[profile].state == 1 && now >= m_profileWriteState[profile].timer)
+        auto& read = m_profileReadState[profile];
+        auto& write = m_profileWriteState[profile];
+        if (read.state == ReadQueued && write.state != Writing)
         {
-            unsigned int bytes = m_gameProfileStride + 2;
-            unsigned char* buffer = (unsigned char*)MEMAllocFromDefaultHeapEx((bytes + 0x3fU) & ~0x3fU, 64);
-            m_profileBuffers[profile] = buffer;
-            std::memcpy(buffer, &m_profileVersion, 2);
-            if (m_gameProfileStride > 0)
-                std::memcpy(buffer + 2, m_gameProfileData + m_gameProfileStride * profile, m_gameProfileStride);
-            m_profileWriteState[profile].state = 2;
-            m_profileWriteState[profile].timer = GetTickCount() + 300000;
-            unsigned char* stackTop = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE))
-                                      + STORAGE_THREAD_STACK_SIZE;
-            bool created = C4JThreadImpl::OSCreateThread4J(&m_profileSaveThreads[profile], _SaveOptionsThreadProc,
-                                                           profile, this, stackTop, STORAGE_THREAD_STACK_SIZE,
-                                                           STORAGE_THREAD_PRIORITY, OS_THREAD_ATTRIB_AFFINITY_ANY);
-            if (created)
-                OSResumeThread(&m_profileSaveThreads[profile]);
-            else
-                m_profileWriteState[profile].state = 4;
-        }
-    }
-    for (profile = 0; profile < 4; ++profile)
-    {
-        if (m_profileReadState[profile].state == 5)
-        {
-            m_profileReadState[profile].state = 6;
-            unsigned char* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
-            if (C4JThreadImpl::OSCreateThread4J(&m_profileLoadThreads[profile], _LoadOptionsThreadProc, profile, this,
-                                                stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE,
-                                                STORAGE_THREAD_PRIORITY, OS_THREAD_ATTRIB_AFFINITY_ANY))
+            read.legacyFilename = gProfileInstance->LegacyLiveOptionsFilename(profile);
+            read.corrupt = false;
+            read.migrated = false;
+            read.state = Reading;
+            auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
+            read.stack = stack;
+            read.runningThread = stack != NULL
+                && C4JThreadImpl::OSCreateThread4J(&m_profileLoadThreads[profile], _LoadOptionsThreadProc, profile,
+                                                 this, stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE,
+                                                 STORAGE_THREAD_PRIORITY, OS_THREAD_ATTRIB_AFFINITY_ANY, false);
+            if (read.runningThread)
                 OSResumeThread(&m_profileLoadThreads[profile]);
             else
-                m_profileWriteState[profile].state = 8;
+            {
+                if (stack != NULL)
+                    MEMFreeToDefaultHeap(stack);
+                read.state = ReadFailed;
+            }
+        }
+        if (write.timer != 0 && GetSaveDisabled())
+            write.timer = now + 300000;
+        if (write.state != WriteQueued || read.state != ProfileIdle
+            || (write.timer != 0 && static_cast<int>(now - write.timer) < 0))
+            continue;
+        write.result = FS_STATUS_FATAL_ERROR;
+        if (write.filename != GetOptionsFilename(profile))
+        {
+            write.state = WriteFailed;
+            continue;
+        }
+
+        const unsigned int bytes = m_gameProfileStride + 2;
+        auto* buffer = static_cast<unsigned char*>(MEMAllocFromDefaultHeapEx((bytes + 0x3fU) & ~0x3fU, 64));
+        auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
+        write.stack = stack;
+        m_profileBuffers[profile] = buffer;
+        write.timer = now + 300000;
+        if (buffer != NULL && stack != NULL)
+        {
+            std::memcpy(buffer, &m_profileVersion, 2);
+            std::memcpy(buffer + 2, GetGameDefinedProfileData(profile), m_gameProfileStride);
+            write.state = Writing;
+            write.runningThread = C4JThreadImpl::OSCreateThread4J(&m_profileSaveThreads[profile], _SaveOptionsThreadProc,
+                profile, this, stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE,
+                STORAGE_THREAD_PRIORITY, OS_THREAD_ATTRIB_AFFINITY_ANY, false);
+        }
+        if (write.runningThread)
+            OSResumeThread(&m_profileSaveThreads[profile]);
+        else
+        {
+            if (stack != NULL)
+                MEMFreeToDefaultHeap(stack);
+            write.state = WriteFailed;
         }
     }
 }
+
 void CStorage::ProcessOptionsUpdate()
 {
-    int profile;
-    for (profile = 0; profile < 4; ++profile)
+    for (int profile = 0; profile < 4; ++profile)
     {
-        if (m_profileReadState[profile].state == 7)
+        auto& read = m_profileReadState[profile];
+        const int readState = read.state;
+        if (readState == ReadComplete || readState == ReadFailed)
         {
-            OSJoinThread(&m_profileLoadThreads[profile], NULL);
-            m_profileReadState[profile].state = 0;
-            std::memcpy(GetGameDefinedProfileData(profile), m_profileReadBuffers[profile], m_gameProfileStride);
-            MEMFreeToDefaultHeap(m_profileReadBuffers[profile]);
-            m_profileReadBuffers[profile] = NULL;
-            *m_gameProfileSizes |= 1U << profile;
-            if (m_optionsDataCallback != NULL)
-                m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Read);
-        }
-        else if (m_profileReadState[profile].state == 8)
-        {
-            OSJoinThread(&m_profileLoadThreads[profile], NULL);
-            m_profileReadState[profile].state = 0;
-            MEMFreeToDefaultHeap(m_profileReadBuffers[profile]);
-            m_profileReadBuffers[profile] = NULL;
-            if (m_optionsDataCallback != NULL)
+            if (read.runningThread)
             {
-                if (m_profileUpdateRequired)
-                    m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Read_Corrupt);
-                else
-                    m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Read_Fail);
+                OSJoinThread(&m_profileLoadThreads[profile], NULL);
+                MEMFreeToDefaultHeap(read.stack);
             }
-        }
-        else if (m_profileWriteState[profile].state == 3)
-        {
-            OSJoinThread(&m_profileSaveThreads[profile], NULL);
-            m_profileWriteState[profile].state = 0;
-            MEMFreeToDefaultHeap(m_profileBuffers[profile]);
-            m_profileBuffers[profile] = NULL;
-            if (m_optionsDataCallback != NULL)
-                m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Write);
-        }
-        else if (m_profileWriteState[profile].state == 4)
-        {
-            OSJoinThread(&m_profileSaveThreads[profile], NULL);
-            m_profileWriteState[profile].state = 0;
-            MEMFreeToDefaultHeap(m_profileBuffers[profile]);
-            m_profileBuffers[profile] = NULL;
-            if (m_optionsDataCallback != NULL)
+            read.runningThread = false;
+            read.state = ProfileIdle;
+            auto*& buffer = m_profileReadBuffers[profile];
+            if (read.filename == GetOptionsFilename(profile))
             {
-                if (m_profileResult == 4)
+                auto status = C4JStorage::eOptions_Callback_Read_Fail;
+                if (readState == ReadComplete)
                 {
-                    m_profileResult = 0;
-                    m_optionsDataCallback(m_optionsDataContext, profile, 0,
-                                          C4JStorage::eOptions_Callback_Write_Fail_NoSpace);
+                    if (read.version != m_profileVersion)
+                        m_oldProfileVersionCallback(m_oldProfileVersionContext, buffer, read.version, profile);
+                    std::memcpy(GetGameDefinedProfileData(profile), buffer, m_gameProfileStride);
+                    *m_gameProfileSizes |= 1U << profile;
+                    status = C4JStorage::eOptions_Callback_Read;
+                    if (read.migrated)
+                        WriteToProfile(profile, true, true);
                 }
-                else
-                    m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Write_Fail);
+                else if (read.corrupt)
+                    status = C4JStorage::eOptions_Callback_Read_Corrupt;
+                if (m_optionsDataCallback != NULL)
+                    m_optionsDataCallback(m_optionsDataContext, profile, 0, status);
             }
+            if (buffer != NULL)
+                MEMFreeToDefaultHeap(buffer);
+            buffer = NULL;
+        }
+
+        auto& write = m_profileWriteState[profile];
+        const int writeState = write.state;
+        if (writeState != WriteComplete && writeState != WriteFailed)
+            continue;
+        if (write.runningThread)
+        {
+            OSJoinThread(&m_profileSaveThreads[profile], NULL);
+            MEMFreeToDefaultHeap(write.stack);
+        }
+        write.runningThread = false;
+        auto*& buffer = m_profileBuffers[profile];
+        if (buffer != NULL)
+            MEMFreeToDefaultHeap(buffer);
+        buffer = NULL;
+        write.state = write.pending ? WriteQueued : ProfileIdle;
+        write.pending = false;
+        if (m_optionsDataCallback != NULL)
+        {
+            const auto status = writeState == WriteComplete ? C4JStorage::eOptions_Callback_Write
+                : write.result == FS_STATUS_STORAGE_FULL ? C4JStorage::eOptions_Callback_Write_Fail_NoSpace
+                : C4JStorage::eOptions_Callback_Write_Fail;
+            m_optionsDataCallback(m_optionsDataContext, profile, 0, status);
         }
     }
 }
+
 void CStorage::TickOptions()
 {
-    CheckForProfileUpdatesRequired();
     ProcessOptionsUpdate();
+    CheckForProfileUpdatesRequired();
 }
+
 int CStorage::IsOptionsWriteInProgress()
 {
-    int i;
-    for (i = 0; i < 4; ++i)
-        if (m_profileWriteState[i].state == 2)
+    for (int profile = 0; profile < 4; ++profile)
+        if (IsOptionsWriteInProgressOrPending(profile))
             return 1;
     return 0;
+}
+
+std::string CStorage::ReadVideoSettings(const std::string& filename)
+{
+    if (!m_profileStorageReady)
+        return {};
+    alignas(64) char buffer[512];
+    FSFileHandle handle;
+    int count = 0;
+    OSFastMutex_Lock(&m_storageMutex);
+    gProfileInstance->EnterInitSaveDirCS();
+    if (SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, nn::act::GetSlotNo(), filename.c_str(),
+                     "r", &handle, FS_ERROR_FLAG_ALL) == FS_STATUS_OK)
+    {
+        count = FSReadFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, sizeof(buffer), handle, 0,
+                           FS_ERROR_FLAG_ALL);
+        FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
+    }
+    gProfileInstance->LeaveInitSaveDirCS();
+    OSFastMutex_Unlock(&m_storageMutex);
+    return count > 0 && count < static_cast<int>(sizeof(buffer)) ? std::string(buffer, count) : std::string();
+}
+
+void CStorage::QueueVideoSettings(const std::string& filename, const std::string& contents)
+{
+    m_videoSettingsFilename = filename;
+    m_pendingVideoSettings = contents;
+    m_videoSettingsWriteAt = GetTickCount() + 500;
+}
+
+void CStorage::FlushVideoSettings(bool force)
+{
+    if (!m_profileStorageReady || m_pendingVideoSettings.empty()
+        || (!force && static_cast<int>(GetTickCount() - m_videoSettingsWriteAt) < 0))
+        return;
+    alignas(64) char buffer[512];
+    const auto size = m_pendingVideoSettings.size();
+    if (size >= sizeof(buffer))
+        return;
+    std::memcpy(buffer, m_pendingVideoSettings.data(), size);
+    bool saved = false;
+    OSFastMutex_Lock(&m_storageMutex);
+    gProfileInstance->EnterInitSaveDirCS();
+    const auto slot = nn::act::GetSlotNo();
+    FSFileHandle handle;
+    if (SAVEOpenFile(&m_profileClient, &m_profileCommandBlock, slot, m_videoSettingsFilename.c_str(),
+                     "w", &handle, FS_ERROR_FLAG_ALL) == FS_STATUS_OK)
+    {
+        const int count = FSWriteFile(&m_profileClient, &m_profileCommandBlock, buffer, 1, size, handle, 0,
+                                      FS_ERROR_FLAG_ALL);
+        const int closeStatus = FSCloseFile(&m_profileClient, &m_profileCommandBlock, handle, FS_ERROR_FLAG_ALL);
+        saved = count == static_cast<int>(size) && closeStatus == FS_STATUS_OK
+            && SAVEFlushQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL) == FS_STATUS_OK;
+        if (!saved)
+            SAVERollbackQuota(&m_profileClient, &m_profileCommandBlock, slot, FS_ERROR_FLAG_ALL);
+    }
+    gProfileInstance->LeaveInitSaveDirCS();
+    OSFastMutex_Unlock(&m_storageMutex);
+    if (saved)
+        m_pendingVideoSettings.clear();
+    else
+    {
+        std::fprintf(stderr, "Wii U: could not write video settings
+");
+        m_videoSettingsWriteAt = GetTickCount() + 10000;
+    }
+}
+
+void CStorage::FinishSettingsWrites()
+{
+    if (!m_profileStorageReady)
+        return;
+    while (IsOptionsWriteInProgress())
+    {
+        ForceQueuedProfileWrites(-1);
+        TickOptions();
+        if (IsOptionsWriteInProgress())
+            Sleep(1);
+    }
+    FlushVideoSettings(true);
+}
+
+void CStorage::FinishWorldSave()
+{
+    if (m_saveState == C4JStorage::ESaveGame_Save)
+        JoinWorldSaveThread();
 }
 unsigned int CStorage::DeleteOptionsThreadProc(int profile)
 {
@@ -1126,125 +1242,81 @@ unsigned int CStorage::SaveGameThreadProc()
     }
     char metadataName[256];
     std::snprintf(metadataName, sizeof(metadataName), "%s.ext", m_saveUniqueFilename);
-    unsigned char slot = nn::act::GetSlotNo();
-    FSStat stat;
-    unsigned int replacedSize = 0;
-    bool hadSave = false;
-    bool hadMetadata = false;
-    if (SAVEGetStatEvidence(&m_saveClient, &m_saveCommandBlock, slot, m_saveUniqueFilename, &stat, FS_ERROR_FLAG_ALL)
-        == 0)
+    const unsigned int metadataSize = m_saveImageSize + 0x100;
+    auto* metadata = static_cast<unsigned char*>(MEMAllocFromDefaultHeapEx((metadataSize + 0x3fU) & ~0x3fU, 64));
+    if (metadata == NULL || m_saveData == NULL || (m_saveImageSize != 0 && m_saveImage == NULL))
     {
-        hadSave = true;
-        replacedSize = GetFileNANDSize(stat.size);
-    }
-    if (SAVEGetStatEvidence(&m_saveClient, &m_saveCommandBlock, slot, metadataName, &stat, FS_ERROR_FLAG_ALL) == 0)
-    {
-        hadMetadata = true;
-        replacedSize += GetFileNANDSize(stat.size);
-    }
-    unsigned int requiredSize = GetFileNANDSize(m_saveSize) + GetFileNANDSize(m_saveImageSize + 0x100);
-    if (m_savesInfo->nandSize + requiredSize - replacedSize > SAVE_DATA_QUOTA)
-    {
-        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
-        m_incompleteReason = 1;
+        if (metadata != NULL)
+            MEMFreeToDefaultHeap(metadata);
+        m_saveState = C4JStorage::ESaveGame_SaveFailed;
         return 0;
     }
+    std::memcpy(metadata, m_saveTitle, 0x100);
+    if (m_saveImageSize != 0)
+        std::memcpy(metadata + 0x100, m_saveImage, m_saveImageSize);
+
     OSFastMutex_Lock(&m_storageMutex);
     gProfileInstance->EnterInitSaveDirCS();
-    if (hadSave)
-        SAVERemove(&m_saveClient, &m_saveCommandBlock, slot, m_saveUniqueFilename, FS_ERROR_FLAG_ALL);
-    if (hadMetadata)
-        SAVERemove(&m_saveClient, &m_saveCommandBlock, slot, metadataName, FS_ERROR_FLAG_ALL);
-    FSFileHandle file;
-    int result = SAVEOpenFile(&m_saveClient, &m_saveCommandBlock, slot, m_saveUniqueFilename, "w", &file,
-                              FS_ERROR_FLAG_ALL);
-    if (result == FS_STATUS_STORAGE_FULL)
+    const unsigned char slot = nn::act::GetSlotNo();
+    unsigned int replacedSize = 0;
+    int result = FS_STATUS_OK;
+    for (const char* path : {m_saveUniqueFilename, metadataName})
     {
-        m_incompleteReason = 1;
-        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
+        FSStat stat;
+        const int status = SAVEGetStatEvidence(&m_saveClient, &m_saveCommandBlock, slot, path, &stat,
+                                               FS_ERROR_FLAG_ALL);
+        if (status == FS_STATUS_OK)
+            replacedSize += GetFileNANDSize(stat.size);
+        else if (status != FS_STATUS_NOT_FOUND)
+            result = status;
     }
-    if (result != 0)
+    const auto requiredSize = GetFileNANDSize(m_saveSize) + GetFileNANDSize(metadataSize);
+    const auto totalSize = static_cast<unsigned int>(std::max(0, m_savesInfo->nandSize));
+    const auto usedSize = totalSize - std::min(totalSize, replacedSize);
+    if (result == FS_STATUS_OK && static_cast<uint64_t>(usedSize) + requiredSize > SAVE_DATA_QUOTA)
+        result = FS_STATUS_STORAGE_FULL;
+
+    const auto write = [&](const char* filename, unsigned char* bytes, unsigned int size) {
+        FSFileHandle file;
+        const int openStatus = SAVEOpenFile(&m_saveClient, &m_saveCommandBlock, slot, filename, "w", &file,
+                                           FS_ERROR_FLAG_ALL);
+        if (openStatus != FS_STATUS_OK)
+            return openStatus;
+        const int count = FSWriteFile(&m_saveClient, &m_saveCommandBlock, bytes, 1,
+                                      size, file, 0, FS_ERROR_FLAG_ALL);
+        const int closeStatus = FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
+        return count == static_cast<int>(size) ? closeStatus : (count < 0 ? count : FS_STATUS_FATAL_ERROR);
+    };
+    if (result == FS_STATUS_OK)
     {
-        m_saveState = C4JStorage::ESaveGame_SaveFailed;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    int written = FSWriteFile(&m_saveClient, &m_saveCommandBlock, m_saveData, 1, m_saveSize, file, 0,
-                              FS_ERROR_FLAG_ALL);
-    if (written == FS_STATUS_STORAGE_FULL)
-    {
-        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
-        m_incompleteReason = 1;
-        FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    if (written != (int)m_saveSize)
-    {
-        m_saveState = C4JStorage::ESaveGame_SaveFailed;
-        FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
-    unsigned int metadataSize = m_saveImageSize + 0x100;
-    unsigned char* metadata = (unsigned char*)MEMAllocFromDefaultHeapEx((metadataSize + 0x3fU) & ~0x3fU, 64);
-    std::memcpy(metadata, m_saveTitle, 0x100);
-    std::memcpy(metadata + 0x100, m_saveImage, m_saveImageSize);
-    result = SAVEOpenFile(&m_saveClient, &m_saveCommandBlock, slot, metadataName, "w", &file, FS_ERROR_FLAG_ALL);
-    if (result == FS_STATUS_STORAGE_FULL)
-    {
-        m_incompleteReason = 1;
-        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    if (result != 0)
-    {
-        m_saveState = C4JStorage::ESaveGame_SaveFailed;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    written = FSWriteFile(&m_saveClient, &m_saveCommandBlock, metadata, 1, metadataSize, file, 0, FS_ERROR_FLAG_ALL);
-    std::free(metadata);
-    FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
-    if (written == FS_STATUS_STORAGE_FULL)
-    {
-        m_incompleteReason = 1;
-        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
-    }
-    if (written != (int)metadataSize
-        || SAVEFlushQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL) != 0)
-    {
-        m_saveState = C4JStorage::ESaveGame_SaveFailed;
-        SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
-        gProfileInstance->LeaveInitSaveDirCS();
-        OSFastMutex_Unlock(&m_storageMutex);
-        return 0;
+        result = write(m_saveUniqueFilename, m_saveData, m_saveSize);
+        if (result == FS_STATUS_OK)
+            result = write(metadataName, metadata, metadataSize);
+        if (result == FS_STATUS_OK)
+            result = SAVEFlushQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL);
+        if (result != FS_STATUS_OK
+            && SAVERollbackQuota(&m_saveClient, &m_saveCommandBlock, slot, FS_ERROR_FLAG_ALL) != FS_STATUS_OK)
+            OSReport("LCEReborn: world save quota rollback failed.\n");
     }
     gProfileInstance->LeaveInitSaveDirCS();
     OSFastMutex_Unlock(&m_storageMutex);
-    if (m_savesInfo != NULL)
-        m_savesInfo->nandSize += requiredSize - replacedSize;
-    m_saveState = C4JStorage::ESaveGame_SaveComplete;
+    MEMFreeToDefaultHeap(metadata);
+
+    if (result == FS_STATUS_OK)
+    {
+        m_savesInfo->nandSize = usedSize + requiredSize;
+        m_saveState = C4JStorage::ESaveGame_SaveComplete;
+    }
+    else if (result == FS_STATUS_STORAGE_FULL)
+    {
+        m_incompleteReason = 1;
+        m_saveState = C4JStorage::ESaveGame_SaveIncomplete;
+    }
+    else
+    {
+        OSReport("LCEReborn: world save failed (FS status %d).\n", result);
+        m_saveState = C4JStorage::ESaveGame_SaveFailed;
+    }
     return 0;
 }
 int CStorage::_SaveGameThreadProc(int, void* storage)
@@ -1258,16 +1330,20 @@ C4JStorage::ESaveGameState CStorage::SaveSaveData(SaveCallback callback, void* c
     if (m_saveState != C4JStorage::ESaveGame_Idle && m_saveState != C4JStorage::ESaveGame_SaveIncompleteWaiting)
         return C4JStorage::ESaveGame_Idle;
     m_saveState = C4JStorage::ESaveGame_Save;
-    unsigned char* stackTop = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE))
-                              + STORAGE_THREAD_STACK_SIZE;
-    bool created = C4JThreadImpl::OSCreateThread4J(&m_saveThreads[0], _SaveGameThreadProc, 0, this, stackTop,
-                                                   STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
-                                                   OS_THREAD_ATTRIB_AFFINITY_ANY);
+    auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
+    m_worldSaveStack = stack;
+    const bool created = stack != NULL
+        && C4JThreadImpl::OSCreateThread4J(&m_saveThreads[0], _SaveGameThreadProc, 0, this,
+            stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
+            OS_THREAD_ATTRIB_AFFINITY_ANY, false);
     if (created)
     {
         OSResumeThread(&m_saveThreads[0]);
         return C4JStorage::ESaveGame_Save;
     }
+    if (stack != NULL)
+        MEMFreeToDefaultHeap(stack);
+    m_worldSaveStack = NULL;
     m_saveState = C4JStorage::ESaveGame_Idle;
     return C4JStorage::ESaveGame_Idle;
 }
@@ -1617,13 +1693,23 @@ void CStorage::SetDefaultImages(unsigned char* image, unsigned int imageSize, un
     m_defaultThumbnail = (unsigned char*)std::malloc(thumbnailSize);
     std::memcpy(m_defaultThumbnail, thumbnail, thumbnailSize);
 }
+void CStorage::JoinWorldSaveThread()
+{
+    if (m_worldSaveStack != NULL)
+    {
+        OSJoinThread(&m_saveThreads[0], NULL);
+        MEMFreeToDefaultHeap(m_worldSaveStack);
+    }
+    m_worldSaveStack = NULL;
+}
+
 void CStorage::TickSaveGame()
 {
     C4JStorage::ESaveGameState state = m_saveState;
 
     if (state == C4JStorage::ESaveGame_SaveComplete)
     {
-        OSJoinThread(&m_saveThreads[0], NULL);
+        JoinWorldSaveThread();
         m_saveState = C4JStorage::ESaveGame_Idle;
         state = C4JStorage::ESaveGame_Idle;
 
@@ -1637,7 +1723,7 @@ void CStorage::TickSaveGame()
     {
         if (state == C4JStorage::ESaveGame_SaveFailed)
         {
-            OSJoinThread(&m_saveThreads[0], NULL);
+            JoinWorldSaveThread();
         }
 
         if (m_saveCallback != NULL)
@@ -1739,7 +1825,7 @@ void CStorage::TickSaveGame()
             return;
         }
 
-        OSJoinThread(&m_saveThreads[0], NULL);
+        JoinWorldSaveThread();
         if (m_incompleteSaveCallback != NULL)
         {
             m_saveState = C4JStorage::ESaveGame_SaveIncompleteWaiting;

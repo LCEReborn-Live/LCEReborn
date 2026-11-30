@@ -3314,11 +3314,27 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
         return;
     }
 
-    unsigned int batchOffset[32];
-    int batchCount[32];
-    unsigned int numBatches = 0;
+    unsigned int terrainOffset = 0;
+    int terrainCount = 0;
+    bool terrainBound = false;
     bool bMatrixPushed = false;
     int shaderVertexType = vertexType;
+    const auto primitive = sPrimitiveModes[primitiveType];
+    const auto terrainStride = gRendererInstance->mVertexStrides[C4JRender::eVertexType_Terrain];
+    const bool independentPrimitives = primitive == GX2_PRIMITIVE_TRIANGLES || primitive == GX2_PRIMITIVE_QUADS
+                                       || primitive == GX2_PRIMITIVE_LINES;
+    const auto flushTerrain = [&] {
+        if (terrainCount == 0)
+            return;
+        if (!terrainBound)
+        {
+            GX2SetAttribBuffer(0, mVerticesUsed, terrainStride, mVertices);
+            terrainBound = true;
+        }
+        GX2DrawEx(primitive, terrainCount, terrainOffset / terrainStride, 1);
+        gRendererInstance->mCommandBufferVertsDrawn += terrainCount;
+        terrainCount = 0;
+    };
 
     for (unsigned int index = 0; index < mCommands.size(); ++index)
     {
@@ -3334,6 +3350,7 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
                     continue;
                 }
 
+                flushTerrain();
                 GX2SetVertexUniformReg(0x48, 4, &command.mMatrix[12]);
                 context.mLastQuadUniform[2] = command.mMatrix[13];
                 context.mLastQuadUniform[3] = command.mMatrix[14];
@@ -3377,39 +3394,29 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
 
             if (shaderVertexType == C4JRender::eVertexType_Terrain)
             {
-                if (numBatches != 0
-                    && command.mVertices.mOffset
-                           == batchOffset[numBatches - 1]
-                                  + batchCount[numBatches - 1]
-                                        * gRendererInstance->mVertexStrides[C4JRender::eVertexType_Terrain])
+                if (independentPrimitives && terrainCount != 0
+                    && command.mVertices.mOffset == terrainOffset + terrainCount * terrainStride)
                 {
-                    batchCount[numBatches - 1] += command.mVertices.mCount;
+                    terrainCount += command.mVertices.mCount;
                 }
                 else
                 {
-                    batchOffset[numBatches] = command.mVertices.mOffset;
-                    batchCount[numBatches] = command.mVertices.mCount;
-                    ++numBatches;
+                    flushTerrain();
+                    terrainOffset = command.mVertices.mOffset;
+                    terrainCount = command.mVertices.mCount;
                 }
             }
             else
             {
                 GX2SetAttribBuffer(0, mVerticesUsed, gRendererInstance->mVertexStrides[shaderVertexType], mVertices);
-                GX2DrawEx(sPrimitiveModes[primitiveType], command.mVertices.mCount,
+                GX2DrawEx(primitive, command.mVertices.mCount,
                           command.mVertices.mOffset / gRendererInstance->mVertexStrides[shaderVertexType], 1);
                 gRendererInstance->mCommandBufferVertsDrawn += command.mVertices.mCount;
             }
         }
     }
 
-    GX2SetAttribBuffer(0, mVerticesUsed, gRendererInstance->mVertexStrides[shaderVertexType], mVertices);
-
-    for (unsigned int batch = 0; batch < numBatches; ++batch)
-    {
-        GX2DrawEx(sPrimitiveModes[primitiveType], batchCount[batch],
-                  batchOffset[batch] / gRendererInstance->mVertexStrides[shaderVertexType], 1);
-        gRendererInstance->mCommandBufferVertsDrawn += batchCount[batch];
-    }
+    flushTerrain();
 
     if (bMatrixPushed)
     {

@@ -104,7 +104,7 @@ void PlayerChunkContainer::updateInhabitedTime()
     mLastUpdate = gameTime;
 }
 
-void PlayerChunkContainer::remove(boost::shared_ptr<ServerPlayer> player, bool send)
+void PlayerChunkContainer::remove(boost::shared_ptr<ServerPlayer> player, bool send, bool releaseClientCache)
 {
     PlayerChunkContainer* emptied = NULL;
     std::vector<boost::shared_ptr<ServerPlayer> >::iterator it = std::find(mPlayers.begin(), mPlayers.end(), player);
@@ -135,7 +135,8 @@ void PlayerChunkContainer::remove(boost::shared_ptr<ServerPlayer> player, bool s
             {
                 PlayerChunkMap::ContainerVector::iterator changed = std::find(mMap->mChangedChunks.begin(),
                                                                               mMap->mChangedChunks.end(), this);
-                mMap->mChangedChunks.erase(changed);
+                if (changed != mMap->mChangedChunks.end())
+                    mMap->mChangedChunks.erase(changed);
             }
 
             ServerLevel* level = static_cast<ServerLevel*>(mMap->getLevel());
@@ -166,7 +167,7 @@ void PlayerChunkContainer::remove(boost::shared_ptr<ServerPlayer> player, bool s
                 }
                 if (!sentToSameSystem)
                 {
-                    const bool drop = mMap->shouldActuallyDropChunks() || mMap->clientsMustDropChunks();
+                    const bool drop = releaseClientCache || mMap->shouldActuallyDropChunks() || mMap->clientsMustDropChunks();
                     player->mConnection->send(boost::shared_ptr<ChunkVisibilityPacket>(
                         new ChunkVisibilityPacket(mPos.x, mPos.z, false, drop)));
                     if (drop)

@@ -44,6 +44,7 @@ jobs:
         run: |
           python3 tools/build/deps.py build/deps
           python3 tools/tests/run_wiiu_rng_tests.py
+          python3 tools/tests/run_wiiu_stability_tests.py
 
       - name: Restore the RedHills toolchain cache
         id: redhills-cache

@@ -9,7 +9,46 @@
 #include <vector>
 #if LCE_TEST_TLS
 #include "platform/wiiu/WiiURelayTls.hpp"
-namespace lcenet { extern int tlsSocketSwaps; }
+#include <chrono>
+#include <future>
+namespace lcenet {
+extern int tlsSocketSwaps;
+void StartTlsSocketTest();
+bool WaitForTlsSocketReader();
+
+struct WiiURelayTlsTest
+{
+    static void ReaderDoesNotBlockWriter()
+    {
+        WiiURelayTls tls;
+        // Exercise the actual BearSSL record engine in data mode with a synthetic, local TCP peer.
+        // Certificate and RNG checks are exercised by Connect in the separate tests below.
+        auto& engine = tls.m_client.eng;
+        std::memset(&engine, 0, sizeof(engine));
+        br_ssl_engine_set_buffer(&engine, tls.m_buffer, sizeof(tls.m_buffer), 1);
+        engine.application_data = 1;
+        engine.record_type_out = 23;
+        engine.version_out = BR_TLS12;
+        StartTlsSocketTest();
+
+        std::thread reader([&] {
+            unsigned char byte;
+            tls.Receive(&byte, sizeof(byte), 3000);
+        });
+        assert(WaitForTlsSocketReader());
+        auto writer = std::async(std::launch::async, [&] {
+            const unsigned char byte = 1;
+            return tls.SendAll(&byte, sizeof(byte));
+        });
+        const bool completed = writer.wait_for(std::chrono::milliseconds(750)) == std::future_status::ready;
+        const bool sent = completed && writer.get();
+        tls.Shutdown();
+        reader.join();
+        assert(sent);
+        std::cout << "PASS: BearSSL writer sent a record while the reader waited.\n";
+    }
+};
+}
 #endif
 
 using RNG=wiiu_rng::MochaRandom;
@@ -189,6 +228,7 @@ int main(int argc, char**) {
         assert(mock.generateCalls==1 && lcenet::tlsSocketSwaps==1);
     }
     std::cout << "PASS: real BearSSL pre-login and relay abort before reset on entropy/cleanup failure.\n";
+    lcenet::WiiURelayTlsTest::ReaderDoesNotBlockWriter();
 #endif
     workers.clear();
     for(int i=0;i<4;i++) workers.emplace_back([]{

@@ -90,6 +90,19 @@ ClientChunkCache::ClientChunkCache(Level* level) : m_reloadPos(0, 0), m_reloadCh
 
 ClientChunkCache::~ClientChunkCache()
 {
+    if (m_storage != NULL)
+    {
+        m_stopThread = true;
+        m_saveThread->WaitForCompletion(-1);
+        delete m_saveThread;
+        DeleteCriticalSection(&m_csSaveThread);
+        delete m_reloadChanges;
+        for (const auto& action : m_queuedActions)
+            if (action.type == QueuedAction::eType_ReLoad)
+                delete action.changes;
+        delete m_storage;
+    }
+
     delete m_emptyChunk;
     delete m_waterChunk;
 
@@ -105,14 +118,6 @@ ClientChunkCache::~ClientChunkCache()
     delete[] m_hasData;
     DeleteCriticalSection(&m_csLoadCreate);
 
-    if (m_storage != NULL)
-    {
-        m_stopThread = true;
-        m_saveThread->WaitForCompletion(-1);
-        delete m_saveThread;
-        DeleteCriticalSection(&m_csSaveThread);
-        delete m_storage;
-    }
 }
 
 LevelChunk* ClientChunkCache::load(int x, int z, LevelChunk* chunk)
@@ -161,6 +166,7 @@ void ClientChunkCache::reLoad(int x, int z, const std::vector<LevelChunk::BlockC
                 {
                     m_loadedChunkList.erase(it);
                 }
+                m_toDrop.erase(std::remove(m_toDrop.begin(), m_toDrop.end(), previous), m_toDrop.end());
                 GameRenderer::AddForDelete(previous);
                 GameRenderer::FinishedReassigning();
             }
@@ -198,11 +204,14 @@ int ClientChunkCache::StorageThreadProc(void* argument)
         {
             int x = cache->m_reloadPos.x;
             int z = cache->m_reloadPos.z;
+            auto* changes = cache->m_reloadChanges;
             LeaveCriticalSection(&cache->m_csSaveThread);
-            cache->reLoad(x, z, cache->m_reloadChanges);
-            delete cache->m_reloadChanges;
+            cache->reLoad(x, z, changes);
+            delete changes;
+            EnterCriticalSection(&cache->m_csSaveThread);
             cache->m_reloadChanges = NULL;
             cache->m_reloadPending = false;
+            LeaveCriticalSection(&cache->m_csSaveThread);
         }
         else
         {
@@ -328,6 +337,8 @@ void ClientChunkCache::BlockUntilSafeToChangeSaveData(bool processQueue)
         EnterCriticalSection(&m_csSaveThread);
         reloadPending = m_reloadPending;
         LeaveCriticalSection(&m_csSaveThread);
+        if (reloadPending)
+            Sleep(1);
     } while (reloadPending);
 
     if (processQueue)
@@ -410,6 +421,7 @@ void ClientChunkCache::unqueueForReLoad(int x, int z)
         QueuedAction action = m_queuedActions[i];
         if (action.type == QueuedAction::eType_ReLoad && action.pos.x == x && action.pos.z == z)
         {
+            delete action.changes;
             m_queuedActions.erase(m_queuedActions.begin() + i);
             break;
         }
@@ -457,6 +469,7 @@ void ClientChunkCache::drop(int x, int z, bool force)
             {
                 m_loadedChunkList.erase(it);
             }
+            m_toDrop.erase(std::remove(m_toDrop.begin(), m_toDrop.end(), chunk), m_toDrop.end());
             GameRenderer::AddForDelete(chunk);
             GameRenderer::FinishedReassigning();
             LeaveCriticalSection(&m_csLoadCreate);
@@ -466,7 +479,7 @@ void ClientChunkCache::drop(int x, int z, bool force)
         }
         LeaveCriticalSection(&m_csLoadCreate);
     }
-    else if (chunk != NULL)
+    else if (!chunk->isEmpty() && std::find(m_toDrop.begin(), m_toDrop.end(), chunk) == m_toDrop.end())
     {
         m_toDrop.push_back(chunk);
     }
@@ -728,6 +741,7 @@ void ClientChunkCache::queueForReLoad(int x, int z, const std::vector<LevelChunk
 {
     if (!m_dimension->containsChunk(x, z))
     {
+        delete changes;
         return;
     }
 

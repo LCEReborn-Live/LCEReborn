@@ -86,7 +86,8 @@ def build_arguments(python, root, deps_dir, third_party, runtime16, sources, out
     key = content_key(RUNTIME16_INPUTS)
     stamp = runtime16 + "/.stamp"
     rpx = [python, root + "/tools/rpx/build_redhills.py", "--libgcc", libgcc, "--wut", deps_dir + "/wut",
-           "--runtime16", runtime16, "--third-party", third_party, "--sources", sources, "--out", out]
+           "--runtime16", runtime16, "--third-party", third_party, "--sources", sources, "--out", out,
+           "--build-id", build_id()]
     if jobs:
         rpx += ["--jobs", str(jobs)]
     if keep_going:
@@ -99,6 +100,18 @@ def build_arguments(python, root, deps_dir, third_party, runtime16, sources, out
         '{ [ "$(cat %s 2>/dev/null)" = "%s" ] || { %s && echo %s > %s; }; }'
         % (stamp, key, " ".join(runtime), key, stamp),
         " ".join(rpx)])
+
+
+def build_id():
+    try:
+        result = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except FileNotFoundError:
+        return "unknown"
+    revision = result.stdout.strip()
+    if result.returncode != 0 or not revision or any(c not in "0123456789abcdef" for c in revision):
+        return "unknown"
+    return revision
 
 
 def host_tar():

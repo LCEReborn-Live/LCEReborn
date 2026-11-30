@@ -933,13 +933,12 @@ void LevelRenderer::allChanged(int dimension)
     static_cast<LeafBlock*>(Blocks::leaves)->setFancy(mMinecraft->mOptions->mFancyGraphics);
     static_cast<LeafBlock*>(Blocks::leaves2)->setFancy(mMinecraft->mOptions->mFancyGraphics);
 
-    mLastViewDistance = mMinecraft->mOptions->mViewDistance;
-
     int renderDistance = VideoSettings::GetRenderDistance();
     int viewDistance = (int)sqrtf(4.0f * (float)(renderDistance * renderDistance) / (float)activePlayers());
     mRenderDistance[dimension] = renderDistance;
 
     mMinecraft->mOptions->mViewDistance = viewDistance;
+    mLastViewDistance = viewDistance;
     mActivePlayers[dimension] = activePlayers();
     mChunkGridWidth = viewDistance;
     mChunkGridHeight = 16;

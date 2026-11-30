@@ -2,6 +2,7 @@
 #define PLATFORM_WIIU_CSTORAGE_HPP
 
 #include <stdint.h>
+#include <atomic>
 #include <string>
 #include <vector>
 #include <coreinit/filesystem.h>
@@ -148,6 +149,11 @@ public:
     void ProcessOptionsUpdate();
     void TickOptions();
     int IsOptionsWriteInProgress();
+    std::string ReadVideoSettings(const std::string& filename);
+    void QueueVideoSettings(const std::string& filename, const std::string& contents);
+    void FlushVideoSettings(bool force);
+    void FinishSettingsWrites();
+    void FinishWorldSave();
     unsigned int DeleteOptionsThreadProc(int);
     int GetFileNANDSize(unsigned int);
     static int saveInfoSortfn(const void*, const void*);
@@ -168,6 +174,7 @@ public:
     void InitSaveGame(unsigned int, const wchar_t*, const char*, int, bool*);
     void SetDefaultImages(unsigned char*, unsigned int, unsigned char*, unsigned int);
     void TickSaveGame();
+    void JoinWorldSaveThread();
     void AddInstalled(CONTENT_DATA&);
     void AddPack(const char*, unsigned char, const char* label = NULL);
     void EnumeratePacksFolder(const char* root);
@@ -209,7 +216,8 @@ private:
     FSCmdBlock m_saveDirectoryCommandBlock;
     OSFastMutex m_storageMutex;
     OSThread m_saveThreads[6];
-    C4JStorage::ESaveGameState m_saveState;
+    std::atomic<C4JStorage::ESaveGameState> m_saveState{C4JStorage::ESaveGame_Idle};
+    void* m_worldSaveStack = NULL;
     C4JStorage::ESaveGameState m_previousSaveState;
     unsigned int m_savesInfoState;
     bool m_savesInfoAvailable;
@@ -264,27 +272,39 @@ private:
     unsigned short m_profileVersion;
     unsigned int m_profileCount;
     unsigned int m_optionCount;
-    bool m_profileUpdateRequired;
     unsigned char* m_optionsIcon;
     unsigned int m_optionsIconSize;
     unsigned int* m_optionDefaults;
     struct ProfileWriteState
     {
-        int state;
-        unsigned int value;
+        std::atomic<int> state;
         unsigned int timer;
+        bool runningThread;
+        void* stack;
+        bool pending;
+        int result;
+        std::string filename;
     } m_profileWriteState[4];
     struct ProfileReadState
     {
-        int state;
-        unsigned int value;
-        unsigned int reserved;
+        std::atomic<int> state;
+        bool runningThread;
+        void* stack;
+        bool corrupt;
+        bool migrated;
+        unsigned short version;
+        int value;
+        std::string filename;
+        std::string legacyFilename;
     } m_profileReadState[4];
+    std::string m_videoSettingsFilename;
+    std::string m_pendingVideoSettings;
+    unsigned int m_videoSettingsWriteAt = 0;
+    bool m_profileStorageReady = false;
     C4JStorage::PROFILESETTINGS m_dashboardProfileSettings[4];
     unsigned int* m_gameProfileSizes;
     int m_gameProfileStride;
     unsigned char* m_gameProfileData;
-    int m_profileResult;
     unsigned int m_profileReserved;
     DefaultOptionsCallback m_defaultOptionsCallback;
     void* m_defaultOptionsContext;

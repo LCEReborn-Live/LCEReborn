@@ -23,11 +23,18 @@ const std::string& Username();
 std::wstring ErrorDetail();
 bool IsSignedIn();
 std::string PlayerUuid();
+#if LCE_PLATFORM_WIIU
+// Options migration uses the account's saved UUID on the main thread, including offline boots.
+std::string SavedPlayerUuid();
+#endif
 // Supplemental relay seed; Wii U TLS also requires fresh IOS random bytes.
 std::string RelaySeed(const std::string& nonce);
 // The callback runs on the game thread. A null body selects GET.
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete);
+bool RequestJoinTicket(const char* path, const std::function<void()>& started,
+                       const std::function<bool()>& cancelled,
+                       const std::function<void(long, const std::string&)>& complete);
 }
 
 #endif

@@ -394,18 +394,25 @@ unsigned int Socket::getRemoteSocketAddress()
     return 0;
 }
 
-void Socket::pushDataToQueue(const unsigned char* data, unsigned int length, bool fromHost)
+bool Socket::pushDataToQueue(const unsigned char* data, unsigned int length, bool fromHost)
 {
+    static const size_t maxPendingBytes = 20 * 1024 * 1024;
     unsigned int queue = 0;
     if (!fromHost)
         queue = 1;
     if (queue != mIndex && !mHostLocal)
-        return;
+        return true;
 
     EnterCriticalSection(&mMutexes[queue]);
+    if (!mHostLocal && length > maxPendingBytes - mQueues[queue].size())
+    {
+        LeaveCriticalSection(&mMutexes[queue]);
+        return false;
+    }
     for (unsigned int i = 0; i < length; ++i)
         mQueues[queue].push(*data++);
     LeaveCriticalSection(&mMutexes[queue]);
+    return true;
 }
 
 void Socket::addIncomingSocket(Socket* socket)

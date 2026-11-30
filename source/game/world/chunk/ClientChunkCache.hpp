@@ -1,5 +1,6 @@
 #ifndef GAME_WORLD_CHUNK_CLIENTCHUNKCACHE_HPP
 #define GAME_WORLD_CHUNK_CLIENTCHUNKCACHE_HPP
+#include <atomic>
 
 #include <deque>
 #include <string>
@@ -99,7 +100,7 @@ private:
     ChunkPos m_reloadPos;
     const std::vector<LevelChunk::BlockChange>* m_reloadChanges;
     bool m_reloadPending;
-    bool m_stopThread;
+    std::atomic<bool> m_stopThread;
     C4JCriticalSection m_csSaveThread;
     std::vector<LevelChunk*> m_loadedChunkList;
     std::vector<QueuedAction> m_queuedActions;

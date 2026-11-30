@@ -88,8 +88,10 @@ void ReadDirectory(long status, const std::string& body)
         listing.name = Field(row, L"name").text.substr(0, 31);
         const JsonValue& match = Field(row, L"matchmaking");
         listing.miniGame = Number(Field(match, L"mini_game_id"));
+        const JsonValue& enabled = Field(match, L"enabled");
         const JsonValue& filters = Field(match, L"filters");
-        if (listing.miniGame > 4 || filters.type != JsonValue::Array || filters.items.size() > 2)
+        if (enabled.type != JsonValue::Boolean || enabled.text != L"true" || listing.miniGame > 4
+            || filters.type != JsonValue::Array || filters.items.size() > 2)
             listing.miniGame = 0;
         else
         {

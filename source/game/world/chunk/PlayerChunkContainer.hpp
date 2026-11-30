@@ -27,7 +27,7 @@ public:
     void add(boost::shared_ptr<ServerPlayer> player, bool send);
     bool hasPlayer(boost::shared_ptr<ServerPlayer> player);
     void updateInhabitedTime();
-    void remove(boost::shared_ptr<ServerPlayer> player, bool send);
+    void remove(boost::shared_ptr<ServerPlayer> player, bool send, bool releaseClientCache = false);
     bool broadcast(boost::shared_ptr<Packet> packet);
     void broadcast(boost::shared_ptr<BlockEntity> blockEntity);
     bool broadcastChanges(bool allowRegionUpdate);

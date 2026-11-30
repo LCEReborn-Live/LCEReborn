@@ -211,6 +211,14 @@ private:
     Vec3* mPendingTeleportPosition;
     int mTeleportId;
     int mTeleportTime;
+#if LCE_PLATFORM_WIIU
+    unsigned int mTeleportsSent = 0;
+    unsigned int mTeleportResends = 0;
+    unsigned int mIgnoredTeleportAcks = 0;
+    unsigned int mSleepingCorrections = 0;
+    long long mTeleportSentAt = 0;
+    long long mMaxTeleportAckMs = 0;
+#endif
     bool mClientIsFloating;
     int mAboveGroundTickCount;
     bool mClientVehicleIsFloating;

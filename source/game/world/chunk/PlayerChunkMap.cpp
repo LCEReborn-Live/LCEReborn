@@ -169,7 +169,7 @@ void PlayerChunkMap::updatePlayerViewDistance(boost::shared_ptr<ServerPlayer> pl
             if (isIn && !wasIn)
                 getChunkAndAddPlayer(x, z, player, true);
             else if (wasIn && !isIn)
-                getChunkAndRemovePlayer(x, z, player, true);
+                getChunkAndRemovePlayer(x, z, player, true, true);
         }
     }
     player->mChunkViewDistance = newDistance;
@@ -299,7 +299,8 @@ void PlayerChunkMap::getChunkAndAddPlayer(int x, int z, boost::shared_ptr<Server
     }
 }
 
-void PlayerChunkMap::getChunkAndRemovePlayer(int x, int z, boost::shared_ptr<ServerPlayer> player, bool send)
+void PlayerChunkMap::getChunkAndRemovePlayer(int x, int z, boost::shared_ptr<ServerPlayer> player, bool send,
+                                            bool releaseClientCache)
 {
     RequestVector::iterator request = mAddRequests.begin();
     while (request != mAddRequests.end())
@@ -314,7 +315,7 @@ void PlayerChunkMap::getChunkAndRemovePlayer(int x, int z, boost::shared_ptr<Ser
     ContainerMap::iterator it = mChunks.find(getKeyForChunk(x, z));
     if (it != mChunks.end())
     {
-        it->second->remove(player, send);
+        it->second->remove(player, send, releaseClientCache);
     }
 }
 

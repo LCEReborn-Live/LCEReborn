@@ -31,7 +31,7 @@ void UIMoreOptionsPage::Build(UIScene_CustomMenu& menu)
                      L"Turn it off for the lowest input delay.");
 #endif
     menu.AddSlider(eItem_RenderDistance, RenderDistanceLabel(VideoSettings::GetRenderDistance()),
-                   VideoSettings::RENDER_DISTANCE_MIN, VideoSettings::RENDER_DISTANCE_MAX,
+                   VideoSettings::RENDER_DISTANCE_MIN, VideoSettings::MAX_RENDER_DISTANCE_CHUNKS,
                    VideoSettings::GetRenderDistance(),
                    L"How many chunks around you are drawn. Lower it for a higher frame rate. When you host, "
                    L"players are sent the world this far at most, or as far as their own render distance. The "

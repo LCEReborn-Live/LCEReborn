@@ -1,5 +1,6 @@
 #ifndef GAME_CORE_SOCKET_HPP
 #define GAME_CORE_SOCKET_HPP
+#include <atomic>
 #include <queue>
 #include "game/core/InputStream.hpp"
 #include "game/core/OutputStream.hpp"
@@ -33,7 +34,7 @@ public:
         virtual void flush();
 
     private:
-        bool mOpen;
+        std::atomic<bool> mOpen;
         int mIndex;
     };
     class SocketInputStreamNetwork : public InputStream
@@ -49,7 +50,7 @@ public:
         virtual void flush();
 
     private:
-        bool mOpen;
+        std::atomic<bool> mOpen;
         int mIndex;
         Socket* mSocket;
     };
@@ -99,7 +100,7 @@ public:
     void setPlayer(INetworkPlayer*);
     static void Initialise(ServerConnection*);
     unsigned int getRemoteSocketAddress();
-    void pushDataToQueue(const unsigned char*, unsigned int, bool);
+    bool pushDataToQueue(const unsigned char*, unsigned int, bool);
     static void addIncomingSocket(Socket*);
     InputStream* getInputStream(bool);
     void setSoTimeout(int);

@@ -17,10 +17,9 @@
 #endif
 
 static std::vector<C4JThreadImpl*> s_threads;
-static C4JThreadImpl s_mainThread("Main thread");
 static OSFastMutex s_createSection;
 static OSFastMutex s_threadSection;
-static bool s_createSectionInitialized = false;
+static C4JThreadImpl s_mainThread("Main thread");
 #if defined(__ghs__)
 __thread int g_commandBlockId = 0;
 #else
@@ -101,7 +100,7 @@ uint32_t C4JThreadImpl::getCurrentThread()
         if (s_threads[i]->m_thread == currentThread)
         {
             LeaveCriticalSection(&s_threadSection);
-            return (uint32_t)s_threads[i];
+            return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(s_threads[i]));
         }
     }
     LeaveCriticalSection(&s_threadSection);
@@ -110,12 +109,13 @@ uint32_t C4JThreadImpl::getCurrentThread()
 
 bool C4JThreadImpl::isMainThread()
 {
-    return getCurrentThread() == (uint32_t)&s_mainThread;
+    return getCurrentThread() == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&s_mainThread));
 }
 
 const char* C4JThreadImpl::getCurrentThreadName()
 {
-    return ((C4JThreadImpl*)getCurrentThread())->getName();
+    const char* name = OSGetThreadName(OSGetCurrentThread());
+    return name != NULL ? name : "";
 }
 
 void C4JThreadImpl::threadDeallocator(void*, void* stack)
@@ -123,101 +123,79 @@ void C4JThreadImpl::threadDeallocator(void*, void* stack)
     MEMFreeToDefaultHeap(stack);
 }
 
-uint32_t C4JThreadImpl::OSCreateThread4J(OSThread* thread, int (*entry)(int, void*), int argumentCount, void* argument,
-                                         void* stack, unsigned int stackSize, int priority, unsigned short attributes)
+namespace
 {
-    if (!s_createSectionInitialized)
-    {
-        InitializeCriticalSection(&s_createSection);
-        s_createSectionInitialized = true;
-    }
+void FreeDetachedThread(OSThread* thread, void* stack)
+{
+    MEMFreeToDefaultHeap(stack);
+    MEMFreeToDefaultHeap(thread);
+}
+}
+
+uint32_t C4JThreadImpl::OSCreateThread4J(OSThread* thread, int (*entry)(int, void*), int argumentCount, void* argument,
+                                         void* stack, unsigned int stackSize, int priority, unsigned short attributes,
+                                         bool ownsStack)
+{
     EnterCriticalSection(&s_createSection);
-    uint32_t result = OSCreateThread(thread, reinterpret_cast<OSThreadEntryPointFn>(entry), argumentCount,
-                                     static_cast<char*>(argument), stack, stackSize, priority, attributes);
-    OSSetThreadDeallocator(thread, reinterpret_cast<OSThreadDeallocatorFn>(threadDeallocator));
+    const uint32_t result = OSCreateThread(thread, reinterpret_cast<OSThreadEntryPointFn>(entry), argumentCount,
+                                          static_cast<char*>(argument), stack, stackSize, priority, attributes);
+    if (result && ownsStack)
+        OSSetThreadDeallocator(thread, reinterpret_cast<OSThreadDeallocatorFn>(threadDeallocator));
     LeaveCriticalSection(&s_createSection);
     return result;
 }
 
 int C4JThreadImpl::entryPoint(int, void* argument)
 {
-    C4JThreadImpl* thread = (C4JThreadImpl*)argument;
+    auto* thread = static_cast<C4JThreadImpl*>(argument);
     OSSetThreadName(thread->m_thread, thread->m_name);
-    thread->m_exitCode = thread->m_entry(thread->m_argument);
-    int result = thread->m_exitCode;
+    const int result = thread->m_entry(thread->m_argument);
+    OSSetThreadName(thread->m_thread, "4J worker");
+    thread->m_exitCode = result;
     if (thread->m_deleteOnExit)
-    {
         delete thread;
-    }
     else
     {
-        C4JEventImpl* completionEvent = thread->m_completionEvent;
-        thread->m_completionEvent = NULL;
-        thread->m_running = false;
-        completionEvent->Set();
-        delete completionEvent;
+        const auto completion = thread->m_completionEvent;
+        thread->Unregister();
+        completion->Set();
     }
     return result;
 }
 
 C4JThreadImpl::C4JThreadImpl(int (*entry)(void*), void* argument, const char* name, int stackSize)
+    : m_argument(argument), m_entry(entry), m_stackSize(stackSize == 0 ? 0x20000 : stackSize),
+      m_processor(-1), m_running(false), m_started(false), m_exitCode(STILL_ACTIVE), m_startTime(0),
+      m_deleteOnExit(false), m_completionEvent(new C4JEventImpl(C4JEvent::Mode1)), m_priority(16), m_thread(NULL)
 {
-    m_entry = entry;
-    m_argument = argument;
-    m_processor = -1;
-    m_stackSize = stackSize;
-    if (m_stackSize == 0)
-        m_stackSize = 0x20000;
     if (m_stackSize < 0x4000)
         m_stackSize = 0x4000;
-    sprintf(m_name, "(4J) %s", name);
-    m_running = false;
-    m_started = false;
-    m_exitCode = STILL_ACTIVE;
-    m_completionEvent = new C4JEventImpl(C4JEvent::Mode1);
-    m_startTime = 0;
-    m_priority = 16;
-    m_stack = MEMAllocFromDefaultHeap(m_stackSize);
-    void* stackTop = (char*)m_stack + m_stackSize;
-    m_thread = (OSThread*)MEMAllocFromDefaultHeapEx(sizeof(OSThread), 8);
-    OSCreateThread4J(m_thread, entryPoint, 0, this, stackTop, m_stackSize, 16,
-                     OS_THREAD_ATTRIB_AFFINITY_ANY | OS_THREAD_ATTRIB_DETACHED);
-    OSSetThreadRunQuantum(m_thread, 8000);
-    EnterCriticalSection(&s_threadSection);
-    s_threads.push_back(this);
-    LeaveCriticalSection(&s_threadSection);
-    m_deleteOnExit = false;
+    snprintf(m_name, sizeof(m_name), "(4J) %s", name);
 }
 
 C4JThreadImpl::C4JThreadImpl(const char* name)
+    : m_argument(NULL), m_entry(NULL), m_stackSize(0), m_processor(1), m_running(true), m_started(true),
+      m_exitCode(STILL_ACTIVE), m_startTime(System::processTimeInMilliSecs()), m_deleteOnExit(false),
+      m_priority(16), m_thread(OSGetCurrentThread())
 {
-    m_argument = NULL;
-    m_entry = NULL;
-    m_stackSize = 0;
-    sprintf(m_name, "(4J) %s", name);
-    m_running = true;
-    m_started = true;
-    m_startTime = System::processTimeInMilliSecs();
+    snprintf(m_name, sizeof(m_name), "(4J) %s", name);
+    InitializeCriticalSection(&s_createSection);
     InitializeCriticalSection(&s_threadSection);
-    m_completionEvent = NULL;
-    m_thread = OSGetCurrentThread();
-    m_processor = 1;
-    m_stack = NULL;
-    EnterCriticalSection(&s_threadSection);
     s_threads.push_back(this);
-    LeaveCriticalSection(&s_threadSection);
 }
 
 C4JThreadImpl::~C4JThreadImpl()
 {
-    if (m_completionEvent != NULL)
-    {
-        delete m_completionEvent;
-        m_completionEvent = NULL;
-    }
+    if (!m_deleteOnExit && m_started && m_completionEvent)
+        WaitForCompletion(-1);
+    Unregister();
+}
+
+void C4JThreadImpl::Unregister()
+{
     EnterCriticalSection(&s_threadSection);
-    std::vector<C4JThreadImpl*>::iterator it;
-    for (it = s_threads.begin(); it != s_threads.end(); ++it)
+    m_running = false;
+    for (auto it = s_threads.begin(); it != s_threads.end(); ++it)
     {
         if (*it == this)
         {
@@ -230,9 +208,36 @@ C4JThreadImpl::~C4JThreadImpl()
 
 void C4JThreadImpl::Run()
 {
+    if (m_started.exchange(true))
+        return;
+    auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(m_stackSize));
+    auto* nativeThread = static_cast<OSThread*>(MEMAllocFromDefaultHeapEx(sizeof(OSThread), 8));
+    const unsigned short affinity = m_processor >= 0 && m_processor < 3
+        ? s_processorAffinity[m_processor] : OS_THREAD_ATTRIB_AFFINITY_ANY;
+    if (stack == NULL || nativeThread == NULL
+        || !OSCreateThread4J(nativeThread, entryPoint, 0, this, stack + m_stackSize, m_stackSize, m_priority,
+                             affinity | OS_THREAD_ATTRIB_DETACHED, false))
+    {
+        if (stack != NULL)
+            MEMFreeToDefaultHeap(stack);
+        if (nativeThread != NULL)
+            MEMFreeToDefaultHeap(nativeThread);
+        fprintf(stderr, "Wii U: could not create thread %s\n", m_name);
+        m_exitCode = -1;
+        if (m_deleteOnExit)
+            delete this;
+        else
+            m_completionEvent->Set();
+        return;
+    }
+    m_thread = nativeThread;
+    OSSetThreadDeallocator(m_thread, FreeDetachedThread);
+    OSSetThreadRunQuantum(m_thread, 8000);
+    EnterCriticalSection(&s_threadSection);
+    s_threads.push_back(this);
+    LeaveCriticalSection(&s_threadSection);
     m_startTime = System::processTimeInMilliSecs();
     m_running = true;
-    m_started = true;
     OSResumeThread(m_thread);
 }
 
@@ -248,17 +253,11 @@ bool C4JThreadImpl::hasStarted()
 void C4JThreadImpl::SetProcessor(int processor)
 {
     m_processor = processor;
-    switch (processor)
-    {
-    case 0:
-    case 1:
-    case 2:
-        OSSetThreadAffinity(m_thread, s_processorAffinity[processor]);
-        break;
-    default:
-        OSSetThreadAffinity(m_thread, OS_THREAD_ATTRIB_AFFINITY_ANY);
-        break;
-    }
+    EnterCriticalSection(&s_threadSection);
+    if (m_running)
+        OSSetThreadAffinity(m_thread, processor >= 0 && processor < 3 ? s_processorAffinity[processor]
+                                                                      : OS_THREAD_ATTRIB_AFFINITY_ANY);
+    LeaveCriticalSection(&s_threadSection);
 }
 
 uint32_t C4JThreadImpl::GetProcessor()
@@ -279,13 +278,17 @@ void C4JThreadImpl::SetPriority(int priority)
         m_priority = s_priorities[priority + 2];
         break;
     }
-    OSSetThreadPriority(m_thread, m_priority);
+    EnterCriticalSection(&s_threadSection);
+    if (m_running)
+        OSSetThreadPriority(m_thread, m_priority);
+    LeaveCriticalSection(&s_threadSection);
 }
 
 uint32_t C4JThreadImpl::WaitForCompletion(int milliseconds)
 {
-    if (m_completionEvent != NULL)
-        return m_completionEvent->WaitForSignal(milliseconds);
+    const auto completion = m_completionEvent;
+    if (m_started && completion)
+        return completion->WaitForSignal(milliseconds);
     return 0;
 }
 

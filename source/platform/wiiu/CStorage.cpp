@@ -822,8 +822,7 @@ void CStorage::FlushVideoSettings(bool force)
         m_pendingVideoSettings.clear();
     else
     {
-        std::fprintf(stderr, "Wii U: could not write video settings
-");
+        OSReport("LCEReborn: could not write video settings.\n");
         m_videoSettingsWriteAt = GetTickCount() + 10000;
     }
 }

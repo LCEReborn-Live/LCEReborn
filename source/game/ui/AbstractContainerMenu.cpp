@@ -1,4 +1,5 @@
 #include "game/ui/AbstractContainerMenu.hpp"
+#include "game/ui/InventoryMenu.hpp"
 #include "game/core/EntityType.hpp"
 #include "game/item/Inventory.hpp"
 #include "game/item/Item.hpp"
@@ -310,6 +311,8 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clickQuickCraft(int index, int
 not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button, ClickType::eClickType type,
                                                           boost::shared_ptr<Player> player)
 {
+    if (player->isSpectator())
+        return ItemInstance::EMPTY;
     if (type == ClickType::eClickType_QuickCraft)
         return clickQuickCraft(index, button, player);
 
@@ -317,7 +320,7 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
         resetQuickCraft();
     if (index != -999 && (getSlot(index) == NULL || !getSlot(index)->isActive()))
         return ItemInstance::EMPTY;
-    if (index == -999 && type != ClickType::eClickType_Pickup && type != ClickType::eClickType_QuickMove)
+    if (index == -999 && type != ClickType::eClickType_Pickup)
         return ItemInstance::EMPTY;
 
     not_null_ptr<ItemInstance> result = ItemInstance::EMPTY;
@@ -347,11 +350,17 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             Slot* slot = m_slots.at(index);
             if (slot == NULL || !slot->mayPickup(player))
                 return ItemInstance::EMPTY;
-            not_null_ptr<ItemInstance> moved = quickMoveStack(player, index);
-            while (!moved->isEmpty() && ItemInstance::isSame(slot->getItem(), moved) && doQuickMoveLoop())
+            // A repeat may consume one ingredient per craft. Bound the loop even
+            // if a specialized menu regenerates its result without consuming one.
+            for (int attempts = 0; attempts < 9 * 64; ++attempts)
             {
+                const auto moved = quickMoveStack(player, index);
+                if (moved->isEmpty())
+                    break;
                 result = moved->copy();
-                moved = quickMoveStack(player, index);
+                if (!doQuickMoveLoop() || !slot->getItem()->sameItem(moved)
+                    || !ItemInstance::tagMatches(slot->getItem(), moved))
+                    break;
             }
         }
         else
@@ -388,9 +397,7 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                         {
                             if (!slot->mayPlace(carried))
                             {
-                                if (slotItem->getItem() == carried->getItem() && carried->getMaxStackSize() > 1
-                                    && (!slotItem->isStackedByData()
-                                        || slotItem->getAuxValue() == carried->getAuxValue())
+                                if (slotItem->sameItem(carried) && carried->getMaxStackSize() > 1
                                     && ItemInstance::tagMatches(slotItem, carried))
                                 {
                                     int taken = slotItem->getCount();
@@ -453,11 +460,20 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             }
         }
     }
-    else if (type == ClickType::eClickType_Swap && button >= 0 && button < 9)
+    else if (type == ClickType::eClickType_Swap
+             && (Inventory::isHotbarSlot(button) || button == Inventory::OFFHAND_SLOT))
     {
         Slot* slot = m_slots.at(index);
+        if (slot->isAt(inventory, button))
+            return ItemInstance::EMPTY;
         not_null_ptr<ItemInstance> hotbarItem = inventory->getItem(button);
         not_null_ptr<ItemInstance> slotItem = slot->getItem();
+        if (button == Inventory::OFFHAND_SLOT)
+        {
+            Slot* offhand = player->mInventoryMenu == NULL ? NULL : player->mInventoryMenu->getSlotFor(inventory, button);
+            if (offhand == NULL || !offhand->isActive() || (!slotItem->isEmpty() && !offhand->mayPlace(slotItem)))
+                return ItemInstance::EMPTY;
+        }
         if (!hotbarItem->isEmpty() || !slotItem->isEmpty())
         {
             if (hotbarItem->isEmpty())
@@ -474,7 +490,7 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             {
                 if (slot->mayPlace(hotbarItem))
                 {
-                    int limit = slot->getMaxStackSize(hotbarItem);
+                    int limit = std::min(slot->getMaxStackSize(hotbarItem), hotbarItem->getMaxStackSize());
                     if (hotbarItem->getCount() > limit)
                     {
                         slot->set(hotbarItem->split(limit));
@@ -488,7 +504,7 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             }
             else if (slot->mayPickup(player) && slot->mayPlace(hotbarItem))
             {
-                int limit = slot->getMaxStackSize(hotbarItem);
+                int limit = std::min(slot->getMaxStackSize(hotbarItem), hotbarItem->getMaxStackSize());
                 if (hotbarItem->getCount() > limit)
                 {
                     slot->set(hotbarItem->split(limit));
@@ -505,8 +521,8 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             }
         }
     }
-    else if (type == ClickType::eClickType_Clone && player->mAbilities.mInstabuild && inventory->getCarried()->isEmpty()
-             && index >= 0)
+    else if (type == ClickType::eClickType_Clone && button == 2 && isValidQuickcraftType(2, player)
+             && inventory->getCarried()->isEmpty() && index >= 0)
     {
         Slot* slot = m_slots.at(index);
         if (slot != NULL && slot->hasItem())
@@ -516,17 +532,21 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             inventory->setCarried(cloned);
         }
     }
-    else if (type == ClickType::eClickType_Throw && inventory->getCarried()->isEmpty() && index >= 0)
+    else if (type == ClickType::eClickType_Throw && (button == 0 || button == 1)
+             && inventory->getCarried()->isEmpty() && index >= 0)
     {
         Slot* slot = m_slots.at(index);
         if (slot != NULL && slot->hasItem() && slot->mayPickup(player))
         {
             not_null_ptr<ItemInstance> thrown = slot->remove(button == 0 ? 1 : slot->getItem()->getCount());
-            slot->onTake(player, thrown);
-            player->drop(thrown, true);
+            if (!thrown->isEmpty())
+            {
+                slot->onTake(player, thrown);
+                player->drop(thrown, true);
+            }
         }
     }
-    else if (type == ClickType::eClickType_PickupAll && index >= 0)
+    else if (type == ClickType::eClickType_PickupAll && (button == 0 || button == 1) && index >= 0)
     {
         Slot* slot = m_slots.at(index);
         not_null_ptr<ItemInstance> carried = inventory->getCarried();
@@ -543,8 +563,8 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                      at += step)
                 {
                     Slot* source = m_slots.at(at);
-                    if (source->isActive() && source->hasItem() && canItemQuickReplace(source, carried, true) && source->mayPickup(player)
-                        && canTakeItemForPickAll(carried, source))
+                    if (source->isActive() && source->hasItem() && canItemQuickReplace(source, carried, true)
+                        && source->mayPickup(player) && canTakeItemForPickAll(carried, source))
                     {
                         not_null_ptr<ItemInstance> sourceItem = source->getItem();
                         if (pass != 0 || sourceItem->getCount() != sourceItem->getMaxStackSize())
@@ -553,10 +573,11 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                             if (sourceItem->getCount() < amount)
                                 amount = sourceItem->getCount();
                             not_null_ptr<ItemInstance> taken = source->remove(amount);
-                            carried->grow(amount);
-                            if (taken->isEmpty())
-                                source->set(ItemInstance::EMPTY);
-                            source->onTake(player, taken);
+                            if (!taken->isEmpty())
+                            {
+                                carried->grow(taken->getCount());
+                                source->onTake(player, taken);
+                            }
                         }
                     }
                 }
@@ -660,9 +681,7 @@ void AbstractContainerMenu::setSynched(boost::shared_ptr<Player> player, bool va
 }
 bool AbstractContainerMenu::stackAsdAsd(not_null_ptr<ItemInstance> first, not_null_ptr<ItemInstance> second)
 {
-    return second->getItem() == first->getItem()
-           && (!first->isStackedByData() || first->getAuxValue() == second->getAuxValue())
-           && ItemInstance::tagMatches(first, second);
+    return first->sameItem(second) && ItemInstance::tagMatches(first, second);
 }
 
 bool AbstractContainerMenu::moveItemStackTo(not_null_ptr<ItemInstance> item, int start, int end, bool reverse,
@@ -676,9 +695,9 @@ bool AbstractContainerMenu::moveItemStackTo(not_null_ptr<ItemInstance> item, int
         {
             Slot* slot = m_slots.at(i);
             not_null_ptr<ItemInstance> slotItem = slot->getItem();
-            if (!slotItem->isEmpty() && stackAsdAsd(item, slotItem))
+            if (slot->isActive() && slot->mayPlace(item) && !slotItem->isEmpty() && stackAsdAsd(item, slotItem))
             {
-                int limit = slot->getMaxStackSize();
+                int limit = slot->getMaxStackSize(item);
                 if (item->getMaxStackSize() < limit)
                     limit = item->getMaxStackSize();
                 int total = slotItem->getCount() + item->getCount();
@@ -710,10 +729,10 @@ bool AbstractContainerMenu::moveItemStackTo(not_null_ptr<ItemInstance> item, int
         {
             Slot* slot = m_slots.at(i);
             not_null_ptr<ItemInstance> slotItem = slot->getItem();
-            if (slotItem->isEmpty() && slot->mayPlace(item))
+            if (slot->isActive() && slotItem->isEmpty() && slot->mayPlace(item))
             {
                 not_null_ptr<ItemInstance> placed = item->copy();
-                int limit = slot->getMaxStackSize(placed);
+                int limit = std::min(slot->getMaxStackSize(placed), placed->getMaxStackSize());
                 if (limit < placed->getCount())
                 {
                     placed->setCount(limit);
@@ -735,6 +754,28 @@ bool AbstractContainerMenu::moveItemStackTo(not_null_ptr<ItemInstance> item, int
         }
     }
     return moved;
+}
+
+bool AbstractContainerMenu::moveWholeResultTo(not_null_ptr<ItemInstance> item, int start, int end)
+{
+    // Use the same reverse order and the same first empty destination as
+    // moveItemStackTo, without consuming part of a recipe's output.
+    int mergeSpace = 0;
+    int firstEmpty = 0;
+    for (int index = end - 1; index >= start; --index)
+    {
+        Slot* slot = getSlot(index);
+        if (slot == NULL || !slot->isActive() || !slot->mayPlace(item))
+            continue;
+        const auto target = slot->getItem();
+        const int limit = std::min(slot->getMaxStackSize(item), item->getMaxStackSize());
+        if (target->isEmpty() && firstEmpty == 0)
+            firstEmpty = limit;
+        else if (!target->isEmpty() && item->isStackable() && stackAsdAsd(item, target))
+            mergeSpace += std::max(0, limit - target->getCount());
+    }
+    return mergeSpace + firstEmpty >= item->getCount()
+           && moveItemStackTo(item, start, end, true, true, true);
 }
 
 bool AbstractContainerMenu::isOverrideResultClick(int, int)

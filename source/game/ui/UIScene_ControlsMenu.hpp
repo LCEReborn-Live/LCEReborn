@@ -51,6 +51,9 @@ public:
         EControl_Chat,
         EControl_ChatCommand,
         EControl_DebugOverlay,
+        EControl_SwapOffhand,
+        EControl_SaveHotbar,
+        EControl_LoadHotbar,
         EControl_Label,
         EControl_HoldToSneak
     };

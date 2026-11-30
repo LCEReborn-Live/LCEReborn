@@ -97,6 +97,7 @@ public:
     static bool stackAsdAsd(not_null_ptr<ItemInstance> first, not_null_ptr<ItemInstance> second);
     bool moveItemStackTo(not_null_ptr<ItemInstance> item, int start, int end, bool reverse, bool mergeStacks,
                          bool fillEmpty);
+    bool moveWholeResultTo(not_null_ptr<ItemInstance> item, int start, int end);
     virtual bool isOverrideResultClick(int slot, int button);
     static int getQuickcraftMask(int header, int type);
     static int getRedstoneSignalFromContainer(boost::shared_ptr<Container> container);

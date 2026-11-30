@@ -122,6 +122,9 @@ enum EControllerActions
     EControllerActions_Chat,
     EControllerActions_ChatCommand,
     EControllerActions_DebugOverlay,
+    EControllerActions_SwapOffhand,
+    EControllerActions_SaveHotbar,
+    EControllerActions_LoadHotbar,
     EControllerActions_Count
 };
 enum EJoypadButton

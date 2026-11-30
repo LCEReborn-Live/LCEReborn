@@ -228,6 +228,14 @@ void UIScene_ControlsMenu::Init(int player)
     m_controlsList.AddNewLabel(L10N::GetString(IDS_CONTROLS_INVENTORY), EControl_Label);
     AddControlRow(player, EControl_QuickMove, L10N::GetString(IDS_TOOLTIPS_QUICK_MOVE));
     AddControlRow(player, EControl_TakeHalf, L"Take Half");
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (UsesKeyboard(player))
+    {
+        AddControlRow(player, EControl_SwapOffhand, L"Swap with Off Hand");
+        AddControlRow(player, EControl_SaveHotbar, L"Save Creative Hotbar");
+        AddControlRow(player, EControl_LoadHotbar, L"Load Creative Hotbar");
+    }
+#endif
     m_controlsList.AddNewLabel(L" ", EControl_Label);
     m_controlsList.AddNewLabel(L"Other", EControl_Label);
     if (UsesKeyboard(player))
@@ -383,6 +391,12 @@ int UIScene_ControlsMenu::GetControlsAction(EControl control)
         return EControllerActions_ChatCommand;
     case EControl_DebugOverlay:
         return EControllerActions_DebugOverlay;
+    case EControl_SwapOffhand:
+        return EControllerActions_SwapOffhand;
+    case EControl_SaveHotbar:
+        return EControllerActions_SaveHotbar;
+    case EControl_LoadHotbar:
+        return EControllerActions_LoadHotbar;
     default:
         return -1;
     }
@@ -431,7 +445,8 @@ int UIScene_ControlsMenu::ControlGroup(EControl control)
 {
     if ((control >= EControl_Use && control <= EControl_FlyDown) || control == EControl_PlayerList
         || control == EControl_ToggleHud || control == EControl_Chat || control == EControl_ChatCommand
-        || control == EControl_DebugOverlay)
+        || control == EControl_DebugOverlay || control == EControl_SwapOffhand
+        || control == EControl_SaveHotbar || control == EControl_LoadHotbar)
         return 0;
     if (control >= EControl_ConfirmReady && control <= EControl_Vote)
         return 1;

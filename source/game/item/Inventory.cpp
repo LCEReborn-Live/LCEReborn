@@ -86,7 +86,7 @@ const not_null_ptr<ItemInstance>& Inventory::getSelected()
 
 int Inventory::getSelectionSize()
 {
-    return 9;
+    return HOTBAR_SIZE;
 }
 
 bool Inventory::isSameItem(not_null_ptr<ItemInstance> first, not_null_ptr<ItemInstance> second, bool ignoreTags)

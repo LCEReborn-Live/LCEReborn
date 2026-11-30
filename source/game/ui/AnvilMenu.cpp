@@ -301,10 +301,9 @@ not_null_ptr<ItemInstance> AnvilMenu::quickMoveStack(boost::shared_ptr<Player> p
         clicked = stack->copy();
         if (index == 2)
         {
-            if (!moveItemStackTo(stack, 3, 39, true, true, true))
+            if (!moveWholeResultTo(stack, 3, 39))
                 return ItemInstance::EMPTY;
-            else
-                player->OnTakeFromAnvil(clicked);
+            player->OnTakeFromAnvil(clicked);
             slot->onQuickCraft(stack, clicked);
         }
         else if (index == 0 || index == 1)

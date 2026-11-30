@@ -23,6 +23,8 @@ class Inventory : public Container
 {
 public:
     static const int INVENTORY_SIZE;
+    static constexpr int HOTBAR_SIZE = 9;
+    static constexpr int OFFHAND_SLOT = 40;
 
     explicit Inventory(Player* player);
     virtual ~Inventory();

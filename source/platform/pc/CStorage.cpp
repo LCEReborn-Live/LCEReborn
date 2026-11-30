@@ -1,4 +1,5 @@
 #include "platform/pc/CStorage.hpp"
+#include "platform/pc/PcCreativeHotbars.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -253,14 +254,15 @@ static unsigned long long FileSizeOrZero(const fs::path& path)
     return error ? 0 : size;
 }
 
-static bool ReadWholeFile(const fs::path& path, std::vector<unsigned char>& contents)
+static bool ReadWholeFile(const fs::path& path, std::vector<unsigned char>& contents,
+                          size_t maxSize = static_cast<size_t>(-1))
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
         return false;
     stream.seekg(0, std::ios::end);
     std::streamoff size = stream.tellg();
-    if (size < 0)
+    if (size < 0 || static_cast<unsigned long long>(size) > maxSize)
         return false;
     stream.seekg(0, std::ios::beg);
     contents.resize(static_cast<size_t>(size));
@@ -304,6 +306,19 @@ static EWriteResult WriteWholeFile(const fs::path& path, const void* data, size_
         return eWriteResult_Failed;
     }
     return eWriteResult_Ok;
+}
+
+bool ReadPcCreativeHotbar(int pad, int preset, std::vector<unsigned char>& contents)
+{
+    return ReadWholeFile(GenericDataPath(pad, L"creative-hotbar-" + std::to_wstring(preset)),
+                         contents, PC_CREATIVE_HOTBAR_MAX_BYTES);
+}
+
+bool WritePcCreativeHotbar(int pad, int preset, const void* data, size_t size)
+{
+    return size <= PC_CREATIVE_HOTBAR_MAX_BYTES
+           && WriteWholeFile(GenericDataPath(pad, L"creative-hotbar-" + std::to_wstring(preset)), data, size)
+                  == eWriteResult_Ok;
 }
 
 static EWriteResult WriteTextFile(const fs::path& path, const std::string& text)

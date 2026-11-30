@@ -47,13 +47,8 @@ not_null_ptr<ItemInstance> HopperMenu::quickMoveStack(boost::shared_ptr<Player> 
         result = item->copy();
         if ((unsigned int)index < m_container->getContainerSize())
         {
-            if (!moveItemStackTo(item, m_container->getContainerSize() + 27, m_slots.size(), false, true, true))
-            {
-                if (!moveItemStackTo(item, m_container->getContainerSize(), m_slots.size(), true, true, true))
-                {
-                    return ItemInstance::EMPTY;
-                }
-            }
+            if (!moveItemStackTo(item, m_container->getContainerSize(), m_slots.size(), true, true, true))
+                return ItemInstance::EMPTY;
         }
         else if (!moveItemStackTo(item, 0, m_container->getContainerSize(), false, true, true))
         {
@@ -67,6 +62,7 @@ not_null_ptr<ItemInstance> HopperMenu::quickMoveStack(boost::shared_ptr<Player> 
         {
             slot->setChanged();
         }
+        slot->onTake(player, item);
     }
     return result;
 }

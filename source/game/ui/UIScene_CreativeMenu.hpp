@@ -120,6 +120,7 @@ public:
     virtual void handleAdditionalKeyPress(int key);
 #if LCE_PLATFORM_PC
     virtual void onMouseWheel(int steps);
+    void handleContainerShortcut(const C_4JInput::ContainerPointerEvent& event, Slot* slot) override;
 #endif
     virtual void handleSlotListClicked(IUIScene_AbstractContainerMenu::ESceneSection section, int slot, int button);
     virtual int getSectionStartOffset(IUIScene_AbstractContainerMenu::ESceneSection section);

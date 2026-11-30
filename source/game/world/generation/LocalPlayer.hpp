@@ -99,7 +99,7 @@ public:
     void SetSessionTimerStart();
     bool IsWaitingForScoreboard();
     bool doesLevelAllowBlockToBreak(const BlockPos& pos);
-    unsigned int pickBlock(bool);
+    unsigned int pickBlock(bool select, bool includeData = false);
     unsigned char handleMouseClick(int);
     unsigned int creativeModeHandleMouseClick(int, bool);
     void handleMouseDown(int, bool);

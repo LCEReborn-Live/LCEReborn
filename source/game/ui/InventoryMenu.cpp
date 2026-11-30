@@ -82,7 +82,7 @@ void InventoryMenu::_init(boost::shared_ptr<Inventory> inventory, bool active)
         addSlot(new Slot(inventory, column, 8 + column * 18, 142));
     }
 
-    addSlot(new OffhandSlot(inventory, 40, 77, 62));
+    addSlot(new OffhandSlot(inventory, Inventory::OFFHAND_SLOT, 77, 62));
     slotsChanged();
 }
 
@@ -162,7 +162,7 @@ not_null_ptr<ItemInstance> InventoryMenu::quickMoveStack(boost::shared_ptr<Playe
 
         if (index == RESULT_SLOT)
         {
-            if (!moveItemStackTo(item, INV_SLOT_START, USE_ROW_SLOT_END, true, true, true))
+            if (!moveWholeResultTo(item, smallInventory ? USE_ROW_SLOT_START : INV_SLOT_START, USE_ROW_SLOT_END))
             {
                 return ItemInstance::EMPTY;
             }

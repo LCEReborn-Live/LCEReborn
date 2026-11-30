@@ -1,3 +1,4 @@
+#include "game/network/ClientboundContainerSetSlotPacket.hpp"
 #include "game/network/ServerGamePacketListenerImpl.hpp"
 #include "game/ui/TwoInputMenu.hpp"
 #include "game/item/ShieldItem.hpp"
@@ -6,6 +7,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include "game/core/System.hpp"
+#include "game/core/NbtIo.hpp"
 #include "game/core/Socket.hpp"
 #include "game/item/Inventory.hpp"
 #include "game/server/ServerPlayer.hpp"
@@ -1023,6 +1025,13 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
         return;
     }
 
+    if (packet->getNumSlots() < 1 || packet->getClickType() < ClickType::eClickType_Pickup
+        || packet->getClickType() > ClickType::eClickType_PickupAll)
+    {
+        menu->resetQuickCraft();
+        mPlayer->refreshContainer(menu);
+        return;
+    }
     bool accepted = false;
     if (packet->getNumSlots() > 1)
     {
@@ -1056,20 +1065,7 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
             || menu->isValidQuickCraftClick(packet->getSlotNum(), packet->getButtonNum(), mPlayer);
         not_null_ptr<ItemInstance> result = mPlayer->mContainerMenu->clicked(
             packet->getSlotNum(), packet->getButtonNum(), packet->getClickType(), mPlayer);
-        if (validQuickCraft && ItemInstance::matches(packet->getItem(), result, true))
-        {
-            accepted = true;
-            if (packet->getClickType() == ClickType::eClickType_QuickMove && mPlayer->mConnection != NULL
-                && mPlayer->mConnection->getNetworkPlayer() != NULL
-                && mPlayer->mConnection->getNetworkPlayer()->IsLocal())
-            {
-                boost::shared_ptr<MultiplayerLocalPlayer> localPlayer =
-                    Minecraft::GetInstance()->mLocalPlayers[mPlayer->mPlayerIndex];
-                if (localPlayer != NULL
-                    && !AbstractContainerMenu::matches(localPlayer->mContainerMenu, mPlayer->mContainerMenu))
-                    accepted = false;
-            }
-        }
+        accepted = validQuickCraft && ItemInstance::matches(packet->getItem(), result, true);
     }
 
     if (accepted)
@@ -1080,9 +1076,19 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
         // authoritative slots and carried stack after a click.
         const bool quickCraftEnd = packet->getClickType() == ClickType::eClickType_QuickCraft
                                   && AbstractContainerMenu::getQuickcraftHeader(packet->getButtonNum()) == 2;
-        mPlayer->mIsChangingQuantityOnly = !quickCraftEnd && dynamic_cast<TwoInputMenu*>(menu) == nullptr;
+        const auto type = packet->getClickType();
+        const bool shortcut = type == ClickType::eClickType_Swap || type == ClickType::eClickType_Clone
+                              || type == ClickType::eClickType_Throw || type == ClickType::eClickType_PickupAll
+                              || type == ClickType::eClickType_QuickMove;
+        mPlayer->mIsChangingQuantityOnly = !quickCraftEnd && !shortcut && dynamic_cast<TwoInputMenu*>(menu) == nullptr;
         mPlayer->mContainerMenu->broadcastChanges();
-        mPlayer->broadcastCarriedItem();
+        if (shortcut)
+            mPlayer->refreshContainer(menu);
+        else
+            mPlayer->broadcastCarriedItem();
+        if (type == ClickType::eClickType_Swap && packet->getButtonNum() == Inventory::OFFHAND_SLOT)
+            mPlayer->mConnection->send(boost::shared_ptr<Packet>(new ClientboundContainerSetSlotPacket(
+                -2, Inventory::OFFHAND_SLOT, mPlayer->mInventory->getItem(Inventory::OFFHAND_SLOT))));
         mPlayer->mIsChangingQuantityOnly = false;
         return;
     }
@@ -1114,32 +1120,22 @@ void ServerGamePacketListenerImpl::handleContainerButtonClick(
 void ServerGamePacketListenerImpl::handleSetCreativeModeSlot(
     boost::shared_ptr<ServerboundSetCreativeModeSlotPacket> packet)
 {
-    if (!mPlayer->mGameMode->isCreative())
+    if (!mPlayer->mGameMode->isCreative() || mPlayer->isSpectator())
         return;
 
     bool drop = packet->getSlotNum() < 0;
     not_null_ptr<ItemInstance> item = packet->getItem();
     if (!item->isEmpty() && item->hasTag() && item->getTag()->contains(BlockItem::BLOCK_ENTITY_TAG, Tag::TAG_COMPOUND))
     {
-        CompoundTag* blockEntityTag = item->getTag()->getCompound(BlockItem::BLOCK_ENTITY_TAG);
-        if (blockEntityTag->contains(L"x") && blockEntityTag->contains(L"y") && blockEntityTag->contains(L"z"))
-        {
-            BlockPos pos(blockEntityTag->getInt(L"x"), blockEntityTag->getInt(L"y"), blockEntityTag->getInt(L"z"));
-            boost::shared_ptr<BlockEntity> blockEntity = mPlayer->mLevel->getBlockEntity(pos);
-            if (blockEntity != NULL)
-            {
-                CompoundTag* saved = blockEntity->save(new CompoundTag());
-                saved->remove(L"x");
-                saved->remove(L"y");
-                saved->remove(L"z");
-                item->addTagElement(BlockItem::BLOCK_ENTITY_TAG, saved);
-            }
-        }
+        CompoundTag* tag = item->getTag()->getCompound(BlockItem::BLOCK_ENTITY_TAG);
+        tag->remove(L"x");
+        tag->remove(L"y");
+        tag->remove(L"z");
     }
 
     bool validSlot = packet->getSlotNum() >= InventoryMenu::CRAFT_SLOT_START
                      && packet->getSlotNum() <= InventoryMenu::USE_ROW_SLOT_END;
-    bool validItem = item->isEmpty() || (item->getAuxValue() >= 0 && item->getCount() <= 64 && item->getCount() > 0);
+    bool validItem = item->isEmpty() || (item->getAuxValue() >= 0 && item->getCount() <= item->getMaxStackSize() && item->getCount() > 0);
     if (validSlot && validItem)
     {
         if (item->isEmpty())
@@ -1598,14 +1594,43 @@ void ServerGamePacketListenerImpl::handleCustomPayload(boost::shared_ptr<Serverb
     }
     else if (ServerboundCustomPayloadPacket::PICK_ITEM_PACKET == identifier)
     {
-        ByteArrayInputStream bytes(packet->getData());
-        DataInputStream input(&bytes);
+        const auto data = packet->getData();
+        const unsigned int headerSize = 7; // item ID, count, aux and NBT length
+        if (mPlayer->isSpectator() || !data.data || data.length < headerSize)
+            return;
+        const auto readShortAt = [&](unsigned int index) {
+            return static_cast<short>((data.data[index] << 8) | data.data[index + 1]);
+        };
+        const int id = readShortAt(0);
+        const int nbtSize = readShortAt(5);
+        const unsigned int count = data.data[2];
+        const unsigned int encodedSize = headerSize + static_cast<unsigned int>(std::max(0, nbtSize));
+        if (id < 0 || count == 0 || nbtSize < -1 || data.length < encodedSize)
+            return;
+        // Older LCE clients sent the full zero-filled stream allocation.
+        if (std::any_of(data.data + encodedSize, data.data + data.length, [](unsigned char byte) { return byte != 0; }))
+            return;
+        auto* itemType = Item::byId(id);
+        if (itemType == NULL || Item::getId(itemType) != id)
+            return;
+        not_null_ptr<ItemInstance> item(new ItemInstance(itemType, count, readShortAt(3)));
+        if (count > static_cast<unsigned int>(item->getMaxStackSize()))
+            return;
+        if (nbtSize >= 0)
         {
-            boost::shared_ptr<ItemInstance> item = input.readItem();
-            mPlayer->mInventory->setPickedItem(item);
+            CompoundTag* tag = NbtIo::readChecked({data.data + headerSize, static_cast<unsigned int>(nbtSize)});
+            if (tag == NULL)
+                return;
+            if (tag->contains(BlockItem::BLOCK_ENTITY_TAG, Tag::TAG_COMPOUND))
+            {
+                auto* blockData = tag->getCompound(BlockItem::BLOCK_ENTITY_TAG);
+                blockData->remove(L"x");
+                blockData->remove(L"y");
+                blockData->remove(L"z");
+            }
+            item->setTag(tag);
         }
-        bytes.reset();
-        input.close();
+        mPlayer->mInventory->setPickedItem(item);
     }
 }
 void ServerGamePacketListenerImpl::sendLeaderboard(int board, bool aroundMe, unsigned int startRank,

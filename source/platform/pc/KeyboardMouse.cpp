@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "game/core/GameSettings.hpp"
+#include "game/item/Inventory.hpp"
 #include "platform/C4JInput.hpp"
 
 namespace
@@ -71,6 +72,9 @@ const ActionNameEntry kActionNames[] = {
     {EControllerActions_FlyDown, "FlyDown"},
     {EControllerActions_Sprint, "Sprint"},
     {EControllerActions_PickBlock, "PickBlock"},
+    {EControllerActions_SwapOffhand, "SwapOffhand"},
+    {EControllerActions_SaveHotbar, "SaveHotbar"},
+    {EControllerActions_LoadHotbar, "LoadHotbar"},
     {EControllerActions_SpectatePrevious, "SpectatePrevious"},
     {EControllerActions_SpectateNext, "SpectateNext"},
     {EControllerActions_SpectateNoise, "SpectateNoise"},
@@ -236,6 +240,9 @@ void PcKeyboardMouse::SetDefaultBindings()
     AddBinding(game, EControllerActions_Inventory, Key(SDL_SCANCODE_E));
     AddBinding(game, EControllerActions_Crafting, Key(SDL_SCANCODE_C));
     AddBinding(game, EControllerActions_Drop, Key(SDL_SCANCODE_Q));
+    AddBinding(game, EControllerActions_SwapOffhand, Key(SDL_SCANCODE_F));
+    AddBinding(game, EControllerActions_SaveHotbar, Key(SDL_SCANCODE_C));
+    AddBinding(game, EControllerActions_LoadHotbar, Key(SDL_SCANCODE_X));
     AddBinding(game, EControllerActions_ChangeCameraMode, Key(SDL_SCANCODE_F5));
     AddBinding(game, EControllerActions_Pause, Key(SDL_SCANCODE_ESCAPE));
     AddBinding(game, EControllerActions_Scoreboard, Key(SDL_SCANCODE_TAB));
@@ -548,6 +555,82 @@ bool PcKeyboardMouse::CaptureEvent(const SDL_Event& event)
     return true;
 }
 
+bool PcKeyboardMouse::GameBindingMatches(int action, int input) const
+{
+    const auto& bindings = mBindings[EPcInputContext_Game][action];
+    return std::find(bindings.begin(), bindings.end(), input) != bindings.end();
+}
+
+void PcKeyboardMouse::TrackCreativeCraftingPress(int input, bool down, EPcInputContext context)
+{
+    if (!down && input == mDeferredCreativeCrafting)
+    {
+        mCreativeCraftingPressed |= context == EPcInputContext_Game && !mUsedCreativeHotbarModifier;
+        mDeferredCreativeCrafting = -1;
+    }
+    else if (down && context == EPcInputContext_Game && GameBindingMatches(EControllerActions_Crafting, input))
+    {
+        if (GameBindingMatches(EControllerActions_SaveHotbar, input)
+            || GameBindingMatches(EControllerActions_LoadHotbar, input))
+        {
+            // C is also the default Crafting key. A tap still opens the
+            // catalogue, while a completed Creative hotbar chord takes priority.
+            mDeferredCreativeCrafting = input;
+            mUsedCreativeHotbarModifier = false;
+        }
+        else
+        {
+            mCreativeCraftingPressed = true;
+        }
+    }
+}
+
+bool PcKeyboardMouse::ConsumeCreativeCraftingPress()
+{
+    const bool pressed = mCreativeCraftingPressed;
+    mCreativeCraftingPressed = false;
+    return pressed;
+}
+
+C_4JInput::ContainerPointerEvent::Phase PcKeyboardMouse::HotbarAction(bool catalog) const
+{
+    using Event = C_4JInput::ContainerPointerEvent;
+    const auto held = [&](int action) {
+        const auto& keys = mBindings[EPcInputContext_Game][action];
+        return std::any_of(keys.begin(), keys.end(), [&](int key) { return mInputDown[key]; });
+    };
+    if (catalog ? mCatalogLoadKey >= 0 : held(EControllerActions_LoadHotbar))
+        return Event::LoadHotbar;
+    if (catalog ? mCatalogSaveKey >= 0 : held(EControllerActions_SaveHotbar))
+        return Event::SaveHotbar;
+    return Event::Hotbar;
+}
+
+bool PcKeyboardMouse::QueueContainerShortcut(int input, bool control, bool catalog, unsigned long long timestamp)
+{
+    using Event = C_4JInput::ContainerPointerEvent;
+    Event::Phase phase = Event::Hotbar;
+    int button = -1;
+    if (input >= SDL_SCANCODE_1 && input <= SDL_SCANCODE_9)
+    {
+        button = input - SDL_SCANCODE_1;
+        if (catalog)
+            phase = HotbarAction(true);
+    }
+    else if (!catalog && GameBindingMatches(EControllerActions_SwapOffhand, input))
+        button = Inventory::OFFHAND_SLOT;
+    else if (GameBindingMatches(EControllerActions_Drop, input))
+    {
+        phase = Event::Drop;
+        button = control || mInputDown[SDL_SCANCODE_LCTRL] || mInputDown[SDL_SCANCODE_RCTRL] ? 1 : 0;
+    }
+
+    if (button < 0)
+        return false;
+    mContainerPointerEvents.push_back({phase, mPointerX, mPointerY, button, -1, false, timestamp});
+    return true;
+}
+
 bool PcKeyboardMouse::QueueContainerButton(int input, bool down, unsigned long long timestamp)
 {
     int mode = -1;
@@ -555,13 +638,8 @@ bool PcKeyboardMouse::QueueContainerButton(int input, bool down, unsigned long l
         mode = 0;
     else if (input == kMouseInputBase + SDL_BUTTON_RIGHT)
         mode = 1;
-    else
-    {
-        const auto& pickBlock = mBindings[EPcInputContext_Game][EControllerActions_PickBlock];
-        if (input == kMouseInputBase + SDL_BUTTON_MIDDLE
-            || std::find(pickBlock.begin(), pickBlock.end(), input) != pickBlock.end())
-            mode = 2;
-    }
+    else if (GameBindingMatches(EControllerActions_PickBlock, input))
+        mode = 2;
     if (mode < 0)
         return false;
     using Event = C_4JInput::ContainerPointerEvent;
@@ -571,7 +649,7 @@ bool PcKeyboardMouse::QueueContainerButton(int input, bool down, unsigned long l
 }
 
 void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured,
-                                  bool containerPointer)
+                                  bool containerPointer, bool containerMouseGestures)
 {
     if (mCapturing && CaptureEvent(event))
         return;
@@ -580,25 +658,56 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
     case SDL_EVENT_KEY_DOWN:
         if (event.key.repeat)
             break;
-        if (containerPointer && QueueContainerButton(event.key.scancode, true, event.key.timestamp))
-            break;
-        if (containerPointer && event.key.scancode >= SDL_SCANCODE_1 && event.key.scancode <= SDL_SCANCODE_9)
+        if (containerPointer)
         {
-            mContainerPointerEvents.push_back({C_4JInput::ContainerPointerEvent::Hotbar, mPointerX, mPointerY,
-                                               event.key.scancode - SDL_SCANCODE_1, -1, false, event.key.timestamp});
-            break;
+            if (!containerMouseGestures
+                && (event.key.scancode < SDL_SCANCODE_1 || event.key.scancode > SDL_SCANCODE_9))
+            {
+                if (GameBindingMatches(EControllerActions_LoadHotbar, event.key.scancode))
+                {
+                    mCatalogLoadKey = event.key.scancode;
+                    break;
+                }
+                if (GameBindingMatches(EControllerActions_SaveHotbar, event.key.scancode))
+                {
+                    mCatalogSaveKey = event.key.scancode;
+                    break;
+                }
+            }
+            if (QueueContainerShortcut(event.key.scancode, (event.key.mod & SDL_KMOD_CTRL) != 0,
+                                       !containerMouseGestures, event.key.timestamp)
+                || (containerMouseGestures && QueueContainerButton(event.key.scancode, true, event.key.timestamp)))
+                break;
         }
+        if (context == EPcInputContext_Game)
+        {
+            const bool control = (event.key.mod & SDL_KMOD_CTRL) != 0
+                                 || mInputDown[SDL_SCANCODE_LCTRL] || mInputDown[SDL_SCANCODE_RCTRL];
+            if (GameBindingMatches(EControllerActions_PickBlock, event.key.scancode))
+                mPickBlockData = control;
+            if (GameBindingMatches(EControllerActions_Drop, event.key.scancode))
+                mDropStack = control;
+        }
+        TrackCreativeCraftingPress(event.key.scancode, true, context);
         PressInput(static_cast<int>(event.key.scancode), context);
         if (context == EPcInputContext_Game && event.key.scancode >= SDL_SCANCODE_1
             && event.key.scancode <= SDL_SCANCODE_9)
         {
             mHotbarSlot = static_cast<int>(event.key.scancode - SDL_SCANCODE_1);
+            mHotbarAction = HotbarAction(false);
+            if (mHotbarAction != C_4JInput::ContainerPointerEvent::Hotbar)
+                mUsedCreativeHotbarModifier = true;
             mHotbarScroll = 0;
         }
         break;
     case SDL_EVENT_KEY_UP:
+        if (event.key.scancode == mCatalogSaveKey)
+            mCatalogSaveKey = -1;
+        if (event.key.scancode == mCatalogLoadKey)
+            mCatalogLoadKey = -1;
+        TrackCreativeCraftingPress(event.key.scancode, false, context);
         ReleaseInput(static_cast<int>(event.key.scancode));
-        if (containerPointer)
+        if (containerPointer && containerMouseGestures)
             QueueContainerButton(event.key.scancode, false, event.key.timestamp);
         break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -613,7 +722,7 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         else
         {
             mPointerMoved = true;
-            if (containerPointer)
+            if (containerPointer && containerMouseGestures)
             {
                 mContainerPointerEvents.push_back(
                     {C_4JInput::ContainerPointerEvent::Move, mPointerX, mPointerY, -1, -1, QuickMoveHeld(),
@@ -626,12 +735,26 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         {
             mPointerX = event.button.x;
             mPointerY = event.button.y;
-            if (containerPointer && QueueContainerButton(kMouseInputBase + event.button.button, true,
-                                                          event.button.timestamp))
+            const int input = kMouseInputBase + event.button.button;
+            if (containerPointer
+                && ((containerMouseGestures && QueueContainerButton(input, true, event.button.timestamp))
+                    || QueueContainerShortcut(input, false, !containerMouseGestures, event.button.timestamp)))
                 break;
         }
         if (event.button.button < MOUSE_BUTTON_COUNT)
-            PressInput(kMouseInputBase + event.button.button, context);
+        {
+            const int input = kMouseInputBase + event.button.button;
+            if (context == EPcInputContext_Game)
+            {
+                const bool control = mInputDown[SDL_SCANCODE_LCTRL] || mInputDown[SDL_SCANCODE_RCTRL];
+                if (GameBindingMatches(EControllerActions_PickBlock, input))
+                    mPickBlockData = control;
+                if (GameBindingMatches(EControllerActions_Drop, input))
+                    mDropStack = control;
+            }
+            TrackCreativeCraftingPress(input, true, context);
+            PressInput(input, context);
+        }
         if (!mouseCaptured)
         {
             if (event.button.button == SDL_BUTTON_LEFT)
@@ -642,12 +765,16 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button < MOUSE_BUTTON_COUNT)
-            ReleaseInput(kMouseInputBase + event.button.button);
+        {
+            const int input = kMouseInputBase + event.button.button;
+            TrackCreativeCraftingPress(input, false, context);
+            ReleaseInput(input);
+        }
         if (!mouseCaptured)
         {
             mPointerX = event.button.x;
             mPointerY = event.button.y;
-            if (containerPointer)
+            if (containerPointer && containerMouseGestures)
                 QueueContainerButton(kMouseInputBase + event.button.button, false, event.button.timestamp);
         }
         break;
@@ -661,8 +788,10 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         int input = steps > 0 ? INPUT_WHEEL_UP : INPUT_WHEEL_DOWN;
         mInputPressed[input] = true;
         mInputContext[input] = context;
-        if (context == EPcInputContext_Game)
+        if (context == EPcInputContext_Game && !containerPointer)
         {
+            TrackCreativeCraftingPress(input, true, context);
+            TrackCreativeCraftingPress(input, false, context);
             mHotbarSlot = -1;
             mHotbarScroll -= steps;
         }
@@ -818,12 +947,13 @@ bool PcKeyboardMouse::ConsumeLook(float* x, float* y)
     return true;
 }
 
-bool PcKeyboardMouse::ConsumeHotbar(int* slot, int* scroll)
+bool PcKeyboardMouse::ConsumeHotbar(int* slot, int* scroll, C_4JInput::ContainerPointerEvent::Phase* preset)
 {
     if (mHotbarSlot < 0 && mHotbarScroll == 0)
         return false;
     *slot = mHotbarSlot;
     *scroll = mHotbarScroll;
+    *preset = mHotbarAction;
     mHotbarSlot = -1;
     mHotbarScroll = 0;
     return true;
@@ -881,8 +1011,20 @@ std::vector<C_4JInput::ContainerPointerEvent> PcKeyboardMouse::ConsumeContainerP
     return events;
 }
 
+void PcKeyboardMouse::ResetContainerPointerEvents()
+{
+    mContainerPointerEvents.clear();
+    mCatalogSaveKey = -1;
+    mCatalogLoadKey = -1;
+}
+
 void PcKeyboardMouse::DiscardRelativeInput()
 {
+    mDeferredCreativeCrafting = -1;
+    mUsedCreativeHotbarModifier = false;
+    mCreativeCraftingPressed = false;
+    mPickBlockData = false;
+    mDropStack = false;
     mLookX = 0.0f;
     mLookY = 0.0f;
     mHotbarSlot = -1;
@@ -890,7 +1032,7 @@ void PcKeyboardMouse::DiscardRelativeInput()
     mMenuWheel = 0;
     mClicks = 0;
     mPointerMoved = false;
-    mContainerPointerEvents.clear();
+    ResetContainerPointerEvents();
     mContainerPointerEvents.push_back({C_4JInput::ContainerPointerEvent::Cancel, 0, 0, -1, -1, false, 0});
 }
 

@@ -1,6 +1,23 @@
 // Run with run_texture_pack_regression.py and the game client's real FUI assets.
 #include "inventory_equipment_runtime_check.hpp"
 #include "game/core/DataInputStream.hpp"
+#include "game/core/HitResult.hpp"
+#include "game/world/block/BlockItem.hpp"
+#include "game/world/block/SignBlockEntity.hpp"
+#include "game/world/chunk/ChunkSource.hpp"
+#include "game/ui/UIScene_CreativeMenu.hpp"
+#include "game/ui/ChestMenu.hpp"
+#include "game/ui/HopperMenu.hpp"
+#include "game/ui/FurnaceMenu.hpp"
+#include "game/ui/BrewingStandMenu.hpp"
+#include "game/ui/EnchantmentMenu.hpp"
+#include "game/ui/AnvilMenu.hpp"
+#include "game/ui/HorseInventoryMenu.hpp"
+#include "game/ui/BeaconMenu.hpp"
+#include "game/entity/mob/Horse.hpp"
+#include "game/core/DyeColor.hpp"
+#include "game/item/SimpleContainer.hpp"
+#include "platform/pc/PcCreativeHotbars.hpp"
 #include "game/core/Settings.hpp"
 #include "game/core/Socket.hpp"
 #include "game/data/MockedLevelStorage.hpp"
@@ -89,8 +106,6 @@ static int RunContainerMouseRegression()
     const auto output = table ? UI::ESceneSection_ClassicCraftingResult : UI::ESceneSection_InventoryResult;
     const auto bag = table ? UI::ESceneSection_ClassicCraftingInventory : UI::ESceneSection_InventoryInventory;
     const auto bar = table ? UI::ESceneSection_ClassicCraftingHotbar : UI::ESceneSection_InventoryHotbar;
-    auto* tableScene = dynamic_cast<UIScene_ClassicCraftingMenu*>(scene);
-    auto* inventoryScene = dynamic_cast<UIScene_InventoryMenu*>(scene);
     const auto slotIndex = [&](UI::ESceneSection section, int index) {
         return scene->getSlot(section, index)->mIndex;
     };
@@ -99,16 +114,9 @@ static int RunContainerMouseRegression()
         auto* panel = node->getRoot()->findNode("MainPanel");
         auto* stage = node->getStage();
         _UIVec2D pos{}, local{}, size{};
-        if (table)
-        {
-            tableScene->GetPositionOfSection(section, &pos);
-            tableScene->GetItemScreenData(section, index, &local, &size);
-        }
-        else
-        {
-            inventoryScene->GetPositionOfSection(section, &pos);
-            inventoryScene->GetItemScreenData(section, index, &local, &size);
-        }
+        auto* containerScene = static_cast<UI*>(scene);
+        containerScene->GetPositionOfSection(section, &pos);
+        containerScene->GetItemScreenData(section, index, &local, &size);
         float left, top, width, height;
         gRenderer->GetInterfaceArea(&left, &top, &width, &height);
         int w, h;
@@ -485,6 +493,248 @@ static int RunContainerMouseRegression()
     key(SDL_SCANCODE_1, false);
     tick();
     CHECK_MOUSE(cursor() == 0 && count(hotbar) == 3 && count(storage) == 0);
+    capture("08-number-swap");
+
+    const auto click = [&](auto position, Uint8 button = SDL_BUTTON_LEFT) {
+        down(position, button);
+        up(position, button);
+    };
+    const auto tap = [&](SDL_Scancode code) {
+        key(code, true);
+        key(code, false);
+    };
+    const auto swapOrDrop = [&](auto position, SDL_Scancode code) {
+        move(position);
+        tap(code);
+        tick();
+    };
+    reset(0);
+    set(storage, stack(Items::stick, 7));
+    swapOrDrop(inv, SDL_SCANCODE_Q);
+    CHECK_MOUSE(count(storage) == 6 && player->dropped->getCount() == 1 && cursor() == 0);
+    capture("09-drop-one");
+    key(SDL_SCANCODE_RCTRL, true);
+    tap(SDL_SCANCODE_Q);
+    key(SDL_SCANCODE_RCTRL, false);
+    tick();
+    CHECK_MOUSE(count(storage) == 0 && player->dropped->getCount() == 6 && cursor() == 0);
+    capture("10-drop-stack");
+
+    set(storage, stack(Items::stick, 5));
+    g_pInput->BeginTextCapture(0);
+    swapOrDrop(inv, SDL_SCANCODE_Q);
+    g_pInput->EndTextCapture();
+    CHECK_MOUSE(count(storage) == 5);
+    g_pInput->SetKeyBinding(EControllerActions_Drop, SDL_SCANCODE_G);
+    swapOrDrop(inv, SDL_SCANCODE_Q);
+    CHECK_MOUSE(count(storage) == 5);
+    key(SDL_SCANCODE_LCTRL, true);
+    swapOrDrop(inv, SDL_SCANCODE_G);
+    key(SDL_SCANCODE_LCTRL, false);
+    tick();
+    CHECK_MOUSE(count(storage) == 0 && player->dropped->getCount() == 5);
+    g_pInput->SetKeyBinding(EControllerActions_Drop, SDL_SCANCODE_Q);
+
+    reset(0, true);
+    set(storage, stack(Items::stick, 2));
+    g_pInput->SetKeyBinding(EControllerActions_PickBlock, SDL_SCANCODE_G);
+    move(inv);
+    tap(SDL_SCANCODE_G);
+    tick();
+    CHECK_MOUSE(cursor() == 64 && count(storage) == 2);
+    g_pInput->ResetKeyBindings();
+
+    reset(0);
+    set(storage, stack(Item::byId(442), 1));
+    swapOrDrop(inv, SDL_SCANCODE_F);
+    CHECK_MOUSE(count(storage) == 0 && inventory->getItem(Inventory::OFFHAND_SLOT)->getItem() == Item::byId(442));
+    swapOrDrop(inv, SDL_SCANCODE_F);
+    CHECK_MOUSE(count(storage) == 1 && inventory->getItem(Inventory::OFFHAND_SLOT)->isEmpty());
+    set(storage, stack(Items::stick, 1));
+    swapOrDrop(inv, SDL_SCANCODE_F);
+    CHECK_MOUSE(count(storage) == 1 && inventory->getItem(Inventory::OFFHAND_SLOT)->isEmpty());
+    set(storage, stack(Item::byId(442), 1));
+    g_pInput->SetKeyBinding(EControllerActions_SwapOffhand, SDL_SCANCODE_G);
+    swapOrDrop(inv, SDL_SCANCODE_F);
+    CHECK_MOUSE(count(storage) == 1);
+    swapOrDrop(inv, SDL_SCANCODE_G);
+    CHECK_MOUSE(count(storage) == 0 && inventory->getItem(Inventory::OFFHAND_SLOT)->getItem() == Item::byId(442));
+    g_pInput->SetKeyBinding(EControllerActions_SwapOffhand, SDL_SCANCODE_F);
+
+    reset(0);
+    auto planks = [](int size) { return not_null_ptr<ItemInstance>(new ItemInstance(Blocks::planks, size, 0)); };
+    const int outputIndex = slotIndex(output, 0);
+    set(a, planks(3));
+    set(table ? d : c, planks(3)); // two adjacent vertical cells
+    CHECK_MOUSE(count(outputIndex) == 4);
+    for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+        inventory->setItem(i, stack(Items::apple, 64));
+    set(hotbar, stack(Items::stick, 61));
+    key(SDL_SCANCODE_RSHIFT, true);
+    click(result, SDL_BUTTON_RIGHT);
+    key(SDL_SCANCODE_RSHIFT, false);
+    tick();
+    CHECK_MOUSE(count(hotbar) == 61 && count(a) == 3 && count(outputIndex) == 4 && cursor() == 0);
+    set(hotbar, ItemInstance::EMPTY);
+    swapOrDrop(result, SDL_SCANCODE_1);
+    CHECK_MOUSE(count(hotbar) == 4 && count(a) == 2 && count(outputIndex) == 4 && cursor() == 0);
+    set(a, planks(3));
+    set(table ? d : c, planks(3));
+    set(hotbar, stack(Items::stick, 56));
+    key(SDL_SCANCODE_RSHIFT, true);
+    click(result, SDL_BUTTON_RIGHT);
+    key(SDL_SCANCODE_RSHIFT, false);
+    tick();
+    CHECK_MOUSE(count(hotbar) == 64 && count(a) == 1 && count(outputIndex) == 4 && cursor() == 0);
+
+    reset(0);
+    set(hotbar, stack(Items::stick, 10));
+    set(storage, stack(Items::stick, 25));
+    set(storage + 1, stack(Items::stick, 25));
+    auto namedShortcut = stack(Items::stick, 7);
+    namedShortcut->setHoverName(L"Do not collect");
+    set(storage + 2, namedShortcut);
+    set(storage + 3, stack(Items::stick, 25));
+    click(hot);
+    click(hot);
+    tick();
+    CHECK_MOUSE(cursor() == 64 && count(hotbar) == 0 && count(storage) == 0
+                && count(storage + 1) == 0 && count(storage + 2) == 7 && count(storage + 3) == 21);
+    capture("11-double-click");
+
+    reset(0);
+    set(hotbar, stack(Items::stick, 5));
+    set(hotbar + 1, stack(Items::stick, 4));
+    set(hotbar + 2, namedShortcut->copy());
+    set(storage, stack(Items::stick, 50));
+    key(SDL_SCANCODE_RSHIFT, true);
+    click(hot);
+    click(hot);
+    key(SDL_SCANCODE_RSHIFT, false);
+    tick();
+    CHECK_MOUSE(cursor() == 0 && count(hotbar) == 0 && count(hotbar + 1) == 0
+                && count(hotbar + 2) == 7 && count(storage) == 59);
+    capture("12-shift-double-click");
+
+    reset(0, true);
+    set(hotbar, namedShortcut->copy());
+    set(hotbar + 3, stack(Items::egg, 11));
+    CHECK_MOUSE(PcCreativeHotbars::save(0, 7, *inventory));
+    set(hotbar, ItemInstance::EMPTY);
+    set(hotbar + 3, ItemInstance::EMPTY);
+    PcCreativeHotbars::Hotbar preset;
+    CHECK_MOUSE(PcCreativeHotbars::load(0, 7, preset));
+    CHECK_MOUSE(ItemInstance::matches(preset[0], namedShortcut, true) && preset[1]->isEmpty()
+                && preset[3]->getItem() == Items::egg && preset[3]->getCount() == 11);
+    CHECK_MOUSE(PcCreativeHotbars::save(0, 7, *inventory));
+    CHECK_MOUSE(PcCreativeHotbars::load(0, 7, preset) && preset[0]->isEmpty() && preset[3]->isEmpty());
+    std::puts("PASS: shortcuts, NBT collection, full-result shift movement and profile hotbar persistence");
+
+    if (table)
+    {
+        reset(0);
+        set(a, stack(Items::milkBucket, 1));
+        set(b, stack(Items::milkBucket, 1));
+        set(c, stack(Items::milkBucket, 1));
+        set(d, stack(Items::sugar, 1));
+        set(d + 1, stack(Items::egg, 1));
+        set(d + 2, stack(Items::sugar, 1));
+        for (int i = d + 3; i < d + 6; ++i)
+            set(i, stack(Items::wheat, 1));
+        CHECK_MOUSE(count(outputIndex) == 1);
+        key(SDL_SCANCODE_LSHIFT, true);
+        click(result);
+        key(SDL_SCANCODE_LSHIFT, false);
+        tick();
+        CHECK_MOUSE(menu->getSlot(a)->getItem()->getItem() == Items::bucket
+                    && menu->getSlot(b)->getItem()->getItem() == Items::bucket
+                    && menu->getSlot(c)->getItem()->getItem() == Items::bucket
+                    && count(outputIndex) == 0 && cursor() == 0 && inventory->getItem(8)->getCount() == 1);
+    }
+    reset(0);
+    auto chestContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Chest test", false, 27));
+    ChestMenu chest(inventory, chestContents, player);
+    chest.getSlot(0)->set(stack(Items::stick, 10));
+    inventory->setItem(9, stack(Items::stick, 61));
+    chest.clicked(0, 1, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(inventory->getItem(9)->getCount() == 64 && inventory->getItem(8)->getCount() == 7
+                && chest.getSlot(0)->getItem()->isEmpty());
+    chest.getSlot(2)->set(stack(Items::stick, 61));
+    chest.clicked(62, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(chest.getSlot(2)->getItem()->getCount() == 64 && chest.getSlot(0)->getItem()->getCount() == 4
+                && inventory->getItem(8)->isEmpty());
+    chest.clicked(32767, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(chest.getSlot(2)->getItem()->getCount() == 64);
+    auto hopperContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Hopper test", false, 5));
+    HopperMenu hopper(inventory, hopperContents, player);
+    inventory->setItem(9, stack(Items::stick, 61));
+    hopper.getSlot(0)->set(stack(Items::stick, 10));
+    hopper.clicked(0, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(inventory->getItem(8)->getCount() == 7 && inventory->getItem(9)->getCount() == 64);
+    auto furnaceContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Furnace test", false, 3));
+    FurnaceMenu furnace(inventory, furnaceContents);
+    inventory->setItem(0, stack(Items::coal, 5));
+    furnace.clicked(30, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(furnace.getSlot(1)->getItem()->getItem() == Items::coal
+                && furnace.getSlot(1)->getItem()->getCount() == 5 && inventory->getItem(0)->isEmpty());
+    inventory->setCarried(stack(Items::stick, 7));
+    CHECK_MOUSE(!furnace.canQuickCraftInto(furnace.getSlot(2), inventory->getCarried()));
+    inventory->setCarried(ItemInstance::EMPTY);
+    auto brewingContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Brewing test", false, 5));
+    BrewingStandMenu brewing(inventory, brewingContents);
+    brewing.getSlot(4)->set(stack(Items::blazePowder, 61));
+    inventory->setItem(0, stack(Items::blazePowder, 3));
+    brewing.clicked(32, 1, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(brewing.getSlot(4)->getItem()->getCount() == 64 && inventory->getItem(0)->isEmpty());
+    brewing.getSlot(3)->set(stack(Items::netherWart, 61));
+    inventory->setItem(0, stack(Items::netherWart, 2));
+    brewing.clicked(32, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(brewing.getSlot(3)->getItem()->getCount() == 63 && inventory->getItem(0)->isEmpty());
+    CHECK_MOUSE(!brewing.canQuickCraftInto(brewing.getSlot(0), stack(Items::netherWart, 2)));
+    EnchantmentMenu enchant(inventory, minecraft->mLevel, BlockPos::ZERO);
+    inventory->setItem(0, stack(Items::stick, 3));
+    enchant.clicked(29, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(enchant.getSlot(0)->getItem()->getCount() == 1 && inventory->getItem(0)->getCount() == 2);
+    inventory->setItem(0, stack(Items::dye, 14, DyeColor::BLUE->getItemData()));
+    enchant.clicked(29, 1, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(enchant.getSlot(1)->getItem()->getCount() == 14 && inventory->getItem(0)->isEmpty());
+    auto horse = boost::shared_ptr<Horse>(new Horse(minecraft->mLevel));
+    horse->setTamed(true);
+    auto horseContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Horse test", false, 2));
+    HorseInventoryMenu horseMenu(inventory, horseContents, horse, player);
+    inventory->setItem(0, stack(Items::saddle, 1));
+    inventory->setItem(8, ItemInstance::EMPTY);
+    horseMenu.clicked(29, 1, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(horseMenu.getSlot(0)->getItem()->getItem() == Items::saddle && inventory->getItem(0)->isEmpty());
+    horseMenu.clicked(0, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(horseMenu.getSlot(0)->getItem()->isEmpty() && inventory->getItem(0)->isEmpty()
+                && inventory->getItem(8)->getItem() == Items::saddle);
+    auto beaconContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Beacon test", false, 1));
+    BeaconMenu beacon(inventory, beaconContents);
+    inventory->setItem(0, stack(Items::diamond, 1));
+    beacon.clicked(28, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(beacon.getSlot(0)->getItem()->getItem() == Items::diamond && inventory->getItem(0)->isEmpty());
+    CHECK_MOUSE(!beacon.canQuickCraftInto(beacon.getSlot(0), stack(Items::stick, 1)));
+
+    AnvilMenu anvil(inventory, minecraft->mLevel, player);
+    player->mExperienceLevel = 20;
+    anvil.getSlot(0)->set(stack(Items::apple, 4));
+    anvil.setItemName(L"Named anvil stack", false);
+    auto renamed = anvil.getSlot(2)->getItem()->copy();
+    CHECK_MOUSE(renamed->hasCustomHoverName() && renamed->getCount() == 4
+                && anvil.getSlot(2)->mayPickup(player));
+    for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+        inventory->setItem(i, stack(Items::stick, 64));
+    renamed->setCount(61);
+    inventory->setItem(8, renamed);
+    anvil.clicked(2, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(anvil.getSlot(0)->getItem()->getCount() == 4 && inventory->getItem(8)->getCount() == 61
+                && player->mExperienceLevel == 20);
+    renamed->setCount(60);
+    anvil.clicked(2, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(anvil.getSlot(0)->getItem()->isEmpty() && inventory->getItem(8)->getCount() == 64
+                && player->mExperienceLevel == 19);
+    std::puts("PASS: chest, hopper, furnace, brewing, enchanting, horse, beacon and anvil routes");
     if (!table)
     {
         const auto head = point(UI::ESceneSection_InventoryArmor, 0);
@@ -530,6 +780,7 @@ static int RunContainerMouseRegression()
         network.HostGame(0, false, true, GameType::SURVIVAL->getId(), eMiniGameId_Any, 0, NULL);
         CHECK_MOUSE(network.IsInSession() && network.GetHostPlayer() != NULL);
         auto* server = new MinecraftServer();
+        gMinecraftServer = server;
         server->mSettings = new Settings();
         server->mLevels = arrayWithLength<ServerLevel*>(3, true);
         server->mPlayers = new PlayerList(server, NULL);
@@ -537,6 +788,7 @@ static int RunContainerMouseRegression()
                                                  54, 3, 128, false, 0, 0, 0);
         auto* serverLevel = new ServerLevel(server, boost::shared_ptr<LevelStorage>(new MockedLevelStorage()),
                                             new LevelData(serverSettings, L"Container test"), 0);
+        server->setLevel(0, serverLevel);
         auto serverPlayer = boost::shared_ptr<ServerPlayer>(new ServerPlayer(
             server, serverLevel, L"ContainerMouseCheck", new ServerPlayerGameMode(serverLevel, NULL)));
         auto* socket = new Socket(network.GetHostPlayer(), false, true);
@@ -603,7 +855,82 @@ static int RunContainerMouseRegression()
                 && serverPlayer->mInventory->getCarried()->isEmpty();
         }));
         CHECK_MOUSE(cursor() == 0 && count(a) == 64 && count(b) == 64);
-        std::puts("PASS: loopback client/server commits, server slot update, and rejected Creative prediction");
+
+        serverMenu->getSlot(storage)->set(stack(Item::byId(442), 1));
+        serverMenu->broadcastChanges();
+        CHECK_MOUSE(pump([&] { return menu->getSlot(storage)->getItem()->getItem() == Item::byId(442); }));
+        swapOrDrop(inv, SDL_SCANCODE_F);
+        CHECK_MOUSE(pump([&] {
+            return serverMenu->getSlot(storage)->getItem()->isEmpty() && count(storage) == 0
+                && serverPlayer->mInventory->getItem(Inventory::OFFHAND_SLOT)->getItem() == Item::byId(442)
+                && inventory->getItem(Inventory::OFFHAND_SLOT)->getItem() == Item::byId(442);
+        }));
+        serverMenu->getSlot(storage)->set(stack(Items::stick, 5));
+        serverMenu->broadcastChanges();
+        CHECK_MOUSE(pump([&] { return count(storage) == 5; }));
+        swapOrDrop(inv, SDL_SCANCODE_Q);
+        CHECK_MOUSE(pump([&] { return count(storage) == 4 && serverMenu->getSlot(storage)->getItem()->getCount() == 4; }));
+        key(SDL_SCANCODE_RCTRL, true);
+        swapOrDrop(inv, SDL_SCANCODE_Q);
+        key(SDL_SCANCODE_RCTRL, false);
+        CHECK_MOUSE(pump([&] {
+            return count(storage) == 0 && serverMenu->getSlot(storage)->getItem()->isEmpty();
+        }));
+
+        serverMenu->getSlot(a)->set(planks(3));
+        serverMenu->getSlot(b)->set(ItemInstance::EMPTY);
+        serverMenu->getSlot(c)->set(planks(3));
+        serverMenu->getSlot(hotbar)->set(stack(Items::stick, 52));
+        serverMenu->broadcastChanges();
+        CHECK_MOUSE(pump([&] { return count(a) == 3 && count(c) == 3 && count(outputIndex) == 4; }));
+        key(SDL_SCANCODE_LSHIFT, true);
+        click(result);
+        key(SDL_SCANCODE_LSHIFT, false);
+        tick();
+        CHECK_MOUSE(pump([&] {
+            return count(hotbar) == 64 && count(a) == 0 && count(c) == 0 && count(outputIndex) == 0
+                && serverMenu->getSlot(hotbar)->getItem()->getCount() == 64
+                && serverMenu->getSlot(a)->getItem()->isEmpty() && serverMenu->getSlot(c)->getItem()->isEmpty()
+                && serverMenu->getSlot(outputIndex)->getItem()->isEmpty() && serverMenu->isSynched(serverPlayer);
+        }));
+        std::puts("PASS: loopback server counts after QuickCraft, slot updates, offhand, drop and repeat crafting");
+
+        const BlockPos signPos(1, 75, 1);
+        serverLevel->getChunkSource()->create(0, 0);
+        CHECK_MOUSE(serverLevel->setBlockAndUpdate(signPos.below(), Blocks::stone->defaultBlockState()));
+        CHECK_MOUSE(serverLevel->setBlockAndUpdate(signPos, Blocks::standing_sign->defaultBlockState()));
+        minecraft->mLevel->setChunkVisible(0, 0, true, false);
+        CHECK_MOUSE(minecraft->mLevel->getBlockState(signPos)->getBlock() == Blocks::standing_sign);
+        const auto sign = boost::shared_ptr<SignBlockEntity>(new SignBlockEntity());
+        minecraft->mLevel->setBlockEntity(signPos, sign);
+        CHECK_MOUSE(minecraft->mLevel->getBlockEntity(signPos) == sign);
+        sign->mMessages[0] = L"Public text line with excess characters";
+        sign->setCreatedPlayer(L"Private test UUID");
+        HitResult hit(Vec3::newTemp(1.5, 75.5, 1.5), Direction::UP, signPos);
+        auto* oldHit = minecraft->mHitResult;
+        minecraft->mHitResult = &hit;
+        CHECK_MOUSE(player->pickBlock(false, true));
+        minecraft->mHitResult = oldHit;
+        const auto plainSignData = [&](Inventory& target) {
+            const auto item = target.getSelected();
+            if (item->getItem() != Items::sign || !item->hasTag()
+                || !item->getTag()->contains(BlockItem::BLOCK_ENTITY_TAG, Tag::TAG_COMPOUND))
+                return false;
+            return true;
+        };
+        CHECK_MOUSE(plainSignData(*inventory));
+        CHECK_MOUSE(pump([&] { return plainSignData(*serverPlayer->mInventory); }));
+        serverPlayer->mContainerMenu->broadcastChanges();
+        CHECK_MOUSE(pump([&] { return plainSignData(*inventory); }));
+        for (auto target : {inventory, serverPlayer->mInventory})
+        {
+            CHECK_MOUSE(plainSignData(*target));
+            auto* tag = target->getSelected()->getTag()->getCompound(BlockItem::BLOCK_ENTITY_TAG);
+            CHECK_MOUSE(tag->size() == 4 && tag->getString(L"Text1") == L"Public text lin"
+                        && !tag->contains(L"uuid") && !tag->contains(L"x"));
+        }
+        gMinecraftServer = NULL;
+        std::puts("PASS: sign Pick Block preserves public text and excludes private data on the server");
     }
 
     reset(10);
@@ -640,6 +967,71 @@ static int RunContainerMouseRegression()
     CHECK_MOUSE(cursor() == 10);
     gesture(SDL_BUTTON_RIGHT, {}, outside);
     CHECK_MOUSE(cursor() == 9 && player->dropped->getCount() == 1);
+    if (table)
+    {
+        gConsoleUIController.CloseAllPlayersScenes(true);
+        for (int frame = 0; frame < 12; ++frame)
+        {
+            g_pInput->Tick();
+            gConsoleUIController.tick();
+            gConsoleUIController.CheckMenuDisplayed();
+        }
+        minecraft->mGameModes[0]->setLocalMode(GameType::CREATIVE);
+        player->mAbilities.mInstabuild = true;
+        inventory->setCarried(ItemInstance::EMPTY);
+        CHECK_MOUSE(gApp.LoadCreativeMenu(0, player, true));
+        scene = dynamic_cast<UIScene_CreativeMenu*>(gConsoleUIController.FindScene(EUIScene_CreativeMenu));
+        CHECK_MOUSE(scene != NULL);
+        menu = player->mContainerMenu;
+        scene->tick();
+        tick();
+        const auto source = point(UI::ESceneSection_CreativeSelector, 0);
+        const int selector = slotIndex(UI::ESceneSection_CreativeSelector, 0);
+        const auto sample = menu->getSlot(selector)->getItem()->copy();
+        CHECK_MOUSE(!sample->isEmpty());
+        swapOrDrop(source, SDL_SCANCODE_1);
+        CHECK_MOUSE(inventory->getItem(0)->sameItem(sample)
+                    && inventory->getItem(0)->getCount() == sample->getMaxStackSize());
+        capture("13-creative-number");
+        key(SDL_SCANCODE_C, true);
+        tap(SDL_SCANCODE_2);
+        key(SDL_SCANCODE_C, false);
+        tick();
+        inventory->setItem(0, ItemInstance::EMPTY);
+        key(SDL_SCANCODE_X, true);
+        tap(SDL_SCANCODE_2);
+        key(SDL_SCANCODE_X, false);
+        tick();
+        CHECK_MOUSE(inventory->getItem(0)->sameItem(sample)
+                    && inventory->getItem(0)->getCount() == sample->getMaxStackSize());
+        capture("14-creative-hotbar-restored");
+        const auto creativeHotbar = point(UI::ESceneSection_CreativeHotbar, 0);
+        swapOrDrop(creativeHotbar, SDL_SCANCODE_Q);
+        CHECK_MOUSE(inventory->getItem(0)->getCount() == sample->getMaxStackSize() - 1);
+        std::puts("PASS: Creative catalog number key, hotbar save/load and drop");
+
+        gConsoleUIController.CloseAllPlayersScenes(true);
+        g_pInput->SetMenuDisplayed(0, false);
+        g_pInput->SetContainerPointerTarget(NULL);
+        setFocus(true);
+        key(SDL_SCANCODE_C, true);
+        g_pInput->Tick();
+        CHECK_MOUSE(!g_pInput->ConsumeCreativeCraftingPress(0));
+        tap(SDL_SCANCODE_3);
+        g_pInput->Tick();
+        int slot = -1;
+        int wheel = 0;
+        C_4JInput::ContainerPointerEvent::Phase action;
+        CHECK_MOUSE(g_pInput->ConsumeHotbarInput(0, &slot, &wheel, &action) && slot == 2 && wheel == 0
+                    && action == C_4JInput::ContainerPointerEvent::SaveHotbar);
+        key(SDL_SCANCODE_C, false);
+        g_pInput->Tick();
+        CHECK_MOUSE(!g_pInput->ConsumeCreativeCraftingPress(0));
+        tap(SDL_SCANCODE_C);
+        g_pInput->Tick();
+        CHECK_MOUSE(g_pInput->ConsumeCreativeCraftingPress(0));
+        std::puts("PASS: Creative world chord waits for digit without opening the catalogue");
+    }
     if (!table)
     {
         inventory->setCarried(stack(Items::stick, 10));

@@ -54,6 +54,10 @@
 #include "game/core/Direction.hpp"
 #include "game/core/DyeColor.hpp"
 #include "game/core/EquipmentSlot.hpp"
+#include "game/network/ServerboundPlayerActionPacket.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcCreativeHotbars.hpp"
+#endif
 #include "game/core/DefaultVertexFormat.hpp"
 #include "game/core/DispenserBootstrap.hpp"
 #include "game/item/ShieldItem.hpp"
@@ -1732,13 +1736,24 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
 #if LCE_PLATFORM_PC
                 int hotbarSlot;
                 int hotbarSteps;
-                if (g_pInput->ConsumeHotbarInput(playerIdx, &hotbarSlot, &hotbarSteps)
+                using PointerEvent = C_4JInput::ContainerPointerEvent;
+                PointerEvent::Phase hotbarAction;
+                if (g_pInput->ConsumeHotbarInput(playerIdx, &hotbarSlot, &hotbarSteps, &hotbarAction)
                     && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemLeft)
                     && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemRight))
                 {
                     if (hotbarSlot >= 0)
                     {
-                        mPlayer->mInventory->m_selected = hotbarSlot;
+#if !LCE_PLATFORM_SWITCH
+                        if (mPlayer->mAbilities.mInstabuild && mGameMode->isCreative()
+                            && hotbarAction == PointerEvent::SaveHotbar)
+                            PcCreativeHotbars::save(playerIdx, hotbarSlot, *mPlayer->mInventory);
+                        else if (mPlayer->mAbilities.mInstabuild && mGameMode->isCreative()
+                                 && hotbarAction == PointerEvent::LoadHotbar)
+                            PcCreativeHotbars::restore(playerIdx, hotbarSlot, *mPlayer->mInventory, *mGameMode);
+                        else
+#endif
+                            mPlayer->mInventory->m_selected = hotbarSlot;
                     }
                     else
                     {
@@ -1754,8 +1769,26 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
 #endif
 
                 bool pickBlock = g_pInput->ButtonDown(playerIdx, EControllerActions_PickBlock);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                const bool keyboard = g_pInput->UsesKeyboard(playerIdx);
+                const bool worldInput = !gConsoleUIController.GetMenuDisplayed(playerIdx) && !mPlayer->isSpectator();
+                if (keyboard)
+                {
+                    pickBlock = worldInput && !mPlayer->isUsingItem()
+                                && g_pInput->ButtonPressed(playerIdx, EControllerActions_PickBlock, 0);
+                    if (pickBlock)
+                        mPlayer->pickBlock(false, g_pInput->PickBlockIncludesData(playerIdx));
+                }
+                else
+#endif
                 if (pickBlock)
                     mPlayer->handleMouseClick(2);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                if (keyboard && worldInput && mPlayer->mPacketListener != NULL && !InMiniGame(eMiniGameId_Any, true)
+                    && g_pInput->ButtonPressed(playerIdx, EControllerActions_SwapOffhand, 0))
+                    mPlayer->mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundPlayerActionPacket(
+                        ServerboundPlayerActionPacket::SWAP_ITEM_WITH_OFFHAND, BlockPos::ZERO, Direction::DOWN, 0)));
+#endif
 
                 if (mPlayer->isUsingItem())
                 {
@@ -1918,7 +1951,13 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                     && mGameMode->isInputAllowed(EControllerActions_Drop)
                     && !gConsoleUIController.GetMenuDisplayed(playerIdx))
                 {
-                    mPlayer->drop();
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                    if (keyboard && g_pInput->DropIncludesStack(playerIdx) && mPlayer->mPacketListener != NULL)
+                        mPlayer->mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundPlayerActionPacket(
+                            ServerboundPlayerActionPacket::DROP_ALL_ITEMS, BlockPos::ZERO, Direction::DOWN, 0)));
+                    else
+#endif
+                        mPlayer->drop();
                 }
 
                 int touchX = 0;
@@ -2442,8 +2481,14 @@ void Minecraft::run_middle()
         if (g_pInput->ButtonPressed(i, EControllerActions_Action,
                                     GameSettings::GetInputButton(i, true, EControllerActions_Action)))
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Action;
-        if (g_pInput->ButtonPressed(i, EControllerActions_Crafting,
-                                    GameSettings::GetInputButton(i, true, EControllerActions_Crafting)))
+        bool craftingPressed = g_pInput->ButtonPressed(i, EControllerActions_Crafting,
+                                                      GameSettings::GetInputButton(i, true, EControllerActions_Crafting));
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        const bool creativeCraftingPressed = g_pInput->ConsumeCreativeCraftingPress(i);
+        if (g_pInput->UsesKeyboard(i) && mLocalPlayers[i]->mAbilities.mInstabuild)
+            craftingPressed = creativeCraftingPressed;
+#endif
+        if (craftingPressed)
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Crafting;
         if (g_pInput->ButtonPressed(i, EControllerActions_Pause, 0) && !TutorialTakesBack(i))
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Pause;

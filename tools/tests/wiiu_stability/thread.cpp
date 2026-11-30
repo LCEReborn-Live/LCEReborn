@@ -110,6 +110,14 @@ void RunNetTests();
 
 int main()
 {
+    C4JEventImpl longWait(C4JEvent::Mode1);
+    std::thread signal([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        longWait.Set();
+    });
+    assert(longWait.WaitForSignal(4000) == C4JEvent::WaitSignalled);
+    signal.join();
+
     for (int i = 0; i < 150; ++i)
     {
         C4JEventImpl gate(C4JEvent::Mode1);

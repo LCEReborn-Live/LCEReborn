@@ -447,13 +447,17 @@ bool ValidProfile(int profile)
 
 void CStorage::ReadFromProfile(int profile, int value)
 {
-    if (!m_profileStorageReady || !ValidProfile(profile) || m_profileReadState[profile].state != ProfileIdle)
+    if (!ValidProfile(profile) || m_profileReadState[profile].state != ProfileIdle)
         return;
     auto& read = m_profileReadState[profile];
     read.value = value;
     read.filename = GetOptionsFilename(profile);
-    if (read.filename.empty())
+    if (!m_profileStorageReady || read.filename.empty())
+    {
+        if (m_optionsDataCallback != NULL)
+            m_optionsDataCallback(m_optionsDataContext, profile, 0, C4JStorage::eOptions_Callback_Read_Fail);
         return;
+    }
     read.state = ReadQueued;
 }
 
@@ -752,7 +756,7 @@ void CStorage::TickOptions()
 int CStorage::IsOptionsWriteInProgress()
 {
     for (int profile = 0; profile < 4; ++profile)
-        if (IsOptionsWriteInProgressOrPending(profile))
+        if (m_profileWriteState[profile].state == Writing)
             return 1;
     return 0;
 }
@@ -827,11 +831,17 @@ void CStorage::FinishSettingsWrites()
 {
     if (!m_profileStorageReady)
         return;
-    while (IsOptionsWriteInProgress())
+    const auto hasPendingWrite = [this] {
+        for (int profile = 0; profile < 4; ++profile)
+            if (IsOptionsWriteInProgressOrPending(profile))
+                return true;
+        return false;
+    };
+    while (hasPendingWrite())
     {
         ForceQueuedProfileWrites(-1);
         TickOptions();
-        if (IsOptionsWriteInProgress())
+        if (hasPendingWrite())
             Sleep(1);
     }
     FlushVideoSettings(true);

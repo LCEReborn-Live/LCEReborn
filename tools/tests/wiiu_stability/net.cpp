@@ -80,7 +80,7 @@ void RunNetTests()
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (!join.IsClosed() && std::chrono::steady_clock::now() < deadline)
             std::this_thread::yield();
-        assert(join.Error() == "Live join ticket failed (HTTP 409).");
+        assert(join.Error() == "Live join ticket: unexpected Live response (HTTP 409).");
         assert(request.cancelled());
         request = {};
         clockOffset = 0;

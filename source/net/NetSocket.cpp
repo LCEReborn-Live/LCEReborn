@@ -121,10 +121,10 @@ void CloseNative(NativeSocket socket)
     NsnSocketClose(socket);
 }
 
-void SetBlocking(NativeSocket socket, bool blocking)
+bool SetBlocking(NativeSocket socket, bool blocking)
 {
     int enabled = 1;
-    NsnSetSockOpt(socket, kSolSocket, blocking ? kSoBlocking : kSoNonBlocking, &enabled, sizeof(enabled));
+    return NsnSetSockOpt(socket, kSolSocket, blocking ? kSoBlocking : kSoNonBlocking, &enabled, sizeof(enabled)) == 0;
 }
 
 NativeAddress ToNative(const Address& address)
@@ -793,6 +793,13 @@ bool TcpSocket::Connect(const Address& address, int timeoutMs, const CancelFlag&
         error = "Couldn't configure the network socket.";
         return false;
     }
+#elif LCE_PLATFORM_WIIU
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        error = "Couldn't configure the network socket.";
+        return false;
+    }
 #else
     SetBlocking(socket, false);
 #endif
@@ -831,7 +838,7 @@ bool TcpSocket::Connect(const Address& address, int timeoutMs, const CancelFlag&
             return false;
         }
     }
-    // Switch BSD emulation can stall blocking reads and writes between threads.
+    // Console readers and writers share a transport and use readiness waits for backpressure.
 #if !LCE_PLATFORM_SWITCH && !LCE_PLATFORM_WIIU
     SetBlocking(socket, true);
 #endif
@@ -881,7 +888,12 @@ bool TcpSocket::Listen(unsigned short port, std::string& error, bool loopbackOnl
         return false;
     }
 #if LCE_PLATFORM_WIIU
-    SetBlocking(socket, false);
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        error = "Couldn't configure the listening socket.";
+        return false;
+    }
 #elif LCE_PLATFORM_SWITCH
     if (!SetNonblocking(socket))
     {
@@ -907,7 +919,11 @@ bool TcpSocket::Accept(int timeoutMs, TcpSocket& accepted, Address& peer)
         ::Sleep(timeoutMs);
         return false;
     }
-    SetBlocking(socket, false);
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        return false;
+    }
 #else
     if (!IsOpen() || !WaitFor((NativeSocket)m_handle, false, timeoutMs))
         return false;

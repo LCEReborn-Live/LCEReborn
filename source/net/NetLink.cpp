@@ -28,6 +28,21 @@ const size_t kMaxControlFrames = 256;
 const int kPartialFrameStallMs = 10000;
 const int kConnectTimeoutMs = 5000;
 const int kThreadStack = 0x10000;
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+const char* JoinTicketFailure(long status)
+{
+    switch (status)
+    {
+    case 0: return "HTTP transport or request queue";
+    case 401: return "Live authorization expired";
+    case 403: return "Live join refused";
+    case 404: return "host unavailable or private";
+    case 429: return "Live rate limit";
+    case 201: return "invalid ticket in successful response";
+    default: return "unexpected Live response";
+    }
+}
+#endif
 }
 
 int64_t NowMs()
@@ -413,8 +428,8 @@ void Link::ReadLoop()
                 if (finished)
                 {
                     if (ticket.empty())
-                        Fail(status == 0 ? "Could not obtain a Live join ticket (HTTP transport or request queue)."
-                            : "Live join ticket failed (HTTP " + std::to_string(status) + ").");
+                        Fail("Live join ticket: " + std::string(JoinTicketFailure(status))
+                            + " (HTTP " + std::to_string(status) + ").");
                     break;
                 }
                 const int64_t deadline = startedAt < 0 ? queueDeadline : startedAt + 16000;

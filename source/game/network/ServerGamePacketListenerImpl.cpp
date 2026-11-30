@@ -119,6 +119,9 @@
 #include "game/ui/AnvilMenu.hpp"
 #include "game/ui/BeaconMenu.hpp"
 #include "game/ui/InventoryMenu.hpp"
+#include "game/item/Recipes.hpp"
+#include "game/ui/CraftingMenu.hpp"
+#include "game/ui/FireworksMenu.hpp"
 #include "game/ui/MerchantMenu.hpp"
 #include "game/world/Level.hpp"
 #include "game/world/LevelData.hpp"
@@ -1623,6 +1626,33 @@ void ServerGamePacketListenerImpl::handleCraftItem(boost::shared_ptr<CraftItemPa
     if (packet->mStackedItems.empty() && packet->mItemIds.empty())
         return;
 
+    auto* menu = mPlayer->mContainerMenu;
+    if (!menu || !menu->stillValid(mPlayer))
+        return;
+    if (packet->mCraftType >= Recipes::eRecipeCategory_Reserved || packet->mStackedItems.size() > 64
+        || packet->mItemIds.size() > 9 || (!packet->mItemIds.empty() && !packet->mStackedItems.empty()))
+    {
+        mPlayer->refreshContainer(mPlayer->mContainerMenu);
+        return;
+    }
+    const bool atTable = dynamic_cast<CraftingMenu*>(menu) != NULL || dynamic_cast<FireworksMenu*>(menu) != NULL;
+    const auto category = static_cast<Recipes::ERecipeCategory>(packet->mCraftType);
+    auto* registry = Recipes::getInstance()->getRecipes(category);
+    auto* requirements = Recipes::getInstance()->getRecipeIngredientsArray(category);
+    for (const auto& request : packet->mStackedItems)
+    {
+        if (request.first < 0 || static_cast<size_t>(request.first) >= registry->size()
+            || (!atTable && requirements[request.first].requiresCraftingTable))
+        {
+            mPlayer->refreshContainer(menu);
+            return;
+        }
+    }
+    if (!atTable && packet->mItemIds.size() > 4)
+    {
+        mPlayer->refreshContainer(menu);
+        return;
+    }
     boost::shared_ptr<ItemInstance> craftedItem;
     if (packet->mStackedItems.size() == 1 && packet->mStackedItems[0].second == -1)
     {
@@ -1637,6 +1667,13 @@ void ServerGamePacketListenerImpl::handleCraftItem(boost::shared_ptr<CraftItemPa
         craftedItem = mPlayer->mGameMode->handleCustomCraftItem(packet->mItemIds, mPlayer);
     }
 
+    if (!craftedItem || craftedItem->isEmpty())
+    {
+        // A stale request must also correct the client's speculative inventory.
+        mPlayer->refreshContainer(mPlayer->mContainerMenu);
+        mPlayer->broadcastCarriedItem();
+        return;
+    }
     if (craftedItem->getItem() == Items::map)
     {
         std::vector<not_null_ptr<ItemInstance> > items;

@@ -293,64 +293,17 @@ void GameMode::OnMouseDown()
 void GameMode::RemoveRecipeItemsFromInventory(Recipe::INGREDIENTS_REQUIRED& ingredients, Inventory* inventory,
                                               not_null_ptr<ItemInstance> result, bool removeResult)
 {
-    for (int ingredient = 0; ingredient < ingredients.numIngredients; ++ingredient)
-    {
-        for (int count = 0; count < ingredients.itemCounts[ingredient]; ++count)
-        {
-            not_null_ptr<ItemInstance> resource = ItemInstance::EMPTY;
-            Item* item = Item::byId(ingredients.itemIds[ingredient]);
-            int auxValue = ingredients.auxValues[ingredient];
-            if (auxValue == 0 && item->getMaxDamage() > 0)
-                auxValue = -1;
-            if (item == Items::dye && auxValue >= DyeColor::BlackDye && auxValue < DyeColor::DyeItemDataCount
-                && inventory->getResourceItem(item, auxValue)->isEmpty())
-                auxValue = DyeColor::colorItemData(auxValue);
+    std::vector<ItemInstance*> items;
+    for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot) items.push_back(inventory->getItem(slot).get());
+    const auto plan = Recipe::allocate(ingredients.units, items);
+    if (!plan.complete) return;
+    std::vector<Item*> remainders;
+    for (int slot : plan.slots)
+        if (items[slot]->getItem()->hasCraftingRemainingItem())
+            remainders.push_back(items[slot]->getItem()->getCraftingRemainingItem());
+    for (int slot : plan.slots) inventory->removeItem(slot, 1);
+    for (Item* item : remainders) inventory->add(not_null_ptr<ItemInstance>(new ItemInstance(item)));
 
-            CompoundTag* tag = ingredients.itemTags[ingredient];
-            Item* consumedItem = NULL;
-            if (!result->isEmpty() && result->getItem() == item)
-            {
-                if (!removeResult)
-                {
-                    if (inventory->removeResourcesWithTags(result) != 1)
-                    {
-                        if (auxValue == -1)
-                            inventory->removeResource(item, false);
-                        else
-                            inventory->removeResource(item, auxValue, false);
-                    }
-                }
-                removeResult = false;
-            }
-            else
-            {
-                if (tag == NULL)
-                {
-                    if (auxValue == -1)
-                    {
-                        resource = inventory->getResourceItem(item);
-                        consumedItem = resource->getItem();
-                        inventory->removeResource(item, true);
-                    }
-                    else
-                    {
-                        resource = inventory->getResourceItem(item, auxValue);
-                        consumedItem = resource->getItem();
-                        inventory->removeResource(item, auxValue, true);
-                    }
-                }
-                else
-                {
-                    resource = inventory->getResourceItem(item, auxValue, tag);
-                    consumedItem = resource->getItem();
-                    inventory->removeResourcesWithTags(resource);
-                }
-            }
-
-            if (resource->isEmpty() && consumedItem != NULL && consumedItem->hasCraftingRemainingItem())
-                inventory->add(not_null_ptr<ItemInstance>(new ItemInstance(consumedItem->getCraftingRemainingItem())));
-        }
-    }
 }
 
 void GameMode::RemoveRecipeItemsFromInventory(Recipe::INGREDIENTS_REQUIRED& ingredients,
@@ -414,92 +367,131 @@ void GameMode::UpdateCraftAchievements(boost::shared_ptr<Player> player, not_nul
 not_null_ptr<ItemInstance> GameMode::handleCraftItem(int recipe, int category, boost::shared_ptr<Player> player)
 {
     Recipes* recipes = Recipes::getInstance();
-    Recipe::INGREDIENTS_REQUIRED& ingredients = recipes->getRecipeIngredientsArray(
-        static_cast<Recipes::ERecipeCategory>(category))[recipe];
-    not_null_ptr<ItemInstance> result = ingredients.recipe->assemble(boost::shared_ptr<CraftingContainer>());
-    bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
-    result->onCraftedBy(player->mLevel, player, result->getCount());
-
+    if (category < 0 || category >= Recipes::eRecipeCategory_Count) return ItemInstance::EMPTY;
+    const auto type = static_cast<Recipes::ERecipeCategory>(category);
+    if (recipe < 0 || recipe >= static_cast<int>(recipes->getRecipes(type)->size())) return ItemInstance::EMPTY;
+    Recipe::INGREDIENTS_REQUIRED& ingredients = recipes->getRecipeIngredientsArray(type)[recipe];
+    if (ingredients.units.empty()) return ItemInstance::EMPTY;
+    std::vector<ItemInstance*> inventory;
+    for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot)
+        inventory.push_back(player->mInventory->getItem(slot).get());
+    const Recipe::Allocation plan = Recipe::allocate(ingredients.units, inventory);
+    const bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
+    if (!plan.complete && !creativeDebug) return ItemInstance::EMPTY;
+    auto grid = ingredients.recipe->generateExpectedCraftSlots();
+    if (plan.complete)
+        for (unsigned int unit = 0; unit < plan.slots.size(); ++unit)
+        {
+            auto input = inventory[plan.slots[unit]]->copy();
+            input->setCount(1);
+            grid->setItem(ingredients.units[unit].gridSlot, input);
+        }
+    auto result = ingredients.recipe->assemble(grid);
+    if (result->isEmpty()) return ItemInstance::EMPTY;
+    // Allocation is complete before the first mutation. No recipe can create a
+    // result from a stale UI availability flag or partially consume inventory.
     if (!creativeDebug)
-        RemoveRecipeItemsFromInventory(ingredients, player->mInventory, ItemInstance::EMPTY, false);
-    if (!player->mInventory->add(result))
-        player->drop(result, false);
+    {
+        for (int slot : plan.slots) player->mInventory->removeItem(slot, 1);
+        auto remains = ingredients.recipe->getRemainingItems(grid);
+        for (unsigned int slot = 0; slot < remains.size(); ++slot)
+            if (!remains[slot]->isEmpty() && !player->mInventory->add(remains[slot]))
+                player->drop(remains[slot], false);
+    }
+    result->onCraftedBy(player->mLevel, player, result->getCount());
     UpdateCraftAchievements(player, result, eAward_None);
-    return result;
+    auto reported = result->copy();
+    if (!player->mInventory->add(result)) player->drop(result, false);
+    return reported;
 }
 
 boost::shared_ptr<ItemInstance> GameMode::handleStackedCraftItem(std::vector<std::pair<int, int> >& recipeStack,
                                                                  int category, boost::shared_ptr<Player> player)
 {
-    Recipe::INGREDIENTS_REQUIRED* ingredients = Recipes::getInstance()->getRecipeIngredientsArray(
-        static_cast<Recipes::ERecipeCategory>(category));
+    if (category != Recipes::eRecipeCategory_Banners || recipeStack.empty()
+        || recipeStack.size() > 64) return ItemInstance::EMPTY;
+    const auto type = static_cast<Recipes::ERecipeCategory>(category);
+    auto* registry = Recipes::getInstance()->getRecipes(type);
+    auto* ingredients = Recipes::getInstance()->getRecipeIngredientsArray(type);
+    boost::shared_ptr<Inventory> staged(new Inventory(player.get()));
+    staged->replaceWith_NONRECURSIVE(player->mInventory);
     not_null_ptr<ItemInstance> result = ItemInstance::EMPTY;
-    bool firstRecipe = true;
-
-    for (std::vector<std::pair<int, int> >::iterator it = recipeStack.begin(); it != recipeStack.end(); ++it)
+    const bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
+    bool first = true;
+    for (const auto& request : recipeStack)
     {
-        Recipe::INGREDIENTS_REQUIRED& required = ingredients[it->first];
-        not_null_ptr<ItemInstance> source = ItemInstance::EMPTY;
-        if (firstRecipe && it->second >= 0)
-        {
-            source = player->mInventory->getItem(it->second)->copy();
-            source->setCount(1);
-        }
-        else
-        {
-            source = result;
-        }
-
-        bool preserveSource = true;
+        if (request.first < 0 || request.first >= static_cast<int>(registry->size())
+            || request.second < -1 || request.second >= Inventory::INVENTORY_SIZE) return ItemInstance::EMPTY;
+        auto& required = ingredients[request.first];
+        if (required.units.empty()) return ItemInstance::EMPTY;
+        auto source = first && request.second >= 0 ? staged->getItem(request.second)->copy() : result;
+        if (first && request.second >= 0 && source->isEmpty()) return ItemInstance::EMPTY;
+        if (!source->isEmpty()) source->setCount(1);
+        auto grid = required.recipe->generateExpectedCraftSlots();
+        auto units = required.units;
+        int supplied = -1;
+        bool duplicate = false;
         if (!source->isEmpty())
         {
-            boost::shared_ptr<CraftingContainer> crafting = required.recipe->generateExpectedCraftSlots();
-            bool substituted = false;
-            for (unsigned int row = 0; row < 3 && !substituted; ++row)
+            int bannerUnits = 0;
+            for (const auto& unit : units)
+                if (!unit.choices.empty() && unit.choices[0].id == Item::getId(Items::banner)) ++bannerUnits;
+            duplicate = source->getItem() == Items::banner && bannerUnits == 2;
+            for (unsigned int i = 0; i < units.size(); ++i)
+                if (!units[i].choices.empty() && units[i].choices[0].id == Item::getId(source->getItem()))
+                { supplied = i; break; }
+            if (supplied < 0) return ItemInstance::EMPTY;
+            grid->setItem(units[supplied].gridSlot, source);
+            units.erase(units.begin() + supplied);
+            if (duplicate)
             {
-                for (unsigned int column = 0; column < 3; ++column)
-                {
-                    if (!crafting->getItem(row, column)->isEmpty()
-                        && crafting->getItem(row, column)->getItem() == source->getItem())
-                    {
-                        crafting->setItem(row + column * 3, source);
-                        substituted = true;
-                        break;
-                    }
-                }
+                // A copy consumes a blank banner of the same base colour and
+                // preserves the patterned source, including all its NBT.
+                for (auto& unit : units)
+                    if (unit.choices[0].id == Item::getId(Items::banner))
+                        unit.choices = {Recipe::Choice(Item::getId(Items::banner), source->getAuxValue())};
             }
-
-            result = required.recipe->assemble(crafting);
-            if (result->getItem() == Items::banner)
-            {
-                result = BannerRecipes::mAddPatternRecipe->assemble(crafting);
-                if (result->isEmpty())
-                {
-                    result = BannerRecipes::mDuplicateRecipe->assemble(crafting);
-                    const DyeColor* color = BannerBlockEntity::getBaseColor(source);
-                    result = not_null_ptr<ItemInstance>(BannerItem::makeBanner(color, NULL));
-                    BannerBlockEntity::addTags(result, color->getItemData(), NULL);
-                    preserveSource = false;
-                }
-            }
+            if (first && request.second >= 0 && !creativeDebug)
+                staged->removeItem(request.second, 1);
         }
-        else
+        std::vector<ItemInstance*> items;
+        for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot) items.push_back(staged->getItem(slot).get());
+        auto plan = Recipe::allocate(units, items);
+        if (!plan.complete && !creativeDebug) return ItemInstance::EMPTY;
+        if (plan.complete)
+            for (unsigned int unit = 0; unit < units.size(); ++unit)
+            {
+                auto input = items[plan.slots[unit]]->copy();
+                input->setCount(1);
+                grid->setItem(units[unit].gridSlot, input);
+            }
+        if (!source->isEmpty() && source->getItem() == Items::banner)
         {
-            result = required.recipe->assemble(boost::shared_ptr<CraftingContainer>());
+            Recipe* operation = duplicate ? static_cast<Recipe*>(BannerRecipes::mDuplicateRecipe)
+                                          : static_cast<Recipe*>(BannerRecipes::mAddPatternRecipe);
+            if (!operation->matches(grid, player->mLevel)) return ItemInstance::EMPTY;
+            result = operation->assemble(grid);
         }
-
-        bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
-        result->onCraftedBy(player->mLevel, player, result->getCount());
+        else result = required.recipe->assemble(grid);
+        if (result->isEmpty()) return ItemInstance::EMPTY;
         if (!creativeDebug)
-            RemoveRecipeItemsFromInventory(required, player->mInventory, firstRecipe ? source : result,
-                                           !firstRecipe || !preserveSource);
-        UpdateCraftAchievements(player, result, eAward_None);
-        firstRecipe = false;
+        {
+            for (int slot : plan.slots) staged->removeItem(slot, 1);
+            if (duplicate && !staged->add(source->copy())) return ItemInstance::EMPTY;
+            auto remains = required.recipe->getRemainingItems(grid);
+            for (unsigned int slot = 0; slot < remains.size(); ++slot)
+                if (!remains[slot]->isEmpty() && !staged->add(remains[slot])) return ItemInstance::EMPTY;
+        }
+        first = false;
     }
+    // Commit only after the entire chain has been validated on copies.
+    if (!creativeDebug) player->mInventory->replaceWith_NONRECURSIVE(staged);
+    result->onCraftedBy(player->mLevel, player, result->getCount());
+    UpdateCraftAchievements(player, result, eAward_None);
+    auto reported = result->copy();
+    if (!player->mInventory->add(result)) player->drop(result, false);
+    return reported;
 
-    if (!player->mInventory->add(result))
-        player->drop(result, false);
-    return result;
 }
 
 void GameMode::RemoveCustomRecipeItemsFromInventory(int slot, Inventory* inventory)
@@ -516,25 +508,39 @@ void GameMode::RemoveCustomRecipeItemsFromInventory(int slot, boost::shared_ptr<
 boost::shared_ptr<ItemInstance> GameMode::handleCustomCraftItem(std::vector<int>& slots,
                                                                 boost::shared_ptr<Player> player)
 {
+    if (slots.empty() || slots.size() > 9) return ItemInstance::EMPTY;
     boost::shared_ptr<CraftingContainer> crafting(new CraftingContainer(NULL, 3, 3));
-    for (unsigned int slot = 0; slot < slots.size(); ++slot)
-        crafting->setItem(slot, player->mInventory->getItem(slots[slot]));
-
-    not_null_ptr<ItemInstance> result = Recipes::getInstance()->getItemFor(crafting, player->mLevel, NULL,
-                                                                           Recipes::eRecipeCategory_Crafting);
-    bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
-    result->onCraftedBy(player->mLevel, player, result->getCount());
-    eAward award = Recipes::getInstance()->hasAchievementAttachedToRecipe(crafting, player->mLevel, NULL,
-                                                                          Recipes::eRecipeCategory_Crafting);
-
+    std::vector<int> used(Inventory::INVENTORY_SIZE, 0);
+    for (unsigned int cell = 0; cell < slots.size(); ++cell)
+    {
+        int slot = slots[cell];
+        if (slot == -1) continue;
+        if (slot < 0 || slot >= Inventory::INVENTORY_SIZE) return ItemInstance::EMPTY;
+        auto input = player->mInventory->getItem(slot);
+        if (input->isEmpty() || ++used[slot] > input->getCount()) return ItemInstance::EMPTY;
+        auto unit = input->copy();
+        unit->setCount(1);
+        crafting->setItem(cell, unit);
+    }
+    auto* recipes = Recipes::getInstance();
+    auto result = recipes->getItemFor(crafting, player->mLevel, NULL, Recipes::eRecipeCategory_Crafting);
+    if (result->isEmpty()) return ItemInstance::EMPTY;
+    auto remains = recipes->getRemainingItemsFor(crafting, player->mLevel, Recipes::eRecipeCategory_Crafting);
+    const auto award = recipes->hasAchievementAttachedToRecipe(crafting, player->mLevel, NULL,
+                                                               Recipes::eRecipeCategory_Crafting);
+    const bool creativeDebug = gApp.DebugSettingsOn() && (player->mDebugOptions & 0x4000) != 0;
     if (!creativeDebug)
     {
-        for (unsigned int slot = 0; slot < slots.size(); ++slot)
-            RemoveCustomRecipeItemsFromInventory(slots[slot], player->mInventory);
+        for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot)
+            if (used[slot]) player->mInventory->removeItem(slot, used[slot]);
+        for (unsigned int slot = 0; slot < remains.size(); ++slot)
+            if (!remains[slot]->isEmpty() && !player->mInventory->add(remains[slot]))
+                player->drop(remains[slot], false);
     }
-
-    if (!player->mInventory->add(result))
-        player->drop(result, false);
+    result->onCraftedBy(player->mLevel, player, result->getCount());
     UpdateCraftAchievements(player, result, award);
-    return result;
+    auto reported = result->copy();
+    if (!player->mInventory->add(result)) player->drop(result, false);
+    return reported;
+
 }

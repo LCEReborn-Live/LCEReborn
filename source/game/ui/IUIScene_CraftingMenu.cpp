@@ -1,6 +1,7 @@
 #include "game/ui/IUIScene_CraftingMenu.hpp"
 #include "game/core/StringIds.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <cwchar>
 
@@ -11,6 +12,7 @@
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/DyeColor.hpp"
+#include "game/core/ExtraStrings.hpp"
 #include "game/core/GameMode.hpp"
 #include "game/core/GameModeConstraints.hpp"
 #include "game/core/GameSettings.hpp"
@@ -31,6 +33,7 @@
 #include "game/item/ItemInstance.hpp"
 #include "game/item/Items.hpp"
 #include "game/item/Recipe.hpp"
+#include "game/item/LegacyCraftingLayout.hpp"
 #include "game/item/Recipes.hpp"
 #include "game/minigame/Tutorial.hpp"
 #include "game/ui/InventoryMenu.hpp"
@@ -46,6 +49,8 @@
 namespace
 {
 typedef std::pair<std::pair<int, CompoundTag*>, int> InventoryItemCount;
+
+
 }
 
 
@@ -66,12 +71,6 @@ IUIScene_CraftingMenu::IUIScene_CraftingMenu()
     m_currentTab = 0;
     m_horizontalSlot = 0;
     m_verticalColumn = 1;
-    for (int group = 0; group < 12; ++group)
-    {
-        m_recipeTable[group][0] = 0;
-        m_recipeTable[group][1] = 0;
-    }
-    std::memset(m_recipeTable, 0, sizeof(m_recipeTable));
     m_recipePage = 0;
     m_verticalSlots[0] = 0;
     m_currentGroup = 0;
@@ -105,8 +104,10 @@ int IUIScene_CraftingMenu::getCurrentGroup()
 
 int IUIScene_CraftingMenu::GetRecipeId(int group, int recipe)
 {
+    if (m_currentTab == 0)
+        return m_recipeFamilies[m_recipePage * m_horizontalSlotCount + group].recipes[recipe];
     if (m_currentTab == 2)
-        return m_recipeTable[m_currentGroup][2];
+        return m_specialRecipeFamilies[m_currentGroup].recipes[0];
     if (m_currentTab == 3)
     {
         if (m_currentGroup == 0)
@@ -121,18 +122,18 @@ int IUIScene_CraftingMenu::GetRecipeId(int group, int recipe)
             int index = 0;
             int recipeId;
             if (item->getItem() == Items::leatherHelmet)
-                recipeId = m_recipeTable[m_currentGroup][2];
+                recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[0];
             else if (item->getItem() == Items::leatherChestplate)
-                recipeId = m_recipeTable[m_currentGroup][3];
+                recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[1];
             else if (item->getItem() == Items::leatherLeggings)
-                recipeId = m_recipeTable[m_currentGroup][4];
+                recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[2];
             else if (item->getItem() == Items::leatherBoots)
-                recipeId = m_recipeTable[m_currentGroup][5];
+                recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[3];
             else
             {
                 if (item->getItem() == Items::leatherHorseArmor)
                     index = 4;
-                recipeId = m_recipeTable[m_currentGroup][index + 2];
+                recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[index];
             }
             return recipeId;
         }
@@ -147,17 +148,17 @@ int IUIScene_CraftingMenu::GetRecipeId(int group, int recipe)
         int index = 0;
         int recipeId;
         if (item->getItem() == Items::bed)
-            recipeId = m_recipeTable[m_currentGroup][m_customRecipeSlots[1] + 2];
+            recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[m_customRecipeSlots[1]];
         else
         {
             Block* block = Block::byItem(item->getItem());
             if (block != NULL && dynamic_cast<ShulkerBoxBlock*>(block) != NULL)
                 index = m_customRecipeSlots[1] + 16;
-            recipeId = m_recipeTable[m_currentGroup][index + 2];
+            recipeId = m_specialRecipeFamilies[m_currentGroup].recipes[index];
         }
         return recipeId;
     }
-    return m_recipeTable[group][recipe + 2];
+    return m_specialRecipeFamilies[group].recipes[recipe];
 }
 
 bool IUIScene_CraftingMenu::isSpinnerGroup()
@@ -182,9 +183,12 @@ bool IUIScene_CraftingMenu::isCustomRecipe()
 
 int IUIScene_CraftingMenu::GetRecipeCount(int group)
 {
-    if (m_currentTab == 2 || m_currentTab == 3)
-        return m_recipeTable[m_currentGroup][0];
-    return m_recipeTable[group][0];
+    if (m_currentTab == 0)
+        return group >= 0 && group < GetRecipeColumnCount()
+            ? static_cast<int>(m_recipeFamilies[m_recipePage * m_horizontalSlotCount + group].recipes.size()) : 0;
+    if (m_currentTab == 2 || m_currentTab == 3) group = m_currentGroup;
+    if (group < 0 || group >= static_cast<int>(m_specialRecipeFamilies.size())) return 0;
+    return static_cast<int>(m_specialRecipeFamilies[group].recipes.size());
 }
 
 int IUIScene_CraftingMenu::getCurrentVSlotCount()
@@ -752,8 +756,14 @@ void IUIScene_CraftingMenu::UpdateDescriptionText(bool show)
 void IUIScene_CraftingMenu::CheckRecipesAvailable()
 {
     UpdateMaintainedInventory();
-    int groupCount = 0;
-    std::memset(m_recipeTable, 0, sizeof(m_recipeTable));
+    const bool filter = m_currentTab == 0 && m_showCraftableOnly;
+    const int displayTab = m_currentTab == 0 ? getCurrentGroup() : -1;
+    const int selectedRecipe = displayTab >= 0 ? m_lastGroupRecipe[displayTab] : -1;
+    const auto previousFamilies = displayTab == m_recipeLayoutGroup ? m_recipeFamilies : std::vector<RecipeFamily>();
+    m_recipeLayoutGroup = displayTab;
+    m_recipeFamilies.clear();
+    m_specialRecipeFamilies.clear();
+    if (m_currentTab == 3) m_specialRecipeFamilies.resize(2);
     hideAllHSlots();
     if (m_player == NULL || m_player->mInventory == NULL)
         return;
@@ -765,8 +775,15 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
         static_cast<Recipes::ERecipeCategory>(m_currentTab));
     int recipeCount = static_cast<int>(recipes->size());
 
+    std::vector<ItemInstance*> inventory;
+    if (m_currentTab == 0)
+    {
+        for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot)
+            inventory.push_back(m_player->mInventory->getItem(slot).get());
+    }
     std::vector<InventoryItemCount> inventoryCounts;
-    std::vector<std::wstring>* ignoredTags = new std::vector<std::wstring>();
+    std::vector<std::wstring> ignoredTagNames;
+    auto* ignoredTags = &ignoredTagNames;
     ignoredTags->push_back(ItemInstance::TAG_ENCH);
     ignoredTags->push_back(ItemInstance::TAG_REPAIR_COST);
     ignoredTags->push_back(ItemInstance::TAG_OWNER_ID);
@@ -775,7 +792,7 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
     ignoredTags->push_back(ItemInstance::TAG_DISPLAY);
     ignoredTags->push_back(ItemInstance::TAG_NAME);
 
-    for (unsigned int slot = 0; slot < m_player->mInventory->m_items.size(); ++slot)
+    for (unsigned int slot = 0; m_currentTab != 0 && slot < m_player->mInventory->m_items.size(); ++slot)
     {
         if (m_player->mInventory->m_items[slot]->isEmpty())
             continue;
@@ -836,7 +853,6 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
         }
     }
 
-    int customRow = 0;
     std::vector<Recipe*>::iterator recipeIterator = recipes->begin();
     for (int index = 0; index < recipeCount; ++index, ++recipeIterator)
     {
@@ -847,7 +863,9 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
             ingredients.available[getPad()] = false;
             continue;
         }
-        if (recipe->getGroup() != getCurrentGroup())
+        const auto* layout = m_currentTab == 0 ? LegacyCraftingLayout::find(index) : NULL;
+        const int displayGroup = layout ? layout->tab : recipe->getGroup();
+        if (displayGroup != getCurrentGroup())
         {
             ingredients.available[getPad()] = false;
             continue;
@@ -858,9 +876,19 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
             continue;
         }
 
+        not_null_ptr<ItemInstance> resultItem = ingredients.recipe->assemble(boost::shared_ptr<CraftingContainer>());
+        bool available = false;
+        if (m_currentTab == 0)
+        {
+            const Recipe::Allocation plan = Recipe::allocate(ingredients.units, inventory);
+            available = !ingredients.units.empty() && plan.complete;
+            ingredients.missingSlotMask[getPad()] = plan.missing;
+            ingredients.available[getPad()] = available;
+        }
+        else
+        {
         ingredients.missingSlotMask[getPad()] = 0;
         bool* satisfied = new bool[ingredients.numIngredients];
-        not_null_ptr<ItemInstance> resultItem = ingredients.recipe->assemble(boost::shared_ptr<CraftingContainer>());
         for (int i = 0; i < ingredients.numIngredients; ++i)
         {
             satisfied[i] = false;
@@ -924,7 +952,7 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
                 continue;
 
             int missing = need - have;
-            for (int slot = 0; missing != 0; ++slot)
+            for (int slot = 0; missing != 0 && slot < 9; ++slot)
             {
                 unsigned int gridEntry = ingredients.craftingGrid[slot];
                 if ((gridEntry & 0xffffff) == static_cast<unsigned int>(ingredients.itemIds[i])
@@ -937,7 +965,7 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
             }
         }
 
-        bool available = true;
+        available = true;
         for (int i = 0; i < ingredients.numIngredients; ++i)
         {
             if (!satisfied[i])
@@ -947,54 +975,78 @@ void IUIScene_CraftingMenu::CheckRecipesAvailable()
             }
         }
         ingredients.available[getPad()] = available;
+        delete[] satisfied;
+        }
+        if (filter && !available)
+            continue;
 
         int baseItemType = recipe->mBaseItemType;
-        if (isCustomRecipe())
+        if (m_currentTab == 0)
+        {
+            // An unmapped future extension stays accessible in a final family.
+            // The audit test rejects missing mappings for the shipped registry.
+            const int key = layout ? layout->family : 12;
+            auto family = std::find_if(m_recipeFamilies.begin(), m_recipeFamilies.end(),
+                [key](const RecipeFamily& existing) { return existing.key == key; });
+            if (family == m_recipeFamilies.end())
+            {
+                m_recipeFamilies.push_back({key, {index}});
+            }
+            else
+            {
+                if (available && !required[family->recipes[family->preferredRow]].available[getPad()])
+                    family->preferredRow = static_cast<int>(family->recipes.size());
+                family->recipes.push_back(index);
+            }
+        }
+        else if (isCustomRecipe())
         {
             if (m_currentTab == 2)
-            {
-                m_recipeTable[customRow][2] = index;
-                ++m_recipeTable[customRow][0];
-                ++customRow;
-            }
+                m_specialRecipeFamilies.push_back({baseItemType, {index}});
             else if (static_cast<unsigned int>(baseItemType - 7) <= 3 || baseItemType == 60)
-            {
-                m_recipeTable[0][m_recipeTable[0][0] + 2] = index;
-                ++m_recipeTable[0][0];
-            }
+                m_specialRecipeFamilies[0].recipes.push_back(index);
             else if (baseItemType == 58 || baseItemType == 36)
-            {
-                m_recipeTable[1][m_recipeTable[1][0] + 2] = index;
-                ++m_recipeTable[1][0];
-            }
+                m_specialRecipeFamilies[1].recipes.push_back(index);
         }
-        else if (groupCount <= m_horizontalSlotCount)
+        else
         {
-            bool grouped = false;
-            if (baseItemType != 0 || isSpinnerGroup())
+            auto family = std::find_if(m_specialRecipeFamilies.begin(), m_specialRecipeFamilies.end(),
+                [baseItemType](const SpecialRecipeFamily& entry) { return entry.key == baseItemType; });
+            if (family != m_specialRecipeFamilies.end() && (baseItemType != 0 || isSpinnerGroup()))
+                family->recipes.push_back(index);
+            else
+                m_specialRecipeFamilies.push_back({baseItemType, {index}});
+        }
+    }
+
+    if (m_currentTab == 0)
+    {
+        std::sort(m_recipeFamilies.begin(), m_recipeFamilies.end(),
+            [](const RecipeFamily& a, const RecipeFamily& b) { return a.key < b.key; });
+        for (auto& family : m_recipeFamilies)
+        {
+            std::stable_sort(family.recipes.begin(), family.recipes.end(), [](int a, int b) {
+                const auto* x = LegacyCraftingLayout::find(a);
+                const auto* y = LegacyCraftingLayout::find(b);
+                return x && y ? x->vertical < y->vertical : x != NULL && y == NULL;
+            });
+            family.preferredRow = 0;
+            for (const auto& previous : previousFamilies)
             {
-                for (int group = 0; group < groupCount; ++group)
-                {
-                    if (m_recipeTable[group][1] != baseItemType)
-                        continue;
-                    if (m_recipeTable[group][0] <= 47)
-                    {
-                        m_recipeTable[group][m_recipeTable[group][0] + 2] = index;
-                        ++m_recipeTable[group][0];
-                    }
-                    grouped = true;
-                    break;
-                }
-            }
-            if (!grouped && groupCount < m_horizontalSlotCount)
-            {
-                m_recipeTable[groupCount][1] = baseItemType;
-                m_recipeTable[groupCount][m_recipeTable[groupCount][0] + 2] = index;
-                ++m_recipeTable[groupCount][0];
-                ++groupCount;
+                if (previous.key != family.key || previous.recipes.empty())
+                    continue;
+                const int id = previous.recipes[previous.preferredRow];
+                const auto found = std::find(family.recipes.begin(), family.recipes.end(), id);
+                if (found != family.recipes.end())
+                    family.preferredRow = static_cast<int>(found - family.recipes.begin());
+                break;
             }
         }
-        delete[] satisfied;
+    }
+    if (m_currentTab == 0)
+    {
+        RestoreFilteredSelection(selectedRecipe);
+        UpdateRecipeGroupText();
     }
 }
 
@@ -1033,11 +1085,13 @@ void IUIScene_CraftingMenu::UpdateHorizontalSlots()
             if (GetRecipeCount(slot) == 0)
                 return;
 
-            not_null_ptr<ItemInstance> item = ingredients[GetRecipeId(slot, 0)].recipe->assemble(
+            const int row = 0;
+            const int recipeId = GetRecipeId(slot, row);
+            not_null_ptr<ItemInstance> item = ingredients[recipeId].recipe->assemble(
                 boost::shared_ptr<CraftingContainer>());
             unsigned int flags = 0x1f;
             if (!GameSettings::IsDebugSettingEnabled(static_cast<eDebugSetting>(14), -1)
-                && (!ingredients[GetRecipeId(slot, 0)].available[getPad()]
+                && (!ingredients[recipeId].available[getPad()]
                     || (m_currentTab == 1 && !canAddMoreStacks())))
                 flags = 0x10;
             if (item->getItem() == Items::clock || item->getItem() == Items::compass)
@@ -1103,7 +1157,8 @@ void IUIScene_CraftingMenu::UpdateVerticalSlots()
 
         setShowCraftHSlot(m_horizontalSlot, false);
         int visibleSlots = getCurrentVSlotCount() > 2 ? 3 : 2;
-        for (int slot = 0; slot < visibleSlots; ++slot)
+        const bool twoResults = visibleSlots == 2;
+        for (int slot = twoResults ? 1 : 0; slot < 3; ++slot)
         {
             if (smallScreen && slot != 1)
                 continue;
@@ -1118,8 +1173,11 @@ void IUIScene_CraftingMenu::UpdateVerticalSlots()
                 flags = 0x10;
             if (item->getItem() == Items::clock || item->getItem() == Items::compass)
                 item->setAuxValue(0xff);
-            setCraftVSlotItem(getPad(), slot, item, flags);
-            updateVSlotPositions(visibleSlots, slot);
+            // The two-row movie shares the middle and upper item IDs with
+            // the three-row movie. Its second row uses the upper item ID.
+            const int movieSlot = twoResults ? 2 - slot : slot;
+            setCraftVSlotItem(getPad(), movieSlot, item, flags);
+            updateVSlotPositions(visibleSlots, movieSlot);
         }
         return;
     }
@@ -1295,6 +1353,10 @@ void IUIScene_CraftingMenu::DisplayIngredients()
         DisplayCustomRecipeIngredients(recipe);
         Recipe::INGREDIENTS_REQUIRED& required = ingredients[recipe];
         bool available = required.available[getPad()];
+        std::vector<ItemInstance*> allocationItems;
+        for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+            allocationItems.push_back(m_player->mInventory->getItem(i).get());
+        const auto allocation = Recipe::allocate(required.units, allocationItems);
         m_ingredientCount = required.numIngredients;
         not_null_ptr<ItemInstance> result = required.recipe->assemble(boost::shared_ptr<CraftingContainer>());
         if (available)
@@ -1328,6 +1390,10 @@ void IUIScene_CraftingMenu::DisplayIngredients()
         DisplayCustomRecipeIngredients(recipe);
         Recipe::INGREDIENTS_REQUIRED& required = ingredients[recipe];
         bool available = required.available[getPad()];
+        std::vector<ItemInstance*> allocationItems;
+        for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+            allocationItems.push_back(m_player->mInventory->getItem(i).get());
+        const auto allocation = Recipe::allocate(required.units, allocationItems);
         m_ingredientCount = required.numIngredients;
         not_null_ptr<ItemInstance> result = required.recipe->assemble(boost::shared_ptr<CraftingContainer>());
         if (available)
@@ -1362,6 +1428,10 @@ void IUIScene_CraftingMenu::DisplayIngredients()
         int recipe = GetRecipeId(m_horizontalSlot, verticalSlot);
         Recipe::INGREDIENTS_REQUIRED& required = ingredients[recipe];
         bool available = required.available[getPad()];
+        std::vector<ItemInstance*> allocationItems;
+        for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+            allocationItems.push_back(m_player->mInventory->getItem(i).get());
+        const auto allocation = Recipe::allocate(required.units, allocationItems);
         m_ingredientCount = required.numIngredients;
         for (int i = 0; i < required.numIngredients; ++i)
         {
@@ -1418,6 +1488,26 @@ void IUIScene_CraftingMenu::DisplayIngredients()
             else
                 descriptionId = item->getDescriptionId(-1);
 
+            bool missingIngredient = false;
+            if (m_currentTab == 0)
+            {
+                const unsigned int representative = static_cast<unsigned int>(itemId)
+                    | (static_cast<unsigned int>(required.auxValues[i]) << 24);
+                for (const auto& ingredient : required.units)
+                {
+                    if (static_cast<unsigned int>(required.craftingGrid[ingredient.gridSlot]) != representative)
+                        continue;
+                    missingIngredient |= (allocation.missing & (1 << ingredient.gridSlot)) != 0;
+                    if (ingredient.choices.size() <= 1)
+                        continue;
+                    if (itemId == Item::getId(Items::coal))
+                        descriptionId = IDS_LCE_COAL_OR_CHARCOAL;
+                    else if (itemId == Block::getId(Blocks::log) || itemId == Block::getId(Blocks::log2))
+                        descriptionId = IDS_LCE_COMPATIBLE_WOOD;
+                    else
+                        descriptionId = IDS_LCE_INGREDIENT_ALTERNATIVES;
+                }
+            }
             if (tag == NULL)
             {
                 setIngredientDescriptionText(i, L10N::GetString(descriptionId));
@@ -1446,7 +1536,7 @@ void IUIScene_CraftingMenu::DisplayIngredients()
                 auxValue = 0xff;
             item->setAuxValue(auxValue);
             setIngredientDescriptionItem(getPad(), i, item);
-            setIngredientDescriptionRedBox(i, false);
+            setIngredientDescriptionRedBox(i, missingIngredient);
         }
 
         not_null_ptr<ItemInstance> result = required.recipe->assemble(boost::shared_ptr<CraftingContainer>());
@@ -1490,6 +1580,14 @@ void IUIScene_CraftingMenu::DisplayIngredients()
                     item = m_accumulatedItem;
                 }
 
+                if (m_currentTab == 0)
+                    for (unsigned int unit = 0; unit < required.units.size(); ++unit)
+                        if (required.units[unit].gridSlot == gridIndex && allocation.slots[unit] >= 0)
+                        {
+                            item = allocationItems[allocation.slots[unit]]->copy();
+                            item->setCount(1);
+                            break;
+                        }
                 setIngredientSlotItem(getPad(), slot, item);
                 m_craftingContainer->setItem(slot, item);
                 if (!GameSettings::IsDebugSettingEnabled(static_cast<eDebugSetting>(14), -1)
@@ -1614,8 +1712,9 @@ void IUIScene_CraftingMenu::UpdateTooltips()
         }
         else
         {
+            const int filterTooltip = m_showCraftableOnly ? IDS_LCE_SHOW_ALL_RECIPES : IDS_LCE_SHOW_CRAFTABLE_RECIPES;
             gConsoleUIController.SetTooltips(getPad(), available ? IDS_TOOLTIPS_CREATE : -1, IDS_TOOLTIPS_EXIT,
-                                             IDS_TOOLTIPS_INFO, -1, -2, IDS_TOOLTIPS_TYPE, -2, IDS_TOOLTIPS_GROUP, -1,
+                                             IDS_TOOLTIPS_INFO, filterTooltip, -2, IDS_TOOLTIPS_TYPE, -2, IDS_TOOLTIPS_GROUP, -1,
                                              -1, -1, -1, -1, -1, -1, -1, false, false);
         }
         return;
@@ -1688,6 +1787,13 @@ void IUIScene_CraftingMenu::UpdateTooltips()
 
 void IUIScene_CraftingMenu::UpdateHighlight()
 {
+    if (m_currentTab == 0 && m_recipeLayoutGroup >= 0 && GetRecipeCount(m_horizontalSlot) > 0)
+    {
+        const int row = GetRecipeCount(m_horizontalSlot) > 1 ? m_verticalSlots[m_verticalColumn] : 0;
+        auto& family = m_recipeFamilies[m_recipePage * m_horizontalSlotCount + m_horizontalSlot];
+        m_lastGroupRecipe[m_recipeLayoutGroup] = family.recipes[row];
+        family.preferredRow = row;
+    }
     updateHighlightAndScrollPositions();
     bool hasSelection = getCurrentVSlotCount() != 0 || m_currentTab == 2 || m_currentTab == 3;
     if (!hasSelection)
@@ -1886,12 +1992,76 @@ const wchar_t* IUIScene_CraftingMenu::GetGroupNameText(int group)
 void IUIScene_CraftingMenu::refreshAllSlots()
 {
     CheckRecipesAvailable();
-    m_verticalSlots[0] = getCurrentVSlotMax();
-    m_verticalSlots[1] = 0;
-    m_verticalSlots[2] = 1;
+    if (m_currentTab != 0)
+        ResetRecipeVariant();
     gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
     UpdateSlotsAndHighlight();
-    setGroupText(GetGroupNameText(getCurrentGroup()));
+    UpdateRecipeGroupText();
+}
+
+int IUIScene_CraftingMenu::GetRecipeColumnCount() const
+{
+    if (m_currentTab != 0)
+        return m_horizontalSlotCount;
+    const int remaining = static_cast<int>(m_recipeFamilies.size()) - m_recipePage * m_horizontalSlotCount;
+    return std::max(0, std::min(remaining, m_horizontalSlotCount));
+}
+
+void IUIScene_CraftingMenu::ResetRecipeVariant(int row)
+{
+    m_verticalColumn = 1;
+    const int count = getCurrentVSlotCount();
+    if (row < 0)
+        row = m_currentTab == 0 && count > 0
+            ? m_recipeFamilies[m_recipePage * m_horizontalSlotCount + m_horizontalSlot].preferredRow : 0;
+    if (m_currentTab == 0 && count == 2 && !m_compactInventory
+        && (gRenderer->IsHiDef() || gRenderer->IsWidescreen()))
+    {
+        m_verticalColumn = row + 1;
+        m_verticalSlots[1] = 0;
+        m_verticalSlots[2] = 1;
+        return;
+    }
+    m_verticalSlots[0] = row > 0 ? row - 1 : getCurrentVSlotMax();
+    m_verticalSlots[1] = row;
+    m_verticalSlots[2] = m_currentTab != 0 || row + 1 < count ? row + 1 : 0;
+}
+
+void IUIScene_CraftingMenu::UpdateRecipeGroupText()
+{
+    if (m_currentTab == 0 && m_showCraftableOnly && m_recipeFamilies.empty())
+    {
+        setGroupText(L10N::GetString(IDS_LCE_NO_CRAFTABLE_RECIPES));
+        return;
+    }
+    std::wstring title = GetGroupNameText(getCurrentGroup());
+    if (m_currentTab == 0 && m_recipeFamilies.size() > static_cast<size_t>(m_horizontalSlotCount))
+    {
+        const int pageCount = (static_cast<int>(m_recipeFamilies.size()) - 1) / m_horizontalSlotCount + 1;
+        title += L" (" + std::to_wstring(m_recipePage + 1) + L"/" + std::to_wstring(pageCount) + L")";
+    }
+    setGroupText(title.c_str());
+}
+
+void IUIScene_CraftingMenu::RestoreFilteredSelection(int recipeId)
+{
+    for (int column = 0; recipeId >= 0 && column < static_cast<int>(m_recipeFamilies.size()); ++column)
+    {
+        const auto& recipes = m_recipeFamilies[column].recipes;
+        const auto found = std::find(recipes.begin(), recipes.end(), recipeId);
+        if (found != recipes.end())
+        {
+            m_recipePage = column / m_horizontalSlotCount;
+            m_horizontalSlot = column % m_horizontalSlotCount;
+            ResetRecipeVariant(static_cast<int>(found - recipes.begin()));
+            return;
+        }
+    }
+    const int last = std::max(0, static_cast<int>(m_recipeFamilies.size()) - 1);
+    const int column = std::min(last, m_recipePage * m_horizontalSlotCount + m_horizontalSlot);
+    m_recipePage = column / m_horizontalSlotCount;
+    m_horizontalSlot = column % m_horizontalSlotCount;
+    ResetRecipeVariant();
 }
 
 void IUIScene_CraftingMenu::ClearCustomRecipeIngredients()
@@ -2351,6 +2521,7 @@ void IUIScene_CraftingMenu::UpdateHTab()
     }
     m_verticalColumn = 1;
     m_horizontalSlot = 0;
+    m_recipePage = 0;
     UpdateTabs(false);
     refreshAllSlots();
 }
@@ -2470,8 +2641,8 @@ void IUIScene_CraftingMenu::CraftCurrentItem()
         Recipe::INGREDIENTS_REQUIRED& required = ingredients[recipe];
         if (GameSettings::IsDebugSettingEnabled(static_cast<eDebugSetting>(14), -1) || required.available[getPad()])
         {
-            minecraft->mGameModes[getPad()]->handleCraftItem(recipe, m_currentTab, m_player);
-            gConsoleUIController.PlayUISFX(SoundEvents::UI_CRAFT);
+            const auto crafted = minecraft->mGameModes[getPad()]->handleCraftItem(recipe, m_currentTab, m_player);
+            gConsoleUIController.PlayUISFX(crafted->isEmpty() ? SoundEvents::UI_CRAFT_FAIL : SoundEvents::UI_CRAFT);
             if (isSpinnerGroup())
                 refreshBaseItemSlots(ItemInstance::EMPTY);
             CheckRecipesAvailable();
@@ -2501,17 +2672,24 @@ void IUIScene_CraftingMenu::CraftCurrentItem()
     unsigned int gridSlots = m_craftingMode == 0 ? 4 : 9;
     for (unsigned int slot = 0; slot < gridSlots; ++slot)
     {
-        int ingredient = GetCustomIngredientIndex(m_craftingContainer->getItem(slot));
-        if (ingredient >= 0)
+        auto item = m_craftingContainer->getItem(slot);
+        if (item->isEmpty())
+            continue;
+        const int ingredient = GetCustomIngredientIndex(item);
+        if (ingredient < 0)
         {
-            customIngredients.push_back(ingredient);
-            GameMode::RemoveCustomRecipeItemsFromInventory(ingredient, m_maintainedInventory);
+            gConsoleUIController.PlayUISFX(SoundEvents::UI_CRAFT_FAIL);
+            HandleInventoryUpdated();
+            return;
         }
+        customIngredients.push_back(ingredient);
+        GameMode::RemoveCustomRecipeItemsFromInventory(ingredient, m_maintainedInventory);
     }
     not_null_ptr<ItemInstance> selected =
         minecraft->mGameModes[getPad()]->handleCustomCraftItem(customIngredients, m_player)->copy();
-    selected->setCount(1);
-    gConsoleUIController.PlayUISFX(SoundEvents::UI_CRAFT);
+    if (!selected->isEmpty())
+        selected->setCount(1);
+    gConsoleUIController.PlayUISFX(selected->isEmpty() ? SoundEvents::UI_CRAFT_FAIL : SoundEvents::UI_CRAFT);
     refreshBaseItemSlots(selected);
     CheckRecipesAvailable();
     UpdateSlotsAndHighlight();
@@ -2534,6 +2712,7 @@ void IUIScene_CraftingMenu::UpdateVTab()
     }
     m_verticalColumn = 1;
     m_horizontalSlot = 0;
+    m_recipePage = 0;
     UpdateTabs(true);
     refreshAllSlots();
     if (m_currentTab == 2)
@@ -2593,37 +2772,49 @@ void IUIScene_CraftingMenu::NavTabDown()
 
 void IUIScene_CraftingMenu::ItemScrollRight()
 {
-    int previousSlot = m_horizontalSlot;
-    m_horizontalSlot++;
-    if (m_horizontalSlot >= m_horizontalSlotCount)
-        m_horizontalSlot = 0;
-    m_verticalColumn = 1;
-    m_verticalSlots[0] = getCurrentVSlotMax();
-    m_verticalSlots[1] = 0;
-    m_verticalSlots[2] = 1;
-    if (m_currentTab == 2 || m_currentTab == 3)
-        m_verticalSlots[1] = m_customRecipeSlots[m_horizontalSlot];
-    UpdateVerticalSlots();
-    UpdateHighlight();
-    if (!isCustomRecipe() && GetRecipeCount(previousSlot) > 0)
-        setShowCraftHSlot(previousSlot, true);
-    gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
+    ScrollRecipeColumn(1);
 }
 
 void IUIScene_CraftingMenu::ItemScrollLeft()
 {
-    if (m_horizontalSlotCount == 0)
+    ScrollRecipeColumn(-1);
+}
+
+void IUIScene_CraftingMenu::ScrollRecipeColumn(int direction)
+{
+    const int count = GetRecipeColumnCount();
+    if (count == 0)
+        return;
+    if (m_currentTab == 0)
+    {
+        const int total = static_cast<int>(m_recipeFamilies.size());
+        const int next = (m_recipePage * m_horizontalSlotCount + m_horizontalSlot + direction + total) % total;
+        const int page = next / m_horizontalSlotCount;
+        if (page != m_recipePage)
+        {
+            m_recipePage = page;
+            m_horizontalSlot = next % m_horizontalSlotCount;
+            hideAllHSlots();
+            ResetRecipeVariant();
+            UpdateSlotsAndHighlight();
+            UpdateRecipeGroupText();
+            gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
+            return;
+        }
+    }
+    SelectRecipeColumn((m_horizontalSlot + direction + count) % count);
+}
+
+void IUIScene_CraftingMenu::SelectRecipeColumn(int column)
+{
+    if (column < 0 || column >= GetRecipeColumnCount() || column == m_horizontalSlot)
         return;
 
-    int previousSlot = m_horizontalSlot;
-    if (m_horizontalSlot == 0)
-        m_horizontalSlot = m_horizontalSlotCount - 1;
-    else
-        m_horizontalSlot--;
-    m_verticalColumn = 1;
-    m_verticalSlots[0] = getCurrentVSlotMax();
-    m_verticalSlots[1] = 0;
-    m_verticalSlots[2] = 1;
+    const int previousSlot = m_horizontalSlot;
+    if (m_currentTab == 0 && GetRecipeCount(previousSlot) > 0)
+        m_recipeFamilies[m_recipePage * m_horizontalSlotCount + previousSlot].preferredRow = m_verticalSlots[m_verticalColumn];
+    m_horizontalSlot = column;
+    ResetRecipeVariant();
     if (m_currentTab == 2 || m_currentTab == 3)
         m_verticalSlots[1] = m_customRecipeSlots[m_horizontalSlot];
     UpdateVerticalSlots();
@@ -2765,8 +2956,13 @@ bool IUIScene_CraftingMenu::handleKeyDown(int pad, int key, bool repeat)
         }
         handled = true;
         break;
-    case 3:
-        if (!isCustomRecipe())
+    case EControllerActions_MenuY:
+        if (m_currentTab == 0)
+        {
+            m_showCraftableOnly = !m_showCraftableOnly;
+            refreshAllSlots();
+        }
+        else if (!isCustomRecipe())
         {
             if (isDuplicateItem() && !m_duplicateItemSlots.empty())
             {

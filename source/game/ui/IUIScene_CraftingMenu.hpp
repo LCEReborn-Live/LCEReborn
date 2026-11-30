@@ -123,15 +123,38 @@ public:
     virtual void SetHTabItem(int tab, not_null_ptr<ItemInstance> item) = 0;
 
 protected:
+    int GetRecipeColumnCount() const;
+    void ResetRecipeVariant(int row = -1);
+    void SelectRecipeColumn(int column);
+    void UpdateRecipeGroupText();
+    void ScrollRecipeColumn(int direction);
+    void RestoreFilteredSelection(int recipeId);
+
     static int m_craftingTabOrder2x2[4];
     static int m_craftingTabOrder3x3[4];
     static int m_groupMap2x2[5][7];
     static int m_groupMap3x3[5][7];
 
-    int m_recipeTable[12][50];
+    struct RecipeFamily
+    {
+        int key;
+        std::vector<int> recipes;
+        int preferredRow = 0;
+    };
+
+    struct SpecialRecipeFamily
+    {
+        int key;
+        std::vector<int> recipes;
+    };
+    std::vector<SpecialRecipeFamily> m_specialRecipeFamilies;
+    std::vector<RecipeFamily> m_recipeFamilies;
+    int m_recipeLayoutGroup = -1;
+    int m_lastGroupRecipe[7] = {-1, -1, -1, -1, -1, -1, -1};
     int m_horizontalSlot;
     int m_verticalColumn;
     int m_recipePage;
+    bool m_showCraftableOnly = false;
     int m_craftingMode;
     boost::shared_ptr<Player> m_player;
     int m_currentGroup;
@@ -167,7 +190,7 @@ protected:
     int m_ingredientCount;
     bool m_tabsDirty;
     bool m_compactInventory;
-    wchar_t m_ingredientDescriptionText[128][5];
+    wchar_t m_ingredientDescriptionText[9][128];
     int m_currentTab;
     eTutorial_State m_previousTutorialState;
 };

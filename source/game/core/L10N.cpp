@@ -55,6 +55,18 @@ const wchar_t* ExtraString(int id)
 
     switch (id)
     {
+    case IDS_LCE_SHOW_CRAFTABLE_RECIPES:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Только доступные" : L"Only Craftable";
+    case IDS_LCE_SHOW_ALL_RECIPES:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Все рецепты" : L"Show All Recipes";
+    case IDS_LCE_NO_CRAFTABLE_RECIPES:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Нет доступных рецептов" : L"No Craftable Recipes";
+    case IDS_LCE_COMPATIBLE_WOOD:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Подходящая древесина" : L"Compatible wood";
+    case IDS_LCE_COAL_OR_CHARCOAL:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Уголь или древесный уголь" : L"Coal or charcoal";
+    case IDS_LCE_INGREDIENT_ALTERNATIVES:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Есть заменители" : L"Alternatives available";
     case IDS_LCE_PILLAGER:
         return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Разбойник" : L"Pillager";
     case IDS_LCE_BAD_OMEN:

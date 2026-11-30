@@ -1,5 +1,6 @@
 #include "game/item/Recipes.hpp"
 #include "game/item/SignItem.hpp"
+#include "game/data/CompoundTag.hpp"
 #include "game/world/block/DecorativeStone.hpp"
 
 #include <array>
@@ -558,8 +559,8 @@ Recipes::Recipes()
     addShapedRecipe(new ItemInstance(Blocks::grindstone), L"ssciczctg", L"STS", L"W W",
                     L'S', Items::stick, L'T', new ItemInstance(Blocks::stone_slab, 1, StoneSlabBlock::Variant::STONE->getData()),
                     L'W', Blocks::planks, L'S');
-    addShapedRecipe(new ItemInstance(Blocks::barrel), L"sssctctg", L"PSP", L"P P", L"PSP",
-                    L'P', Blocks::planks, L'S', Blocks::wooden_slab, L'S');
+    addShapedRecipe(new ItemInstance(Blocks::barrel), L"ssscictg", L"PSP", L"P P", L"PSP",
+                    L'P', Items::stick, L'S', Blocks::wooden_slab, L'S');
     addShapedRecipe(new ItemInstance(Blocks::stonecutter), L"ssciczg", L" I ", L"SSS", L'I', Items::ironIngot,
                     L'S', new ItemInstance(Blocks::stone, 1, StoneBlock::Variant::STONE->getData()), L'S');
     addShapedRecipe(new ItemInstance(Blocks::smithing_table), L"ssscictg", L"II", L"WW", L"WW",
@@ -630,6 +631,106 @@ Recipes::Recipes()
     addShapelessRecipe(new ItemInstance(Items::dye, 1, DyeColor::BlueDye), L"zg",
                        new ItemInstance(Blocks::red_flower, 1, FlowerBlock::Flower::CORNFLOWER->getData()), L'D');
 
+    // PS4's renewable packed ice was added after the Wii U recipe base.
+    // Append so every existing packet index keeps its original meaning.
+    addShapedRecipe(new ItemInstance(Blocks::packed_ice), L"sssctg", L"###", L"###", L"###",
+                    L'#', Blocks::ice, L'D');
+
+    // Retain every registry index (including legacy aliases) for wire stability.
+    // Only canonical entries are displayed. Their alternatives are understood by
+    // both manual matching and the assisted allocation/consumption path.
+    std::vector<Recipe::Choice> woodChoices;
+    for (Block* wood : smokerWoods())
+        woodChoices.push_back(Recipe::Choice(Item::getId(Item::byBlock(wood))));
+    std::vector<Recipe::Choice> campfireChoices = woodChoices;
+    for (int species = 0; species < 6; ++species)
+        campfireChoices.push_back(Recipe::Choice(Item::getId(Item::byBlock(
+            Block::byId(BlockId::STRIPPED_WOOD_FIRST + species)))));
+    bool smokerSeen = false, campfireSeen = false;
+    bool planksSeen[6] = {};
+    for (Recipe* recipe : mRecipes[eRecipeCategory_Crafting])
+    {
+        if (!recipe->displayInSimpleCrafting()) continue;
+        ItemInstance* output = recipe->getResultItem();
+        if (output == NULL || output->isEmpty()) continue;
+        Block* block = Block::byItem(output->getItem());
+        if (block == Blocks::smoker || block == Blocks::campfire)
+        {
+            bool& seen = block == Blocks::smoker ? smokerSeen : campfireSeen;
+            recipe->mDisplayInSimpleCrafting = !seen;
+            if (!seen)
+            {
+                recipe->replaceIngredient(Item::getId(Item::byBlock(Blocks::log)), -1,
+                    block == Blocks::smoker ? woodChoices : campfireChoices);
+                if (block == Blocks::campfire)
+                    recipe->replaceIngredient(Item::getId(Items::coal), 0,
+                        {Recipe::Choice(Item::getId(Items::coal), 0), Recipe::Choice(Item::getId(Items::coal), 1)});
+            }
+            seen = true;
+        }
+        else if (block == Blocks::planks && output->getCount() == 4)
+        {
+            int species = output->getAuxValue();
+            if (species < 0 || species >= 6) continue;
+            recipe->mDisplayInSimpleCrafting = !planksSeen[species];
+            if (!planksSeen[species])
+            {
+                int log = Item::getId(Item::byBlock(species < 4 ? Blocks::log : Blocks::log2));
+                recipe->replaceIngredient(log, species % 4, {
+                    Recipe::Choice(log, species % 4),
+                    Recipe::Choice(Item::getId(Item::byBlock(strippedLogs[species]))),
+                    Recipe::Choice(Item::getId(Item::byBlock(bark[species]))),
+                    Recipe::Choice(Item::getId(Item::byBlock(Block::byId(BlockId::STRIPPED_WOOD_FIRST + species))))});
+            }
+            planksSeen[species] = true;
+        }
+    }
+    // Merge equal-cost paths only when one repeated ingredient changes. This
+    // preserves costs, counts, NBT and distinct shaped/shapeless operations,
+    // while allowing coal/charcoal torches and purpur forms to share an entry.
+    std::vector<Recipe*> canonical;
+    for (Recipe* recipe : mRecipes[eRecipeCategory_Crafting])
+    {
+        if (!recipe->displayInSimpleCrafting()) continue;
+        auto output = recipe->getResultItem();
+        if (!output || output->isEmpty()) continue;
+        auto grid = recipe->generateExpectedCraftSlots();
+        for (Recipe* existing : canonical)
+        {
+            auto prior = existing->getResultItem();
+            if (prior->getItem() != output->getItem() || prior->getAuxValue() != output->getAuxValue()
+                || prior->getCount() != output->getCount() || prior->hasTag() != output->hasTag()
+                || (prior->hasTag() && !prior->getTag()->equals(output->getTag()))
+                || (dynamic_cast<ShapedRecipe*>(existing) != NULL) != (dynamic_cast<ShapedRecipe*>(recipe) != NULL))
+                continue;
+            auto before = existing->generateExpectedCraftSlots();
+            ItemInstance* oldChoice = NULL;
+            ItemInstance* newChoice = NULL;
+            bool compatible = true;
+            for (int cell = 0; cell < 9; ++cell)
+            {
+                auto a = before->getItem(cell), b = grid->getItem(cell);
+                if (a->isEmpty() && b->isEmpty()) continue;
+                if (a->isEmpty() || b->isEmpty() || a->hasTag() || b->hasTag()) { compatible = false; break; }
+                if (a->getItem() == b->getItem() && a->getAuxValue() == b->getAuxValue()) continue;
+                if (oldChoice && (a->getItem() != oldChoice->getItem() || a->getAuxValue() != oldChoice->getAuxValue()
+                    || b->getItem() != newChoice->getItem() || b->getAuxValue() != newChoice->getAuxValue()))
+                { compatible = false; break; }
+                oldChoice = a.get(); newChoice = b.get();
+            }
+            if (!compatible) continue;
+            if (oldChoice)
+            {
+                auto alternatives = existing->ingredientFor(oldChoice).choices;
+                const auto additions = recipe->ingredientFor(newChoice).choices;
+                alternatives.insert(alternatives.end(), additions.begin(), additions.end());
+                existing->replaceIngredient(Item::getId(oldChoice->getItem()), oldChoice->getAuxValue(), alternatives);
+            }
+            recipe->mDisplayInSimpleCrafting = false;
+            break;
+        }
+        if (recipe->displayInSimpleCrafting()) canonical.push_back(recipe);
+    }
     buildRecipeIngredientsArray();
 }
 

@@ -3103,21 +3103,34 @@ void ClientPacketListener::handleContainerOpen(boost::shared_ptr<ClientboundCont
 void ClientPacketListener::handleContainerSetSlot(boost::shared_ptr<ClientboundContainerSetSlotPacket> packet)
 {
     boost::shared_ptr<MultiplayerLocalPlayer> player = m_minecraft->mLocalPlayers[m_playerId];
+    if (player == NULL)
+        return;
     not_null_ptr<ItemInstance> item = packet->getItem();
     int slot = packet->getSlot();
     if (packet->getContainerId() == -1)
     {
+        if (!ItemInstance::matches(player->mInventory->getCarried(), item, true))
+            player->mContainerMenu->clearQuickCraftPreview();
         player->mInventory->setCarried(item);
     }
     else if (packet->getContainerId() == -2)
     {
+        if (slot < 0 || slot >= player->mInventory->getContainerSize())
+            return;
+        if (!ItemInstance::matches(player->mInventory->getItem(slot), item, true))
+            player->mContainerMenu->clearQuickCraftPreview();
         player->mInventory->setItem(slot, item);
     }
     else if (packet->getContainerId() == 0 && packet->getSlot() >= 36 && packet->getSlot() < 45)
     {
+        Slot* destination = player->mInventoryMenu->getSlot(slot);
+        if (destination == NULL)
+            return;
+        if (!ItemInstance::matches(destination->getItem(), item, true))
+            player->mContainerMenu->clearQuickCraftPreview();
         if (!item->isEmpty())
         {
-            not_null_ptr<ItemInstance> existing = player->mInventoryMenu->getSlot(slot)->getItem();
+            not_null_ptr<ItemInstance> existing = destination->getItem();
             if (existing->isEmpty() || existing->getCount() < item->getCount())
             {
                 item->setPopTime(5);
@@ -3127,6 +3140,11 @@ void ClientPacketListener::handleContainerSetSlot(boost::shared_ptr<ClientboundC
     }
     else if (packet->getContainerId() == player->mContainerMenu->m_containerId)
     {
+        Slot* destination = player->mContainerMenu->getSlot(slot);
+        if (destination == NULL)
+            return;
+        if (!ItemInstance::matches(destination->getItem(), item, true))
+            player->mContainerMenu->clearQuickCraftPreview();
         player->mContainerMenu->setItem(slot, item);
     }
 }
@@ -3134,6 +3152,8 @@ void ClientPacketListener::handleContainerSetSlot(boost::shared_ptr<ClientboundC
 void ClientPacketListener::handleContainerAck(boost::shared_ptr<ClientboundContainerAckPacket> packet)
 {
     boost::shared_ptr<MultiplayerLocalPlayer> player = m_minecraft->mLocalPlayers[m_playerId];
+    if (player == NULL)
+        return;
     AbstractContainerMenu* menu = NULL;
     if (packet->getContainerId() == 0)
     {
@@ -3145,6 +3165,7 @@ void ClientPacketListener::handleContainerAck(boost::shared_ptr<ClientboundConta
     }
     if (menu != NULL && !packet->isAccepted())
     {
+        player->mContainerMenu->clearQuickCraftPreview();
         send(boost::shared_ptr<ServerboundContainerAckPacket>(
             new ServerboundContainerAckPacket(packet->getContainerId(), packet->getUid(), true)));
     }
@@ -3154,12 +3175,16 @@ void ClientPacketListener::handleContainerAck(boost::shared_ptr<ClientboundConta
 void ClientPacketListener::handleContainerContent(boost::shared_ptr<ClientboundContainerSetContentPacket> packet)
 {
     boost::shared_ptr<MultiplayerLocalPlayer> player = m_minecraft->mLocalPlayers[m_playerId];
+    if (player == NULL)
+        return;
     if (packet->getContainerId() == 0)
     {
+        player->mContainerMenu->clearQuickCraftPreview();
         player->mInventoryMenu->setAll(packet->getItems());
     }
     else if (packet->getContainerId() == player->mContainerMenu->m_containerId)
     {
+        player->mContainerMenu->clearQuickCraftPreview();
         player->mContainerMenu->setAll(packet->getItems());
     }
 }

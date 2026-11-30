@@ -10,6 +10,9 @@
 #include "game/ui/UIControl_Label.hpp"
 #include "game/ui/UIControl_SlotList.hpp"
 #include "game/core/Slot.hpp"
+#if LCE_PLATFORM_PC
+#include "platform/C4JInput.hpp"
+#endif
 
 class AbstractContainerMenu;
 class HtmlString;
@@ -39,6 +42,7 @@ public:
 
     virtual unsigned int mapElementsAndNames();
     virtual void handleDestroy();
+    virtual void handleLoseFocus();
     virtual void tick();
     virtual void render(int width, int height, C4JRender::eViewportType viewport);
     virtual void customDraw(const char* name, fuiRect* rect);
@@ -46,12 +50,22 @@ public:
     virtual void updateTooltips();
 #if LCE_PLATFORM_PC
     virtual void onMouseWheel(int steps);
+    virtual bool usesContainerPointerEvents() const { return true; }
+    void handleContainerPointerEvents();
 #endif
 
 protected:
 #if LCE_PLATFORM_PC
     bool TouchToPanel(float touchX, float touchY, float* x, float* y);
     void PlacePointerAtMouse();
+    void cancelMouseGesture();
+    void handleContainerPointerEvent(const C_4JInput::ContainerPointerEvent& event);
+    int m_mouseButton = -1;
+    int m_lastClickSlot = -1;
+    unsigned long long m_lastClickTime = 0;
+    bool m_doubleClick = false;
+    not_null_ptr<ItemInstance> m_mouseCarried;
+    not_null_ptr<ItemInstance> m_lastShiftStack;
 #endif
     IUIScene_AbstractContainerMenu::ESceneSection m_focusSection;
     bool m_ignoreInput;

@@ -233,8 +233,7 @@ void IUIScene_AbstractContainerMenu::Initialize(bool navigateBack, int pad, Abst
     m_smallInventory = smallInventory;
 
     Minecraft::GetInstance()->mLocalPlayers[pad]->mContainerMenu = menu;
-    m_menu->m_uiQuickCraftActive = false;
-    m_menu->m_uiQuickCraftSlots.clear();
+    m_menu->clearQuickCraftPreview();
 
     for (int button = 0; button < eToolTipButton_Count; ++button)
         m_toolTips[button] = eToolTipNone;
@@ -300,49 +299,60 @@ int IUIScene_AbstractContainerMenu::GetEmptyStackSpace(Slot* slot)
 
 void IUIScene_AbstractContainerMenu::recalculateQuickCraftRemaining()
 {
-    boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
-    not_null_ptr<ItemInstance> carried = ItemInstance::EMPTY;
-    if (player.get() != NULL)
-        carried = player->mInventory->getCarried();
-
-    if (carried->isEmpty() || !m_menu->m_uiQuickCraftActive)
+    auto player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
+    if (player == NULL || !m_menu->m_uiQuickCraftActive)
         return;
-
-    m_menu->m_uiQuickCraftRemaining = carried->getCount();
-
-    AbstractContainerMenu::SlotSet::iterator it = m_menu->m_uiQuickCraftSlots.begin();
-    while (it != m_menu->m_uiQuickCraftSlots.end())
+    const auto carried = player->mInventory->getCarried();
+    if (carried->isEmpty())
     {
-        Slot* slot = *it;
-        if (!slot->getItem()->isEmpty() && !IsSameItemAs(slot->getItem(), carried))
-            it = m_menu->m_uiQuickCraftSlots.erase(it);
-        else
-            ++it;
+        m_menu->clearQuickCraftPreview();
+        return;
+    }
+    const int mode = m_menu->m_uiQuickCraftMode;
+    if (mode == 2)
+    {
+        m_menu->m_uiQuickCraftRemaining = carried->getMaxStackSize();
+        return;
     }
 
-    for (it = m_menu->m_uiQuickCraftSlots.begin(); it != m_menu->m_uiQuickCraftSlots.end(); ++it)
+    m_menu->m_uiQuickCraftRemaining = carried->getCount();
+    const int targets = static_cast<int>(m_menu->m_uiQuickCraftSlots.size());
+    for (Slot* slot : m_menu->m_uiQuickCraftSlots)
     {
-        Slot* slot = *it;
-        not_null_ptr<ItemInstance> item = carried->copy();
-        int existingCount = slot->getItem()->isEmpty() ? 0 : slot->getItem()->getCount();
-        AbstractContainerMenu::getQuickCraftSlotCount(&m_menu->m_uiQuickCraftSlots, 0, item, existingCount);
-        if (item->getCount() > item->getMaxStackSize())
-            item->setCount(item->getMaxStackSize());
-        if (item->getCount() > slot->getMaxStackSize(item))
-            item->setCount(slot->getMaxStackSize(item));
-        m_menu->m_uiQuickCraftRemaining -= item->getCount() - existingCount;
+        if (m_menu->canQuickCraftInto(slot, carried))
+        {
+            const int count = AbstractContainerMenu::getQuickCraftSlotCount(targets, mode, carried, slot);
+            m_menu->m_uiQuickCraftRemaining -= count - slot->getItem()->getCount();
+        }
     }
 }
 
-void IUIScene_AbstractContainerMenu::onMouseTick()
+void IUIScene_AbstractContainerMenu::addQuickCraftSlot(Slot* slot)
+{
+    auto player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
+    if (player == NULL || !m_menu->m_uiQuickCraftActive)
+        return;
+    const auto carried = player->mInventory->getCarried();
+    const int mode = m_menu->m_uiQuickCraftMode;
+    if (AbstractContainerMenu::isValidQuickcraftType(mode, player)
+        && (mode == 2 || m_menu->m_uiQuickCraftSlots.size() < static_cast<size_t>(carried->getCount()))
+        && m_menu->canQuickCraftInto(slot, carried))
+        m_menu->m_uiQuickCraftSlots.insert(slot);
+    recalculateQuickCraftRemaining();
+}
+
+Slot* IUIScene_AbstractContainerMenu::onMouseTick(bool mouseEvent)
 {
     float frameScale = 1.0f;
 #if LCE_PLATFORM_PC
-    const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                              std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (m_lastPointerUpdate != 0)
-        frameScale = PcCursorMotion::FrameScale(now - m_lastPointerUpdate);
-    m_lastPointerUpdate = now;
+    if (!mouseEvent)
+    {
+        const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                  std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (m_lastPointerUpdate != 0)
+            frameScale = PcCursorMotion::FrameScale(now - m_lastPointerUpdate);
+        m_lastPointerUpdate = now;
+    }
 #endif
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft->mGameModes[getPad()] != NULL)
@@ -351,7 +361,7 @@ void IUIScene_AbstractContainerMenu::onMouseTick()
         if (tutorial != NULL && gConsoleUIController.IsTutorialVisible(getPad()) && !tutorial->popupPending
             && !minecraft->mGameModes[getPad()]->getGameModeConstraints()->isInputAllowed(EControllerActions_MenuUp))
         {
-            return;
+            return NULL;
         }
     }
 
@@ -372,7 +382,7 @@ void IUIScene_AbstractContainerMenu::onMouseTick()
     int slotIndex = -1;
     bool onSlot = false;
 
-    if (std::fabs(inputX) >= 0.01f || std::fabs(inputY) >= 0.01f)
+    if (!mouseEvent && (std::fabs(inputX) >= 0.01f || std::fabs(inputY) >= 0.01f))
     {
         if (inputX > 0.0f)
             xDirection = 1.0f;
@@ -651,8 +661,11 @@ void IUIScene_AbstractContainerMenu::onMouseTick()
     {
         slotId = slotIndex + getSectionStartOffset(section);
         slot = m_menu->getSlot(slotId);
-        if (slot == NULL)
+        if (slot == NULL || !slot->isActive())
+        {
+            slot = NULL;
             onSlot = false;
+        }
     }
 
     bool carriedIsItem = !carried->isEmpty();
@@ -1095,20 +1108,18 @@ void IUIScene_AbstractContainerMenu::onMouseTick()
     m_pointerPos = newPointerPos;
     adjustPointerForSafeZone();
 
-    if (m_menu->m_uiQuickCraftActive)
+    if (m_menu->m_uiQuickCraftActive
+#if LCE_PLATFORM_PC
+        && !m_mouseOwnsQuickCraft
+#endif
+    )
     {
-        bool addSlot = false;
-        if (slot != NULL && m_menu->m_uiQuickCraftSlots.size() < (unsigned int)carried->getCount() && canPlaceOne
-            && AbstractContainerMenu::canItemQuickReplace(
-                slot, minecraft->mLocalPlayers[getPad()]->mInventory->getCarried(), true)
-            && m_menu->canDragTo(slot))
-        {
-            addSlot = true;
-        }
-        if (addSlot && m_menu->m_uiQuickCraftSlots.find(slot) == m_menu->m_uiQuickCraftSlots.end())
-            m_menu->m_uiQuickCraftSlots.insert(slot);
-        recalculateQuickCraftRemaining();
+        if (canPlaceOne)
+            addQuickCraftSlot(slot);
+        else
+            recalculateQuickCraftRemaining();
     }
+    return slot;
 }
 
 int IUIScene_AbstractContainerMenu::getCurrentIndex(ESceneSection section)
@@ -1126,54 +1137,56 @@ void IUIScene_AbstractContainerMenu::slotClicked(int slotId, int buttonNum, Clic
                                                                minecraft->mLocalPlayers[getPad()]);
 }
 
+void IUIScene_AbstractContainerMenu::commitQuickCraft()
+{
+    auto slots = std::move(m_menu->m_uiQuickCraftSlots);
+    const int mode = m_menu->m_uiQuickCraftMode;
+    m_menu->clearQuickCraftPreview();
+    if (slots.empty())
+        return;
+    slotClicked(-999, AbstractContainerMenu::getQuickcraftMask(0, mode), ClickType::eClickType_QuickCraft);
+    for (Slot* slot : slots)
+        slotClicked(slot->mIndex, AbstractContainerMenu::getQuickcraftMask(1, mode), ClickType::eClickType_QuickCraft);
+    slotClicked(-999, AbstractContainerMenu::getQuickcraftMask(2, mode), ClickType::eClickType_QuickCraft);
+}
+
 void IUIScene_AbstractContainerMenu::handleQuickCraft()
 {
-    boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
-
-    not_null_ptr<ItemInstance> carried = ItemInstance::EMPTY;
-    if (player.get() != NULL)
-        carried = player->mInventory->getCarried();
-
-    if (!carried->isEmpty() && carried->getCount() > 1)
+#if LCE_PLATFORM_PC
+    if (m_mouseOwnsQuickCraft)
+        return;
+#endif
+    auto player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
+    if (m_menu->m_uiQuickCraftActive)
+        commitQuickCraft();
+    else if (player != NULL && player->mInventory->getCarried()->getCount() > 1)
     {
-        m_menu->m_uiQuickCraftActive = !m_menu->m_uiQuickCraftActive;
-        if (!m_menu->m_uiQuickCraftActive)
-        {
-            if (!m_menu->m_uiQuickCraftSlots.empty())
-            {
-                slotClicked(-999, AbstractContainerMenu::getQuickcraftMask(0, 0), ClickType::eClickType_QuickCraft);
-                for (AbstractContainerMenu::SlotSet::iterator it = m_menu->m_uiQuickCraftSlots.begin();
-                     it != m_menu->m_uiQuickCraftSlots.end(); ++it)
-                {
-                    Slot* slot = *it;
-                    slotClicked(slot->mIndex, AbstractContainerMenu::getQuickcraftMask(1, 0),
-                                ClickType::eClickType_QuickCraft);
-                }
-                slotClicked(-999, AbstractContainerMenu::getQuickcraftMask(2, 0), ClickType::eClickType_QuickCraft);
-            }
-            m_menu->m_uiQuickCraftSlots.clear();
-        }
+        m_menu->m_uiQuickCraftMode = 0;
+        m_menu->m_uiQuickCraftActive = true;
     }
+}
+
+bool IUIScene_AbstractContainerMenu::allowContainerAction(int action)
+{
+    MultiPlayerGameMode* gameMode = Minecraft::GetInstance()->mGameModes[getPad()];
+    if (gameMode == NULL)
+        return false;
+    Tutorial* tutorial = gameMode->getTutorial();
+    if (tutorial != NULL)
+    {
+        tutorial->handleUIInput(action);
+        if (gConsoleUIController.IsTutorialVisible(getPad()) && !tutorial->popupPending
+            && !gameMode->getGameModeConstraints()->isInputAllowed(action))
+            return false;
+    }
+    return true;
 }
 
 bool IUIScene_AbstractContainerMenu::handleKeyDown(int pad, int action, bool repeat)
 {
+    if (!allowContainerAction(action))
+        return false;
     bool handled = false;
-    Minecraft* minecraft = Minecraft::GetInstance();
-    if (minecraft->mGameModes[getPad()] != NULL)
-    {
-        Tutorial* tutorial = minecraft->mGameModes[getPad()]->getTutorial();
-        if (tutorial != NULL)
-        {
-            tutorial->handleUIInput(action);
-            if (gConsoleUIController.IsTutorialVisible(getPad()) && !tutorial->popupPending
-                && !minecraft->mGameModes[getPad()]->getGameModeConstraints()->isInputAllowed(action))
-            {
-                return false;
-            }
-        }
-    }
-
     int buttonNum = 0;
     int quickKeyHeld = 0;
     int validKeyPress = 0;
@@ -1182,8 +1195,7 @@ bool IUIScene_AbstractContainerMenu::handleKeyDown(int pad, int action, bool rep
     case EControllerActions_MenuA:
         if (!repeat && (!m_menu->m_uiQuickCraftActive || m_pointerOutsideMenu))
         {
-            m_menu->m_uiQuickCraftActive = false;
-            m_menu->m_uiQuickCraftSlots.clear();
+            m_menu->clearQuickCraftPreview();
             validKeyPress = 1;
             buttonNum = 0;
             quickKeyHeld = 0;
@@ -1281,21 +1293,7 @@ bool IUIScene_AbstractContainerMenu::handleKeyDown(int pad, int action, bool rep
 
     if (validKeyPress == 1)
     {
-        if (!handleValidKeyPress(pad, buttonNum, quickKeyHeld))
-        {
-            if (IsSectionSlotList(m_currentSection))
-            {
-                handleSlotListClicked(m_currentSection, buttonNum, quickKeyHeld);
-            }
-            else if (m_pointerOutsideMenu)
-            {
-                handleOutsideClicked(pad, buttonNum, quickKeyHeld);
-            }
-            else
-            {
-                handleOtherClicked(pad, m_currentSection, buttonNum, quickKeyHeld != 0);
-            }
-        }
+        performContainerClick(pad, buttonNum, quickKeyHeld);
         handled = true;
     }
     else
@@ -1304,6 +1302,18 @@ bool IUIScene_AbstractContainerMenu::handleKeyDown(int pad, int action, bool rep
     }
     UpdateTooltips();
     return handled;
+}
+
+void IUIScene_AbstractContainerMenu::performContainerClick(int pad, int button, int quickMove)
+{
+    if (handleValidKeyPress(pad, button, quickMove))
+        return;
+    if (IsSectionSlotList(m_currentSection))
+        handleSlotListClicked(m_currentSection, button, quickMove);
+    else if (m_pointerOutsideMenu)
+        handleOutsideClicked(pad, button, quickMove);
+    else
+        handleOtherClicked(pad, m_currentSection, button, quickMove != 0);
 }
 
 unsigned int IUIScene_AbstractContainerMenu::handleValidKeyPress(int pad, int buttonNum, int quickKeyHeld)

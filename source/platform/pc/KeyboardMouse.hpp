@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "platform/C4JInput.hpp"
+
 union SDL_Event;
 
 enum EPcInputContext
@@ -42,7 +44,7 @@ public:
     static int InputFromName(const std::string& name);
     static const char* ActionName(int action);
 
-    void HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured);
+    void HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured, bool containerPointer = false);
     void BeginCapture();
     void CancelCapture();
     int ConsumeCapture();
@@ -69,6 +71,7 @@ public:
     float PointerY() const;
     void SetPointer(float x, float y);
     unsigned int ConsumeClicks();
+    std::vector<C_4JInput::ContainerPointerEvent> ConsumeContainerPointerEvents();
     bool QuickMoveHeld() const;
     bool PrimaryHeld() const;
     void DiscardRelativeInput();
@@ -88,6 +91,7 @@ private:
     void PressInput(int input, EPcInputContext context);
     void ReleaseInput(int input);
     void AddBinding(EPcInputContext context, int action, int input);
+    bool QueueContainerButton(int input, bool down, unsigned long long timestamp);
 
     std::vector<int> mBindings[EPcInputContext_Count][ACTION_COUNT];
     bool mInputDown[INPUT_COUNT];
@@ -109,6 +113,7 @@ private:
     float mMotionSinceTick;
     bool mMovedThisTick;
     unsigned int mClicks;
+    std::vector<C_4JInput::ContainerPointerEvent> mContainerPointerEvents;
     unsigned long long mRepeatDelay;
     bool mCapturing;
     int mCaptured;

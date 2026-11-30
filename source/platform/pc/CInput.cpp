@@ -480,6 +480,8 @@ void CInput::RemoveGamepad(unsigned int gamepadId)
 
 void CInput::HandleEvent(const SDL_Event& event)
 {
+    const bool containerPointer = containerPointerTarget != NULL && windowFocused && !mouseCaptured
+                                  && !textCapture && keyboardState == EKeyboardState_Idle;
     switch (event.type)
     {
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -503,7 +505,7 @@ void CInput::HandleEvent(const SDL_Event& event)
         }
         else
         {
-            keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured);
+            keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured, containerPointer);
         }
         break;
     case SDL_EVENT_TEXT_INPUT:
@@ -519,7 +521,7 @@ void CInput::HandleEvent(const SDL_Event& event)
     case SDL_EVENT_KEY_UP:
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured);
+        keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured, containerPointer);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_WHEEL:
@@ -532,7 +534,7 @@ void CInput::HandleEvent(const SDL_Event& event)
         }
         else if (keyboardState != EKeyboardState_Active)
         {
-            keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured);
+            keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured, containerPointer);
         }
         break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -1724,26 +1726,55 @@ void CInput::ResetKeyBindings()
 bool CInput::MenuPointerPosition(float* x, float* y)
 {
     if (mouseCaptured || keyboardState != EKeyboardState_Idle)
-    {
         return false;
-    }
+    if (!ConvertMenuPointer(keyboardMouse.PointerX(), keyboardMouse.PointerY(), x, y))
+        return false;
+    *x = std::max(0.0f, std::min(*x, kTouchSpaceWidth - 1.0f));
+    *y = std::max(0.0f, std::min(*y, kTouchSpaceHeight - 1.0f));
+    return true;
+}
+
+bool CInput::ConvertMenuPointer(float rawX, float rawY, float* x, float* y)
+{
     SDL_Window* window = LocateWindow();
     int width = 0;
     int height = 0;
-    if (window == 0 || !SDL_GetWindowSize(window, &width, &height) || width <= 0 || height <= 0)
-    {
+    if (window == NULL || !SDL_GetWindowSize(window, &width, &height) || width <= 0 || height <= 0)
         return false;
-    }
-    float areaLeft;
-    float areaTop;
-    float areaWidth;
-    float areaHeight;
+
+    float areaLeft, areaTop, areaWidth, areaHeight;
     gRenderer->GetInterfaceArea(&areaLeft, &areaTop, &areaWidth, &areaHeight);
-    float pointerX = (keyboardMouse.PointerX() / static_cast<float>(width) - areaLeft) / areaWidth * kTouchSpaceWidth;
-    float pointerY = (keyboardMouse.PointerY() / static_cast<float>(height) - areaTop) / areaHeight * kTouchSpaceHeight;
-    *x = pointerX < 0.0f ? 0.0f : (pointerX > kTouchSpaceWidth - 1.0f ? kTouchSpaceWidth - 1.0f : pointerX);
-    *y = pointerY < 0.0f ? 0.0f : (pointerY > kTouchSpaceHeight - 1.0f ? kTouchSpaceHeight - 1.0f : pointerY);
+    if (areaWidth <= 0.0f || areaHeight <= 0.0f)
+        return false;
+    *x = (rawX / static_cast<float>(width) - areaLeft) / areaWidth * kTouchSpaceWidth;
+    *y = (rawY / static_cast<float>(height) - areaTop) / areaHeight * kTouchSpaceHeight;
     return true;
+}
+
+void CInput::SetContainerPointerTarget(const void* target)
+{
+    if (containerPointerTarget == target)
+        return;
+    containerPointerTarget = target;
+    keyboardMouse.ConsumeContainerPointerEvents();
+    if (target != NULL)
+        keyboardMouse.ConsumeClicks();
+}
+
+std::vector<C_4JInput::ContainerPointerEvent> CInput::ConsumeContainerPointerEvents(int pad)
+{
+    if (!IsKeyboardPad(pad))
+        return {};
+    auto events = keyboardMouse.ConsumeContainerPointerEvents();
+    if (containerPointerTarget == NULL || !windowFocused || mouseCaptured || textCapture || keyboardState != EKeyboardState_Idle
+        || errorViewerState != EErrorViewerState_None)
+        return {{ContainerPointerEvent::Cancel, 0, 0, -1, -1, false, 0}};
+    for (auto& event : events)
+    {
+        if (event.phase != ContainerPointerEvent::Cancel && !ConvertMenuPointer(event.x, event.y, &event.x, &event.y))
+            return {{ContainerPointerEvent::Cancel, 0, 0, -1, -1, false, 0}};
+    }
+    return events;
 }
 
 bool CInput::ConsumeMenuPointer(int pad, float* x, float* y)
@@ -2021,7 +2052,7 @@ unsigned short* CInput::GetTouchPadData(int pad, ETouchType touchType, bool prev
     (void)previous;
     float x;
     float y;
-    if (!IsKeyboardPad(pad) || !MenuPointerPosition(&x, &y))
+    if (containerPointerTarget != NULL || !IsKeyboardPad(pad) || !MenuPointerPosition(&x, &y))
     {
         return 0;
     }

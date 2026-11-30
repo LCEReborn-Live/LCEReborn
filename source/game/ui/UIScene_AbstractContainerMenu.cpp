@@ -6,9 +6,11 @@
 #include <cstring>
 
 #include "game/client/render/Renderer.hpp"
+#include "game/client/audio/SoundEvents.hpp"
 #include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/ConsoleUIController.hpp"
+#include "game/core/GuiComponent.hpp"
 #include "game/core/HtmlString.hpp"
 #include "game/core/L10N.hpp"
 #include "game/core/Minecraft.hpp"
@@ -32,6 +34,9 @@
 extern ConsoleUIController gConsoleUIController;
 
 UIScene_AbstractContainerMenu::UIScene_AbstractContainerMenu(int type, UILayer* layer) : UIScene(type, layer)
+#if LCE_PLATFORM_PC
+    , m_mouseCarried(ItemInstance::EMPTY), m_lastShiftStack(ItemInstance::EMPTY)
+#endif
 {
     m_focusSection = IUIScene_AbstractContainerMenu::ESceneSection_None;
     gConsoleUIController.OverrideSFX(m_playerId, 0, true);
@@ -214,6 +219,10 @@ unsigned int UIScene_AbstractContainerMenu::mapElementsAndNames()
 
 void UIScene_AbstractContainerMenu::handleDestroy()
 {
+#if LCE_PLATFORM_PC
+    cancelMouseGesture();
+#endif
+    m_menu->clearQuickCraftPreview();
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft->mGameModes[m_playerId] != NULL)
     {
@@ -242,10 +251,22 @@ void UIScene_AbstractContainerMenu::handleDestroy()
     gConsoleUIController.OverrideSFX(m_playerId, 5, false);
 }
 
+void UIScene_AbstractContainerMenu::handleLoseFocus()
+{
+#if LCE_PLATFORM_PC
+    cancelMouseGesture();
+    if (usesContainerPointerEvents() && g_pInput->UsesKeyboard(m_playerId))
+        g_pInput->SetContainerPointerTarget(NULL);
+#endif
+    UIScene::handleLoseFocus();
+}
+
 void UIScene_AbstractContainerMenu::tick()
 {
     UIScene::tick();
 #if LCE_PLATFORM_PC
+    if (m_mouseButton >= 0 && (m_ignoreInput || !g_pInput->UsesKeyboard(m_playerId)))
+        cancelMouseGesture();
     float mouseX;
     float mouseY;
     if (!m_ignoreInput && g_pInput->ConsumeMenuPointer(m_playerId, &mouseX, &mouseY)
@@ -256,16 +277,25 @@ void UIScene_AbstractContainerMenu::tick()
 #endif
     onMouseTick();
 #if LCE_PLATFORM_PC
-    unsigned int clicks = g_pInput->ConsumeMenuClicks(m_playerId);
-    int wheel = g_pInput->ConsumeMenuWheel(m_playerId);
-    if (!m_ignoreInput)
+    if (!usesContainerPointerEvents())
     {
-        if ((clicks & C_4JInput::EPcMenuClick_Quick) != 0)
-            handleKeyDown(m_playerId, EControllerActions_MenuY, false);
-        if ((clicks & C_4JInput::EPcMenuClick_Primary) != 0)
-            handleKeyDown(m_playerId, EControllerActions_MenuA, false);
-        if ((clicks & C_4JInput::EPcMenuClick_Secondary) != 0)
-            handleKeyDown(m_playerId, EControllerActions_MenuX, false);
+        unsigned int clicks = g_pInput->ConsumeMenuClicks(m_playerId);
+        int wheel = g_pInput->ConsumeMenuWheel(m_playerId);
+        if (!m_ignoreInput)
+        {
+            if ((clicks & C_4JInput::EPcMenuClick_Quick) != 0)
+                handleKeyDown(m_playerId, EControllerActions_MenuY, false);
+            if ((clicks & C_4JInput::EPcMenuClick_Primary) != 0)
+                handleKeyDown(m_playerId, EControllerActions_MenuA, false);
+            if ((clicks & C_4JInput::EPcMenuClick_Secondary) != 0)
+                handleKeyDown(m_playerId, EControllerActions_MenuX, false);
+            if (wheel != 0)
+                onMouseWheel(wheel);
+        }
+    }
+    else if (!m_ignoreInput)
+    {
+        const int wheel = g_pInput->ConsumeMenuWheel(m_playerId);
         if (wheel != 0)
             onMouseWheel(wheel);
     }
@@ -285,6 +315,183 @@ void UIScene_AbstractContainerMenu::tick()
 }
 
 #if LCE_PLATFORM_PC
+void UIScene_AbstractContainerMenu::cancelMouseGesture()
+{
+    if (m_mouseOwnsQuickCraft)
+        m_menu->clearQuickCraftPreview();
+    m_mouseOwnsQuickCraft = false;
+    m_mousePointerPending = false;
+    m_mouseButton = -1;
+    m_mouseCarried = ItemInstance::EMPTY;
+    m_lastShiftStack = ItemInstance::EMPTY;
+    m_lastClickSlot = -1;
+    m_doubleClick = false;
+}
+
+void UIScene_AbstractContainerMenu::handleContainerPointerEvents()
+{
+    auto events = g_pInput->ConsumeContainerPointerEvents(m_playerId);
+    auto* minecraft = Minecraft::GetInstance();
+    auto player = minecraft->mLocalPlayers[m_playerId];
+    if (m_ignoreInput || minecraft->mConnectionFailed[m_playerId] || player == NULL || player->mContainerMenu != m_menu
+        || minecraft->mGameModes[m_playerId] == NULL)
+    {
+        cancelMouseGesture();
+        return;
+    }
+
+    if (m_mouseButton >= 0
+        && (!ItemInstance::matches(m_mouseCarried, player->mInventory->getCarried(), true)
+            || (m_mouseOwnsQuickCraft
+                && (!m_menu->m_uiQuickCraftActive || !canQuickCraft()
+                    || !AbstractContainerMenu::isValidQuickcraftType(m_menu->m_uiQuickCraftMode, player)))))
+        cancelMouseGesture();
+
+    for (const auto& event : events)
+        handleContainerPointerEvent(event);
+}
+
+void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput::ContainerPointerEvent& event)
+{
+    using Event = C_4JInput::ContainerPointerEvent;
+    if (event.phase == Event::Cancel)
+    {
+        cancelMouseGesture();
+        return;
+    }
+    if (event.phase == Event::Move && !m_mouseOwnsQuickCraft)
+        return;
+    if (event.phase == Event::Up && m_mouseButton < 0)
+        return;
+    if (event.phase == Event::Up && event.button != m_mouseButton)
+    {
+        cancelMouseGesture();
+        return;
+    }
+
+    if (!TouchToPanel(event.x, event.y, &m_mousePointerX, &m_mousePointerY))
+    {
+        cancelMouseGesture();
+        return;
+    }
+    m_mousePointerPending = true;
+    Slot* slot = onMouseTick(true);
+    if (event.phase == Event::Move)
+    {
+        addQuickCraftSlot(slot);
+        return;
+    }
+
+    auto player = Minecraft::GetInstance()->mLocalPlayers[m_playerId];
+    const auto carried = player->mInventory->getCarried();
+    const int index = slot == NULL ? -1 : slot->mIndex;
+    if (event.phase == Event::Hotbar)
+    {
+        if (slot != NULL && carried->isEmpty() && !player->isSpectator() && allowContainerAction(EControllerActions_MenuY))
+            slotClicked(index, event.button, ClickType::eClickType_Swap);
+        return;
+    }
+    const bool quickMove = event.quickMove && !m_pointerOutsideMenu;
+    if (event.phase == Event::Down)
+    {
+        if (m_mouseButton >= 0 || player->isSpectator())
+            return;
+        const int action = quickMove ? EControllerActions_MenuY
+                                     : (event.mode == 1 ? EControllerActions_MenuX : EControllerActions_MenuA);
+        if (!allowContainerAction(action))
+            return;
+        if (event.mode == 2 && !AbstractContainerMenu::isValidQuickcraftType(2, player))
+            return;
+
+        m_doubleClick = event.mode == 0 && index >= 0 && index == m_lastClickSlot
+                        && event.timestamp - m_lastClickTime < 250000000ULL;
+        m_lastClickSlot = event.mode == 0 ? index : -1;
+        m_lastClickTime = event.timestamp;
+        m_menu->clearQuickCraftPreview();
+        if (carried->isEmpty())
+        {
+            if (event.mode == 2)
+            {
+                if (slot != NULL)
+                    slotClicked(index, 2, ClickType::eClickType_Clone);
+            }
+            else
+            {
+                if (event.mode == 0 && quickMove && slot != NULL)
+                {
+                    if (m_doubleClick && !m_lastShiftStack->isEmpty())
+                    {
+                        m_mouseButton = event.button;
+                        return; // Finish the bulk shift-click on release.
+                    }
+                    m_lastShiftStack = slot->getItem()->copy();
+                }
+                else
+                {
+                    m_lastShiftStack = ItemInstance::EMPTY;
+                }
+                performContainerClick(m_playerId, event.mode, quickMove);
+                gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+            }
+            return;
+        }
+
+        m_mouseButton = event.button;
+        m_mouseCarried = carried->copy();
+        if (canQuickCraft() && (slot != NULL || m_pointerOutsideMenu))
+        {
+            m_mouseOwnsQuickCraft = true;
+            m_menu->m_uiQuickCraftActive = true;
+            m_menu->m_uiQuickCraftMode = event.mode;
+            recalculateQuickCraftRemaining();
+        }
+        return;
+    }
+
+    if (!ItemInstance::matches(m_mouseCarried, carried, true))
+    {
+        cancelMouseGesture();
+        return;
+    }
+    const bool distribute = m_mouseOwnsQuickCraft && !m_menu->m_uiQuickCraftSlots.empty();
+    const bool collect = m_doubleClick && index >= 0 && index == m_lastClickSlot
+                         && m_menu->canTakeItemForPickAll(carried, slot);
+    m_mouseButton = -1;
+    m_mouseCarried = ItemInstance::EMPTY;
+    m_mouseOwnsQuickCraft = false;
+    m_doubleClick = false;
+    if (distribute)
+    {
+        m_lastClickSlot = -1;
+        commitQuickCraft();
+    }
+    else
+    {
+        m_menu->clearQuickCraftPreview();
+        if (collect && quickMove && !m_lastShiftStack->isEmpty())
+        {
+            m_lastClickSlot = -1;
+            for (Slot* source : m_menu->m_slots)
+            {
+                if (source->isActive() && source->mContainer == slot->mContainer && source->hasItem()
+                    && source->mayPickup(player) && AbstractContainerMenu::canItemQuickReplace(source, m_lastShiftStack, true))
+                    slotClicked(source->mIndex, 0, ClickType::eClickType_QuickMove);
+            }
+            m_lastShiftStack = ItemInstance::EMPTY;
+        }
+        else if (collect && !quickMove)
+        {
+            m_lastClickSlot = -1;
+            slotClicked(index, 0, ClickType::eClickType_PickupAll);
+        }
+        else if (event.mode != 2)
+        {
+            performContainerClick(m_playerId, event.mode, quickMove);
+        }
+    }
+    gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+}
+
 bool UIScene_AbstractContainerMenu::TouchToPanel(float touchX, float touchY, float* x, float* y)
 {
     int originX = 0;
@@ -369,7 +576,7 @@ void UIScene_AbstractContainerMenu::customDraw(const char* name, fuiRect* rect)
         m_slotDrawPending = false;
         gRenderer->Clear(1);
         item = m_menu->GetQuickCraftItem(m_playerId, -1);
-        if (item->isEmpty())
+        if (!m_menu->HasQuickCraftPreview(-1))
             item = minecraft->mLocalPlayers[m_playerId]->mInventory->getCarried();
     }
     else
@@ -386,12 +593,15 @@ void UIScene_AbstractContainerMenu::customDraw(const char* name, fuiRect* rect)
             }
 
             Slot* slot = m_menu->getSlot(slotId);
+            if (slot == NULL)
+                return;
             item = m_menu->GetQuickCraftItem(m_playerId, slot->mIndex);
             if (!item->isEmpty())
             {
-                not_null_ptr<ItemInstance> slotItem = slot->getItem();
-                not_null_ptr<ItemInstance> carried = minecraft->mLocalPlayers[m_playerId]->mInventory->getCarried();
-                m_slotDrawPending = IsSameItemAs(slotItem, carried);
+                GuiComponent highlight;
+                highlight.fill(static_cast<int>(rect->xMin), static_cast<int>(rect->yMin),
+                               static_cast<int>(rect->xMax), static_cast<int>(rect->yMax), 0x60ffffff);
+                m_slotDrawPending = true;
             }
             else
             {
@@ -416,7 +626,13 @@ void UIScene_AbstractContainerMenu::handleInput(int, int action, bool repeat, bo
         return;
     gConsoleUIController.AnimateKeyPress(m_playerId, action, repeat, pressed, released);
     if (pressed)
+    {
+#if LCE_PLATFORM_PC
+        if (m_mouseButton >= 0)
+            cancelMouseGesture();
+#endif
         handled = handleKeyDown(m_playerId, action, repeat);
+    }
 }
 
 bool UIScene_AbstractContainerMenu::doesSectionTreeHaveFocus(IUIScene_AbstractContainerMenu::ESceneSection)

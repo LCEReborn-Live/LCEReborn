@@ -1005,6 +1005,8 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
     AbstractContainerMenu* menu = mPlayer->mContainerMenu;
     if (menu->m_containerId != packet->getContainerId() || !menu->isSynched(mPlayer) || !menu->stillValid(mPlayer))
     {
+        if (menu->m_containerId == packet->getContainerId())
+            menu->resetQuickCraft();
         if (mPlayer->mContainerMenu->m_containerId != packet->getContainerId()
             || !mPlayer->mContainerMenu->stillValid(mPlayer))
             mPlayer->refreshContainer(mPlayer->mInventoryMenu);
@@ -1013,6 +1015,7 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
 
     if (mPlayer->isSpectator())
     {
+        menu->resetQuickCraft();
         AbstractContainerMenu::ItemList items;
         for (unsigned int i = 0; i < mPlayer->mContainerMenu->m_slots.size(); ++i)
             items.push_back(mPlayer->mContainerMenu->m_slots.at(i)->getItem());
@@ -1023,6 +1026,15 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
     bool accepted = false;
     if (packet->getNumSlots() > 1)
     {
+        const int start = packet->getSlotNum();
+        const int size = static_cast<int>(menu->m_slots.size());
+        if (packet->getClickType() != ClickType::eClickType_QuickMove || start < 0 || start >= size
+            || packet->getNumSlots() > size - start)
+        {
+            menu->resetQuickCraft();
+            mPlayer->refreshContainer(menu);
+            return;
+        }
         AbstractContainerMenu::ItemList taken = mPlayer->mContainerMenu->takeAll(
             mPlayer, packet->getButtonNum(), packet->getSlotNum(), packet->getNumSlots());
         if (taken.size() == packet->getItems().size())
@@ -1040,9 +1052,11 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
     }
     else
     {
+        const bool validQuickCraft = packet->getClickType() != ClickType::eClickType_QuickCraft
+            || menu->isValidQuickCraftClick(packet->getSlotNum(), packet->getButtonNum(), mPlayer);
         not_null_ptr<ItemInstance> result = mPlayer->mContainerMenu->clicked(
             packet->getSlotNum(), packet->getButtonNum(), packet->getClickType(), mPlayer);
-        if (ItemInstance::matches(packet->getItem(), result, true))
+        if (validQuickCraft && ItemInstance::matches(packet->getItem(), result, true))
         {
             accepted = true;
             if (packet->getClickType() == ClickType::eClickType_QuickMove && mPlayer->mConnection != NULL
@@ -1064,7 +1078,9 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
             new ClientboundContainerAckPacket(packet->getContainerId(), packet->getUid(), true)));
         // Workstations calculate results on the server and send back the
         // authoritative slots and carried stack after a click.
-        mPlayer->mIsChangingQuantityOnly = dynamic_cast<TwoInputMenu*>(menu) == nullptr;
+        const bool quickCraftEnd = packet->getClickType() == ClickType::eClickType_QuickCraft
+                                  && AbstractContainerMenu::getQuickcraftHeader(packet->getButtonNum()) == 2;
+        mPlayer->mIsChangingQuantityOnly = !quickCraftEnd && dynamic_cast<TwoInputMenu*>(menu) == nullptr;
         mPlayer->mContainerMenu->broadcastChanges();
         mPlayer->broadcastCarriedItem();
         mPlayer->mIsChangingQuantityOnly = false;
@@ -1072,6 +1088,7 @@ void ServerGamePacketListenerImpl::handleContainerClick(boost::shared_ptr<Server
     }
 
     mContainerType[mPlayer->mContainerMenu->m_containerId] = packet->getUid();
+    menu->resetQuickCraft();
     mPlayer->mConnection->send(boost::shared_ptr<Packet>(
         new ClientboundContainerAckPacket(packet->getContainerId(), packet->getUid(), false)));
     mPlayer->mContainerMenu->setSynched(mPlayer, false);

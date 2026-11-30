@@ -882,6 +882,9 @@ void fuiRenderNodeTimeline::render(fuiRect* bounds, fuiMatrix* matrix)
         return;
     }
 
+    auto* previousBitmapSkin = gFui->m_bitmapSkin;
+    if (m_bitmapSkin != nullptr)
+        gFui->m_bitmapSkin = m_bitmapSkin;
     pushMatrix();
     pushColor();
     pushFilterFlags();
@@ -939,6 +942,7 @@ void fuiRenderNodeTimeline::render(fuiRect* bounds, fuiMatrix* matrix)
     popFilterFlags();
     popColor();
     popMatrix();
+    gFui->m_bitmapSkin = previousBitmapSkin;
 }
 
 void fuiRenderNodeTimeline::handleAddedToStage()

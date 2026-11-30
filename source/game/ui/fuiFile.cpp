@@ -242,29 +242,34 @@ fuiRenderNode* fuiFile::getRootNode()
     return rootNode;
 }
 
+const fuiSymbol* fuiFile::findSymbol(const char* name) const
+{
+    for (unsigned int i = 0; i < header.symbolCount; ++i)
+    {
+        if (std::strcmp(name, symbolData[i].name) == 0)
+            return &symbolData[i];
+    }
+    return nullptr;
+}
+
 intptr_t fuiFile::createNodeFromSymbol(const char* name, fuiRenderNode* parent, int value)
 {
     if (fileIndex != value)
         return 0;
-    fuiSymbol* symbol = symbolData;
-    unsigned int i;
-    for (i = 0; i < header.symbolCount; ++i, ++symbol)
+    const auto* symbol = findSymbol(name);
+    if (symbol == nullptr)
+        return 0;
+    if (symbol->objectType == eFuiObjectType_Timeline)
     {
-        if (std::strcmp(name, symbol->name) == 0)
-        {
-            if (symbol->objectType == eFuiObjectType_Timeline)
-            {
-                fuiRenderNodeTimeline* node = new fuiRenderNodeTimeline(
-                    parent->getStage(), NULL, &timelineData[symbol->objectIndex], 0, 0, NULL, 0, false, this);
-                node->disableCtor();
-                node->gather(false);
-                return (intptr_t)node;
-            }
-            if (symbol->objectType == eFuiObjectType_Bitmap)
-                return (intptr_t)new fuiRenderNodeBitmap(parent->getStage(), NULL, &bitmaps[symbol->objectIndex], 0, 0, NULL,
-                                                    0, false, this);
-        }
+        fuiRenderNodeTimeline* node = new fuiRenderNodeTimeline(
+            parent->getStage(), NULL, &timelineData[symbol->objectIndex], 0, 0, NULL, 0, false, this);
+        node->disableCtor();
+        node->gather(false);
+        return (intptr_t)node;
     }
+    if (symbol->objectType == eFuiObjectType_Bitmap)
+        return (intptr_t)new fuiRenderNodeBitmap(parent->getStage(), NULL, &bitmaps[symbol->objectIndex], 0, 0, NULL,
+                                                0, false, this);
     return 0;
 }
 

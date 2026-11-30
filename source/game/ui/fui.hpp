@@ -39,6 +39,7 @@ class fui
     friend class fuiRenderNodeEditText;
     friend class fuiRenderNodeShape;
     friend class fuiRenderNodeBitmap;
+    friend class fuiRenderNodeTimeline;
     friend class fuiRenderNodeCodeGenRect;
 
 private:
@@ -62,6 +63,7 @@ private:
     int m_matrixDepth;
     ColorState m_colorStack[10];
     int m_colorDepth;
+    fuiFile* m_bitmapSkin = nullptr;
     unsigned char m_filterStack[12];
     int m_filterDepth;
     float m_originX;

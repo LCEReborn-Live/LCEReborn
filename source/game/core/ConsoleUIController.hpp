@@ -11,6 +11,7 @@
 #include "game/world/biome/arrayWithLength.hpp"
 
 class fuiBitmapFont;
+struct fuiFile;
 class C4JThread;
 class UITTFFont;
 class UIControl;
@@ -131,6 +132,11 @@ public:
     static int reloadSkinThreadProc(void* context);
     void ReloadSkin();
     arrayWithLength<unsigned char> getMovieData(const std::wstring& path);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    fuiFile* getPlayStationControllerSkin();
+    fuiFile* getPs3ControllerSkin();
+    fuiFile* getNintendoControllerSkin();
+#endif
     void getRenderDimensions(C4JRender::eViewportType viewport, int& width, int& height);
     float getScreenWidth() const { return m_screenWidth; }
     float getScreenHeight() const { return m_screenHeight; }
@@ -296,7 +302,7 @@ private:
     int m_touchX;
     int m_touchY;
     bool m_rebuildingTouchBoxes;
-    intptr_t m_skinScenes[11];
+    intptr_t m_skinScenes[12] = {};
     bool m_menuDisplayed[4];
     bool m_menuDisplayPending[4];
     int m_menuDisplayDelay[4];

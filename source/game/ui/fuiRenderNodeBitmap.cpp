@@ -5,6 +5,7 @@
 #include "game/ui/fui.hpp"
 #include "game/ui/fuiBitmap.hpp"
 #include "game/ui/fuiFile.hpp"
+#include "game/ui/fuiSymbol.hpp"
 
 fuiRenderNodeBitmap::fuiRenderNodeBitmap(fuiRenderNode* parent, fuiRenderNode* root, fuiObject* object,
                                          unsigned int symbolIndex, unsigned char depth, fuiRGBA* color,
@@ -59,7 +60,18 @@ void fuiRenderNodeBitmap::render(fuiRect* bounds, fuiMatrix* matrix)
         vertices[10] = width;
         vertices[11] = height;
 
-        m_file->initialiseRenderTexture(bitmap, true);
+        auto* textureFile = m_file;
+        if (auto* skin = gFui->m_bitmapSkin; skin != nullptr && bitmap->symbolIndex < m_file->header.symbolCount)
+        {
+            const auto* symbol = skin->findSymbol(m_file->symbolData[bitmap->symbolIndex].name);
+            if (symbol != nullptr && symbol->objectType == eFuiObjectType_Bitmap)
+            {
+                // The timeline still controls the layout and animation of the glyph.
+                textureFile = skin;
+                bitmap = &skin->bitmaps[symbol->objectIndex];
+            }
+        }
+        textureFile->initialiseRenderTexture(bitmap, true);
         gRenderer->TextureBind(bitmap->textureId);
         gRenderer->StateSetTextureScaleUI(1.0f / width, 1.0f / height, 0.0f, 0.0f);
 

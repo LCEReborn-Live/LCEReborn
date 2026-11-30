@@ -40,6 +40,7 @@ private:
     std::vector<fuiRenderNode*> m_children;
     std::vector<fuiRenderNodeRemoved> m_removedChildren;
     fuiRenderNode* m_mask;
+    fuiFile* m_bitmapSkin = nullptr;
     int m_currentFrame;
     int m_previousFrame;
     std::vector<frameAction> m_frameActions;
@@ -61,6 +62,7 @@ public:
                           unsigned char depth, fuiRGBA* color, unsigned char clipDepth, bool visible, fuiFile* file);
     virtual ~fuiRenderNodeTimeline();
     void setPlaying(bool playing);
+    void setBitmapSkin(fuiFile* skin) { m_bitmapSkin = skin; }
     void setFrame(unsigned int frame);
     void setFrame(const char* name);
     void addFrameAction(int frame, eFrameActionType type, const std::string& value);

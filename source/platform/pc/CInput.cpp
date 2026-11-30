@@ -1944,6 +1944,17 @@ int CInput::PadElement(int joypad, unsigned int button)
     }
 }
 
+bool CInput::IsJoyCon(int pad)
+{
+    if (!RemapIpad(pad) || pad == kKeyboardJoypad || joypads[pad].gamepad == nullptr)
+        return false;
+
+    const auto type = SDL_GetGamepadType(joypads[pad].gamepad);
+    return type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT
+        || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT
+        || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
+}
+
 int CInput::GetPromptStyle(int pad)
 {
     int joypad = PromptJoypad(pad);

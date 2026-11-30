@@ -62,6 +62,7 @@ struct fuiFile
     void initialiseRenderTexture(fuiBitmap* bitmap, bool force);
     float getBitmapCoordinateScale(const fuiBitmap* bitmap) const;
     fuiRenderNode* getRootNode();
+    const fuiSymbol* findSymbol(const char* name) const;
     intptr_t createNodeFromSymbol(const char* name, fuiRenderNode* parent, int fileIndex);
     fuiRenderNode* findNode(const char* name);
     void setVisible(const char* name, bool visible);

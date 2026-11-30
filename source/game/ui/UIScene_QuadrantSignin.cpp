@@ -13,6 +13,9 @@
 #include "game/ui/fuiRenderNode.hpp"
 #include "platform/CInput.hpp"
 #include "platform/CProfile.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcPromptArt.hpp"
+#endif
 
 namespace
 {
@@ -279,6 +282,47 @@ void UIScene_QuadrantSignin::updateState()
             setControllerState(i, eControllerStatus_Disconnected);
             m_avatarPending[i] = false;
         }
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        const int pad = g_pInput->GetControllerID(i);
+        const int family = pad < 0 ? EPcPadFamily_Generic
+                                   : g_pInput->GetPromptStyle(pad) - C_4JInput::EPromptStyle_Gamepad;
+        const bool ps3 = family == EPcPadFamily_PlayStation3;
+        const bool playStation = ps3 || family == EPcPadFamily_PlayStation4 || family == EPcPadFamily_PlayStation5;
+        const bool nintendo = family == EPcPadFamily_Nintendo;
+        auto* skin = ps3 ? gConsoleUIController.getPs3ControllerSkin() : nullptr;
+        if (playStation && skin == nullptr)
+            skin = gConsoleUIController.getPlayStationControllerSkin();
+        else if (nintendo)
+            skin = gConsoleUIController.getNintendoControllerSkin();
+
+        bool useRight = nintendo;
+        if (skin != nullptr)
+        {
+            const int action = EControllerActions_MenuOk;
+            const auto buttons = g_pInput->GetGameJoypadMaps(i, action);
+            int image = -1;
+            if (g_pInput->GetPromptImages(pad, &action, 1, buttons, &image, 1) == 1)
+            {
+                const auto rightButton = nintendo ? EPcPadElement_FaceA : EPcPadElement_FaceCircle;
+                useRight = image == PcPadPromptArt(static_cast<EPcPadFamily>(family), rightButton);
+            }
+        }
+
+        using Graphic = FJ_QuadrantSignin::ControllerGraphic;
+        auto graphic = Graphic::Default;
+        if (m_controllerStates[i] == eControllerStatus_SignedIn)
+        {
+            if (ps3)
+                graphic = Graphic::DualShock3;
+            else if (family == EPcPadFamily_PlayStation4)
+                graphic = Graphic::DualShock4;
+            else if (nintendo)
+                graphic = g_pInput->IsJoyCon(pad) ? Graphic::JoyCon : Graphic::SwitchPro;
+        }
+        auto* quadrant = static_cast<FJ_QuadrantSignin*>(m_movie->getRootNode()->getFuiNode());
+        quadrant->SetControllerButtons(i, skin, useRight);
+        quadrant->SetControllerGraphic(i, skin, graphic);
+#endif
     }
 }
 

@@ -23,6 +23,10 @@ static int RunLiveInputRegression()
     options.joinPrompt = prompt;
     for (int player = 0; player < 4; ++player) g_pInput->UnlockPad(player);
     g_pInput->LockPad(4, 0);
+    g_pInput->Tick();
+    bool connectedBefore[4] = {};
+    for (int pad = 5; pad < 9; ++pad)
+        connectedBefore[pad - 5] = g_pInput->IsPadConnected(pad);
     SDL_VirtualJoystickDesc desc = {};
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
@@ -44,7 +48,11 @@ static int RunLiveInputRegression()
     tick(); tick();
     int pad = -1;
     for (int candidate = 5; candidate < 9; ++candidate)
-        if (g_pInput->IsPadConnected(candidate)) { pad = candidate; break; }
+        if (!connectedBefore[candidate - 5] && g_pInput->IsPadConnected(candidate))
+        {
+            pad = candidate;
+            break;
+        }
     if (pad < 0) return 41;
     if (g_pInput->GetControllerID(0) != 4) return 42; // attachment does not join
     SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTX, 1000);

@@ -95,6 +95,7 @@ public:
     virtual bool UseKeyboardPrompts(int pad);
     virtual void SetMenuDrawsPointer(bool drawsPointer);
     virtual int GetPromptStyle(int pad);
+    bool IsJoyCon(int pad);
     virtual int GetPromptImages(int pad, const int* actions, int actionCount, unsigned int buttons, int* images,
                                 int maxImages);
     virtual bool UsesKeyboard(int pad);

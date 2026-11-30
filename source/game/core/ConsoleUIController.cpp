@@ -7,7 +7,7 @@
 #include <climits>
 #include <cstring>
 #include <cwchar>
-#if LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC || LCE_PLATFORM_SWITCH
 #include <fstream>
 #include <limits>
 #include <vector>
@@ -68,6 +68,9 @@
 #include "platform/wiiu/UIComponent_WiiUDRC.hpp"
 #include "vendor/_TutorialPopupInfo.hpp"
 #include "platform/Runtime.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcPaths.hpp"
+#endif
 
 extern "C" void OSReport(const char*, ...);
 
@@ -101,8 +104,6 @@ ConsoleUIController::ConsoleUIController()
     m_screenHeight = 720.0f;
     m_fontChangePending = false;
     m_screenWidth = 1280.0f;
-    for (int i = 0; i < 11; ++i)
-        m_skinScenes[i] = 0;
     for (int pad = 0; pad < 4; ++pad)
     {
         m_menuDisplayed[pad] = false;
@@ -369,6 +370,57 @@ intptr_t ConsoleUIController::loadSkin(const std::wstring& name, const std::wstr
     return scene;
 }
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+namespace
+{
+constexpr int kPlayStationSkinSlot = 4;
+constexpr int kPlayStationSkinIndex = -1;
+constexpr int kNintendoSkinSlot = 9;
+constexpr int kNintendoSkinIndex = -2;
+constexpr int kPs3SkinSlot = 11;
+constexpr int kPs3SkinIndex = -3;
+
+intptr_t loadControllerSkin(const char* name, int fileIndex)
+{
+    const auto path = PcResourceRoot() + "/ui/" + name;
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (size < static_cast<std::streamoff>(sizeof(fuiFileHeader)) ||
+        size > std::numeric_limits<unsigned int>::max())
+        return 0;
+
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(size));
+    if (!file.seekg(0) || !file.read(reinterpret_cast<char*>(bytes.data()), size))
+        return 0;
+
+    return gFui->load({bytes.data(), static_cast<unsigned int>(size)}, false, fileIndex);
+}
+}
+
+fuiFile* ConsoleUIController::getPlayStationControllerSkin()
+{
+    if (m_skinScenes[kPlayStationSkinSlot] == 0 && gApp.hasArchiveFile(L"skinHDOrbis.fui", true))
+    {
+        const auto bytes = gApp.getArchiveFile(L"skinHDOrbis.fui", true);
+        // Keep the PS4 symbols separate from the default skin's symbols.
+        m_skinScenes[kPlayStationSkinSlot] = gFui->load(bytes, false, kPlayStationSkinIndex);
+        delete[] bytes.data;
+    }
+
+    return reinterpret_cast<fuiFile*>(m_skinScenes[kPlayStationSkinSlot]);
+}
+
+fuiFile* ConsoleUIController::getNintendoControllerSkin()
+{
+    return reinterpret_cast<fuiFile*>(m_skinScenes[kNintendoSkinSlot]);
+}
+
+fuiFile* ConsoleUIController::getPs3ControllerSkin()
+{
+    return reinterpret_cast<fuiFile*>(m_skinScenes[kPs3SkinSlot]);
+}
+#endif
+
 void ConsoleUIController::loadSkins()
 {
     std::wstring platformSkin = L"";
@@ -389,6 +441,10 @@ void ConsoleUIController::loadSkins()
     m_skinScenes[7] = loadSkin(L"skinInGame.fui", L"skinInGame.fui", 0);
     m_skinScenes[8] = loadSkin(L"skinHud.fui", L"skinHud.fui", 0);
     m_skinScenes[10] = loadSkin(L"skin.fui", L"skin.fui", 0);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    m_skinScenes[kNintendoSkinSlot] = loadControllerSkin("switch-signin.fui", kNintendoSkinIndex);
+    m_skinScenes[kPs3SkinSlot] = loadControllerSkin("ps3-signin.fui", kPs3SkinIndex);
+#endif
 }
 
 void ConsoleUIController::renderScenes()
@@ -1678,12 +1734,13 @@ void ConsoleUIController::ReloadSkin()
     m_groups[EUIGroup_Player2]->DestroyAll();
     m_groups[EUIGroup_Player3]->DestroyAll();
     m_groups[EUIGroup_Player4]->DestroyAll();
-    for (int i = 10; i >= 0; --i)
+    for (auto i = sizeof(m_skinScenes) / sizeof(m_skinScenes[0]); i > 0; --i)
     {
-        if (m_skinScenes[i] != 0)
+        auto& skin = m_skinScenes[i - 1];
+        if (skin != 0)
         {
-            gFui->unloadScene((fuiFile*)m_skinScenes[i]);
-            m_skinScenes[i] = 0;
+            gFui->unloadScene(reinterpret_cast<fuiFile*>(skin));
+            skin = 0;
         }
     }
     m_skinThread = new C4JThreadImpl(reloadSkinThreadProc, this, "Reload skin thread", 0);

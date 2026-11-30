@@ -22,6 +22,9 @@ class UIScene_CreativeMenu : public UIScene_AbstractContainerMenu
 {
 public:
     static const int ITEM_SLOT_COUNT = 50;
+#if LCE_PLATFORM_PC
+    bool usesContainerPointerEvents() const override { return false; }
+#endif
 
     class ItemBuilder
     {

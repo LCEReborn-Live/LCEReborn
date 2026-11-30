@@ -3,6 +3,7 @@
 
 #if LCE_PLATFORM_PC
 #include <string>
+#include <vector>
 #endif
 
 struct _STRING_VERIFY_RESPONSE;
@@ -16,6 +17,17 @@ public:
         EPcMenuClick_Primary = 0x1,
         EPcMenuClick_Secondary = 0x2,
         EPcMenuClick_Quick = 0x4
+    };
+    struct ContainerPointerEvent
+    {
+        enum Phase { Down, Move, Up, Cancel, Hotbar };
+        Phase phase;
+        float x;
+        float y;
+        int button;
+        int mode;
+        bool quickMove;
+        unsigned long long timestamp;
     };
     enum ETextKey
     {
@@ -132,6 +144,8 @@ public:
     virtual bool ConsumeMouseLook(int pad, float* x, float* y) = 0;
     virtual bool ConsumeMenuPointer(int pad, float* x, float* y) = 0;
     virtual unsigned int ConsumeMenuClicks(int pad) = 0;
+    virtual std::vector<ContainerPointerEvent> ConsumeContainerPointerEvents(int pad) = 0;
+    virtual void SetContainerPointerTarget(const void* target) = 0;
     virtual bool MenuQuickMoveHeld(int pad) = 0;
     virtual bool MenuPointerHeld(int pad) = 0;
     virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll) = 0;

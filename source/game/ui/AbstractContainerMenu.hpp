@@ -75,7 +75,9 @@ public:
     static bool isValidQuickcraftType(int type, boost::shared_ptr<Player> player);
     static bool canItemQuickReplace(Slot* slot, not_null_ptr<ItemInstance> item, bool stacking);
     bool canDragTo(Slot* slot);
-    static void getQuickCraftSlotCount(SlotSet* slots, int mode, not_null_ptr<ItemInstance> item, int slotCount);
+    bool canQuickCraftInto(Slot* slot, not_null_ptr<ItemInstance> item);
+    bool isValidQuickCraftClick(int index, int button, boost::shared_ptr<Player> player);
+    static int getQuickCraftSlotCount(int targets, int mode, not_null_ptr<ItemInstance> item, Slot* slot);
     virtual not_null_ptr<ItemInstance> clicked(int slot, int button, ClickType::eClickType type,
                                                boost::shared_ptr<Player> player);
     virtual bool mayCombine(Slot* slot, not_null_ptr<ItemInstance> item);
@@ -101,6 +103,8 @@ public:
     static int getRedstoneSignalFromBlockEntity(boost::shared_ptr<BlockEntity> entity);
     virtual bool isValidIngredient(not_null_ptr<ItemInstance> item, int slot);
     not_null_ptr<ItemInstance> GetQuickCraftItem(int playerIndex, int slotIndex);
+    bool HasQuickCraftPreview(int slotIndex);
+    void clearQuickCraftPreview();
     bool IsSmallInventory();
     static bool matches(AbstractContainerMenu* first, AbstractContainerMenu* second);
 
@@ -109,13 +113,16 @@ public:
     int m_containerId;
 
 protected:
+    not_null_ptr<ItemInstance> clickQuickCraft(int index, int button, boost::shared_ptr<Player> player);
     short m_transactionId;
     int m_quickcraftType;
     int m_quickcraftStatus;
     SlotSet m_quickcraftSlots;
+    not_null_ptr<ItemInstance> m_quickcraftCarried;
     bool m_needsRendered;
     std::vector<net_minecraft_world_inventory::ContainerListener*> m_listeners;
     bool m_uiQuickCraftActive;
+    int m_uiQuickCraftMode;
     int m_uiQuickCraftRemaining;
     SlotSet m_uiQuickCraftSlots;
     PlayerSet m_synched;

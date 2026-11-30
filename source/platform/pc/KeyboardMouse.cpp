@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <fstream>
@@ -547,7 +548,30 @@ bool PcKeyboardMouse::CaptureEvent(const SDL_Event& event)
     return true;
 }
 
-void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured)
+bool PcKeyboardMouse::QueueContainerButton(int input, bool down, unsigned long long timestamp)
+{
+    int mode = -1;
+    if (input == kMouseInputBase + SDL_BUTTON_LEFT)
+        mode = 0;
+    else if (input == kMouseInputBase + SDL_BUTTON_RIGHT)
+        mode = 1;
+    else
+    {
+        const auto& pickBlock = mBindings[EPcInputContext_Game][EControllerActions_PickBlock];
+        if (input == kMouseInputBase + SDL_BUTTON_MIDDLE
+            || std::find(pickBlock.begin(), pickBlock.end(), input) != pickBlock.end())
+            mode = 2;
+    }
+    if (mode < 0)
+        return false;
+    using Event = C_4JInput::ContainerPointerEvent;
+    mContainerPointerEvents.push_back(
+        {down ? Event::Down : Event::Up, mPointerX, mPointerY, input, mode, QuickMoveHeld(), timestamp});
+    return true;
+}
+
+void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured,
+                                  bool containerPointer)
 {
     if (mCapturing && CaptureEvent(event))
         return;
@@ -556,6 +580,14 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
     case SDL_EVENT_KEY_DOWN:
         if (event.key.repeat)
             break;
+        if (containerPointer && QueueContainerButton(event.key.scancode, true, event.key.timestamp))
+            break;
+        if (containerPointer && event.key.scancode >= SDL_SCANCODE_1 && event.key.scancode <= SDL_SCANCODE_9)
+        {
+            mContainerPointerEvents.push_back({C_4JInput::ContainerPointerEvent::Hotbar, mPointerX, mPointerY,
+                                               event.key.scancode - SDL_SCANCODE_1, -1, false, event.key.timestamp});
+            break;
+        }
         PressInput(static_cast<int>(event.key.scancode), context);
         if (context == EPcInputContext_Game && event.key.scancode >= SDL_SCANCODE_1
             && event.key.scancode <= SDL_SCANCODE_9)
@@ -566,6 +598,8 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         break;
     case SDL_EVENT_KEY_UP:
         ReleaseInput(static_cast<int>(event.key.scancode));
+        if (containerPointer)
+            QueueContainerButton(event.key.scancode, false, event.key.timestamp);
         break;
     case SDL_EVENT_MOUSE_MOTION:
         mPointerX = event.motion.x;
@@ -579,15 +613,27 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         else
         {
             mPointerMoved = true;
+            if (containerPointer)
+            {
+                mContainerPointerEvents.push_back(
+                    {C_4JInput::ContainerPointerEvent::Move, mPointerX, mPointerY, -1, -1, QuickMoveHeld(),
+                     event.motion.timestamp});
+            }
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (event.button.button < MOUSE_BUTTON_COUNT)
-            PressInput(kMouseInputBase + event.button.button, context);
         if (!mouseCaptured)
         {
             mPointerX = event.button.x;
             mPointerY = event.button.y;
+            if (containerPointer && QueueContainerButton(kMouseInputBase + event.button.button, true,
+                                                          event.button.timestamp))
+                break;
+        }
+        if (event.button.button < MOUSE_BUTTON_COUNT)
+            PressInput(kMouseInputBase + event.button.button, context);
+        if (!mouseCaptured)
+        {
             if (event.button.button == SDL_BUTTON_LEFT)
                 mClicks |= QuickMoveHeld() ? C_4JInput::EPcMenuClick_Quick : C_4JInput::EPcMenuClick_Primary;
             else if (event.button.button == SDL_BUTTON_RIGHT)
@@ -597,6 +643,13 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button < MOUSE_BUTTON_COUNT)
             ReleaseInput(kMouseInputBase + event.button.button);
+        if (!mouseCaptured)
+        {
+            mPointerX = event.button.x;
+            mPointerY = event.button.y;
+            if (containerPointer)
+                QueueContainerButton(kMouseInputBase + event.button.button, false, event.button.timestamp);
+        }
         break;
     case SDL_EVENT_MOUSE_WHEEL:
     {
@@ -821,6 +874,13 @@ unsigned int PcKeyboardMouse::ConsumeClicks()
     return clicks;
 }
 
+std::vector<C_4JInput::ContainerPointerEvent> PcKeyboardMouse::ConsumeContainerPointerEvents()
+{
+    std::vector<C_4JInput::ContainerPointerEvent> events;
+    events.swap(mContainerPointerEvents);
+    return events;
+}
+
 void PcKeyboardMouse::DiscardRelativeInput()
 {
     mLookX = 0.0f;
@@ -830,6 +890,8 @@ void PcKeyboardMouse::DiscardRelativeInput()
     mMenuWheel = 0;
     mClicks = 0;
     mPointerMoved = false;
+    mContainerPointerEvents.clear();
+    mContainerPointerEvents.push_back({C_4JInput::ContainerPointerEvent::Cancel, 0, 0, -1, -1, false, 0});
 }
 
 bool PcKeyboardMouse::AnyInputDown() const

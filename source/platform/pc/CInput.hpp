@@ -82,6 +82,8 @@ public:
     virtual bool ConsumeMouseLook(int pad, float* x, float* y);
     virtual bool ConsumeMenuPointer(int pad, float* x, float* y);
     virtual unsigned int ConsumeMenuClicks(int pad);
+    virtual std::vector<ContainerPointerEvent> ConsumeContainerPointerEvents(int pad);
+    virtual void SetContainerPointerTarget(const void* target);
     virtual bool MenuQuickMoveHeld(int pad);
     virtual bool MenuPointerHeld(int pad);
     virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll);
@@ -204,6 +206,8 @@ private:
     int PadFamily(int joypad);
     int PadElement(int joypad, unsigned int button);
     bool MenuPointerPosition(float* x, float* y);
+    bool ConvertMenuPointer(float rawX, float rawY, float* x, float* y);
+    const void* containerPointerTarget = NULL;
     SDL_Window* LocateWindow() const;
     bool RemapIpad(int& pad);
     unsigned int only_one_bit_set(unsigned int value);

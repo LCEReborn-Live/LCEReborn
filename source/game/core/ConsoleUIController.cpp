@@ -1760,6 +1760,15 @@ void ConsoleUIController::handleKeyPress(unsigned int key, unsigned int characte
         if (m_touchHeld && key > 4 && g_pInput->ButtonPressed((int)key, 0x14, 0) != 0)
             m_touchHeld = false;
         unsigned short* touchData = g_pInput->GetTouchPadData((int)key, C_4JInput::ETouchType_0, true);
+#if LCE_PLATFORM_PC
+        if (touchData == NULL && m_touchHeld && m_touchHoldPad == (int)key)
+        {
+            m_touchHeld = false;
+            m_touchPressElement = NULL;
+            m_touchCurrentElement = NULL;
+            m_actionTimer[key][0x14] = 0;
+        }
+#endif
         if (touchData != 0 && touchData[2] == 1 && touchData[3] == 0)
         {
             touchX = touchData[0];
@@ -2010,9 +2019,20 @@ void ConsoleUIController::SendPointerAction(unsigned int pad, unsigned int actio
 void ConsoleUIController::HandlePointerInput(unsigned int pad)
 {
     UIScene* scene = GetInputScene(pad);
-    bool containerScene = scene != 0 && dynamic_cast<UIScene_AbstractContainerMenu*>(scene) != 0;
+    auto* container = dynamic_cast<UIScene_AbstractContainerMenu*>(scene);
+    const bool containerScene = container != NULL;
     if (g_pInput->UseKeyboardPrompts((int)pad))
         g_pInput->SetMenuDrawsPointer(containerScene);
+    if (g_pInput->UsesKeyboard((int)pad))
+    {
+        const bool ready = !IsReloadingSkin() && !m_rebuildingTouchBoxes
+            && !g_pInput->ButtonPressed((int)pad, EControllerActions_MenuB, 0)
+            && !g_pInput->ButtonPressed((int)pad, EControllerActions_MenuStart, 0);
+        const bool containerEvents = containerScene && container->usesContainerPointerEvents();
+        g_pInput->SetContainerPointerTarget(ready && containerEvents ? container : NULL);
+        if (containerEvents)
+            container->handleContainerPointerEvents();
+    }
 
     float pointerX;
     float pointerY;

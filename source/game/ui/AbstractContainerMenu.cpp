@@ -16,15 +16,14 @@
 
 #include <algorithm>
 
-AbstractContainerMenu::AbstractContainerMenu()
+AbstractContainerMenu::AbstractContainerMenu() : m_quickcraftCarried(ItemInstance::EMPTY)
 {
     m_containerId = 0;
     m_transactionId = 0;
     m_quickcraftType = -1;
     m_quickcraftStatus = 0;
     m_needsRendered = false;
-    m_uiQuickCraftActive = false;
-    m_uiQuickCraftRemaining = 0;
+    clearQuickCraftPreview();
 }
 
 AbstractContainerMenu::~AbstractContainerMenu()
@@ -137,7 +136,7 @@ Slot* AbstractContainerMenu::getSlotFor(boost::shared_ptr<Container> container, 
 
 Slot* AbstractContainerMenu::getSlot(int index)
 {
-    if (index < (int)m_slots.size())
+    if (index >= 0 && index < (int)m_slots.size())
         return m_slots.at(index);
     return NULL;
 }
@@ -179,7 +178,9 @@ int AbstractContainerMenu::getQuickcraftHeader(int flags)
 void AbstractContainerMenu::resetQuickCraft()
 {
     m_quickcraftStatus = 0;
+    m_quickcraftType = -1;
     m_quickcraftSlots.clear();
+    m_quickcraftCarried = ItemInstance::EMPTY;
 }
 int AbstractContainerMenu::getQuickcraftType(int flags)
 {
@@ -210,114 +211,118 @@ bool AbstractContainerMenu::canDragTo(Slot*)
     return true;
 }
 
-void AbstractContainerMenu::getQuickCraftSlotCount(SlotSet* slots, int mode, not_null_ptr<ItemInstance> item,
-                                                   int slotCount)
+bool AbstractContainerMenu::canQuickCraftInto(Slot* slot, not_null_ptr<ItemInstance> item)
 {
-    switch (mode)
+    return slot != NULL && getSlot(slot->mIndex) == slot && slot->isActive() && !item->isEmpty()
+           && canItemQuickReplace(slot, item, true) && slot->mayPlace(item) && canDragTo(slot);
+}
+
+int AbstractContainerMenu::getQuickCraftSlotCount(int targets, int mode, not_null_ptr<ItemInstance> item, Slot* slot)
+{
+    const int existing = slot->getItem()->getCount();
+    const int limit = std::min(item->getMaxStackSize(), slot->getMaxStackSize(item));
+    const int added = mode == 0 ? item->getCount() / targets : (mode == 1 ? 1 : limit);
+    return std::max(existing, std::min(existing + added, limit));
+}
+
+bool AbstractContainerMenu::isValidQuickCraftClick(int index, int button, boost::shared_ptr<Player> player)
+{
+    const int stage = getQuickcraftHeader(button);
+    const int mode = getQuickcraftType(button);
+    const auto carried = player->mInventory->getCarried();
+    if (button != getQuickcraftMask(stage, mode) || stage > 2 || carried->isEmpty() || player->isSpectator()
+        || Minecraft::InMiniGame(eMiniGameId_Any, true)
+        || !isValidQuickcraftType(mode, player) || (stage != 1 && index != -999))
+        return false;
+    if (stage == 0)
+        return m_quickcraftStatus == 0;
+    if (m_quickcraftStatus != 1 || mode != m_quickcraftType
+        || !ItemInstance::matches(m_quickcraftCarried, carried, true))
+        return false;
+    if (stage == 1)
     {
-    case 0:
-        item->setCount(Mth::floor((float)item->getCount() / (float)slots->size()));
-        break;
-    case 1:
-        item->setCount(1);
-        break;
-    case 2:
-        item->setCount(item->getItem()->getMaxStackSize());
-        break;
+        Slot* slot = getSlot(index);
+        return canQuickCraftInto(slot, carried)
+               && (mode == 2 || static_cast<int>(m_quickcraftSlots.size()) < carried->getCount()
+                   || m_quickcraftSlots.find(slot) != m_quickcraftSlots.end());
     }
-    item->grow(slotCount);
+    return std::all_of(m_quickcraftSlots.begin(), m_quickcraftSlots.end(),
+                       [&](Slot* slot) { return canQuickCraftInto(slot, carried); });
+}
+
+not_null_ptr<ItemInstance> AbstractContainerMenu::clickQuickCraft(int index, int button, boost::shared_ptr<Player> player)
+{
+    if (!isValidQuickCraftClick(index, button, player))
+    {
+        resetQuickCraft();
+        return ItemInstance::EMPTY;
+    }
+    const int stage = getQuickcraftHeader(button);
+    const int mode = getQuickcraftType(button);
+    auto inventory = player->mInventory;
+    const auto carried = inventory->getCarried();
+    if (stage == 0)
+    {
+        m_quickcraftType = mode;
+        m_quickcraftStatus = 1;
+        m_quickcraftCarried = carried->copy();
+        return ItemInstance::EMPTY;
+    }
+    const int targets = static_cast<int>(m_quickcraftSlots.size());
+    if (stage == 1)
+    {
+        m_quickcraftSlots.insert(getSlot(index));
+        return ItemInstance::EMPTY;
+    }
+
+    if (targets == 1)
+    {
+        Slot* slot = *m_quickcraftSlots.begin();
+        resetQuickCraft();
+        return clicked(slot->mIndex, mode, ClickType::eClickType_Pickup, player);
+    }
+
+    int remaining = carried->getCount();
+    for (Slot* slot : m_quickcraftSlots)
+    {
+        const int existing = slot->getItem()->getCount();
+        const int count = getQuickCraftSlotCount(targets, mode, carried, slot);
+        if (count > existing)
+        {
+            auto placed = carried->copy();
+            placed->setCount(count);
+            slot->set(placed);
+            remaining -= count - existing;
+        }
+    }
+    if (remaining <= 0)
+        inventory->setCarried(ItemInstance::EMPTY);
+    else if (remaining != carried->getCount())
+    {
+        auto rest = carried->copy();
+        rest->setCount(remaining);
+        inventory->setCarried(rest);
+    }
+    resetQuickCraft();
+    return ItemInstance::EMPTY;
 }
 
 not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button, ClickType::eClickType type,
                                                           boost::shared_ptr<Player> player)
 {
+    if (type == ClickType::eClickType_QuickCraft)
+        return clickQuickCraft(index, button, player);
+
+    if (m_quickcraftStatus != 0)
+        resetQuickCraft();
+    if (index != -999 && (getSlot(index) == NULL || !getSlot(index)->isActive()))
+        return ItemInstance::EMPTY;
+    if (index == -999 && type != ClickType::eClickType_Pickup && type != ClickType::eClickType_QuickMove)
+        return ItemInstance::EMPTY;
+
     not_null_ptr<ItemInstance> result = ItemInstance::EMPTY;
     boost::shared_ptr<Inventory> inventory = player->mInventory;
-    int previousStatus = m_quickcraftStatus;
-
-    if (type == ClickType::eClickType_QuickCraft)
-    {
-        m_quickcraftStatus = getQuickcraftHeader(button);
-        if ((previousStatus == 1 && m_quickcraftStatus == 2) || previousStatus == m_quickcraftStatus)
-        {
-            if (!inventory->getCarried()->isEmpty())
-            {
-                if (m_quickcraftStatus == 0)
-                {
-                    m_quickcraftType = getQuickcraftType(button);
-                    if (isValidQuickcraftType(m_quickcraftType, player))
-                    {
-                        m_quickcraftStatus = 1;
-                        m_quickcraftSlots.clear();
-                    }
-                    else
-                    {
-                        resetQuickCraft();
-                    }
-                }
-                else if (m_quickcraftStatus == 1)
-                {
-                    Slot* slot = m_slots.at(index);
-                    not_null_ptr<ItemInstance> carried = inventory->getCarried();
-                    if (slot != NULL && canItemQuickReplace(slot, carried, true) && slot->mayPlace(carried)
-                        && (m_quickcraftType == 2 || carried->getCount() > (int)m_quickcraftSlots.size())
-                        && canDragTo(slot))
-                    {
-                        m_quickcraftSlots.insert(slot);
-                    }
-                }
-                else if (m_quickcraftStatus == 2)
-                {
-                    if (!m_quickcraftSlots.empty())
-                    {
-                        not_null_ptr<ItemInstance> dragged = inventory->getCarried()->copy();
-                        int remaining = inventory->getCarried()->getCount();
-                        SlotSet::iterator it;
-                        for (it = m_quickcraftSlots.begin(); it != m_quickcraftSlots.end(); ++it)
-                        {
-                            Slot* slot = *it;
-                            not_null_ptr<ItemInstance> carried = inventory->getCarried();
-                            if (slot != NULL && canItemQuickReplace(slot, carried, true) && slot->mayPlace(carried)
-                                && carried->getCount() >= (int)m_quickcraftSlots.size() && canDragTo(slot))
-                            {
-                                not_null_ptr<ItemInstance> placed = dragged->copy();
-                                int alreadyThere = slot->hasItem() ? slot->getItem()->getCount() : 0;
-                                getQuickCraftSlotCount(&m_quickcraftSlots, m_quickcraftType, placed, alreadyThere);
-                                int limit = placed->getMaxStackSize();
-                                int slotLimit = slot->getMaxStackSize(placed);
-                                if (slotLimit < limit)
-                                    limit = slotLimit;
-                                if (limit < placed->getCount())
-                                    placed->setCount(limit);
-                                remaining -= placed->getCount() - alreadyThere;
-                                slot->set(placed);
-                            }
-                        }
-                        dragged->setCount(remaining);
-                        inventory->setCarried(dragged);
-                    }
-                    resetQuickCraft();
-                }
-                else
-                {
-                    resetQuickCraft();
-                }
-            }
-            else
-            {
-                resetQuickCraft();
-            }
-        }
-        else
-        {
-            resetQuickCraft();
-        }
-    }
-    else if (m_quickcraftStatus != 0)
-    {
-        resetQuickCraft();
-    }
-    else if ((type == ClickType::eClickType_Pickup || type == ClickType::eClickType_QuickMove)
+    if ((type == ClickType::eClickType_Pickup || type == ClickType::eClickType_QuickMove)
              && (button == 0 || button == 1))
     {
         if (index == -999)
@@ -408,8 +413,11 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                                     amount = slot->getMaxStackSize(carried) - slotItem->getCount();
                                 if (carried->getMaxStackSize() - slotItem->getCount() < amount)
                                     amount = carried->getMaxStackSize() - slotItem->getCount();
-                                carried->shrink(amount);
-                                slotItem->grow(amount);
+                                if (amount > 0)
+                                {
+                                    carried->shrink(amount);
+                                    slotItem->grow(amount);
+                                }
                             }
                             else if (carried->getCount() <= slot->getMaxStackSize(carried))
                             {
@@ -437,7 +445,9 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                     int amount = button == 0 ? carried->getCount() : 1;
                     if (slot->getMaxStackSize(carried) < amount)
                         amount = slot->getMaxStackSize(carried);
-                    slot->set(carried->split(amount));
+                    amount = std::min(amount, carried->getMaxStackSize());
+                    if (amount > 0)
+                        slot->set(carried->split(amount));
                 }
                 slot->setChanged();
             }
@@ -504,7 +514,6 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
             not_null_ptr<ItemInstance> cloned = slot->getItem()->copy();
             cloned->setCount(cloned->getMaxStackSize());
             inventory->setCarried(cloned);
-            slot->set(ItemInstance::EMPTY);
         }
     }
     else if (type == ClickType::eClickType_Throw && inventory->getCarried()->isEmpty() && index >= 0)
@@ -534,7 +543,7 @@ not_null_ptr<ItemInstance> AbstractContainerMenu::clicked(int index, int button,
                      at += step)
                 {
                     Slot* source = m_slots.at(at);
-                    if (source->hasItem() && canItemQuickReplace(source, carried, true) && source->mayPickup(player)
+                    if (source->isActive() && source->hasItem() && canItemQuickReplace(source, carried, true) && source->mayPickup(player)
                         && canTakeItemForPickAll(carried, source))
                     {
                         not_null_ptr<ItemInstance> sourceItem = source->getItem();
@@ -599,6 +608,8 @@ void AbstractContainerMenu::clearContainer(boost::shared_ptr<Player> player, Lev
 
 void AbstractContainerMenu::removed(boost::shared_ptr<Player> player)
 {
+    resetQuickCraft();
+    clearQuickCraftPreview();
     boost::shared_ptr<Inventory> inventory = player->mInventory;
     if (!inventory->getCarried()->isEmpty())
     {
@@ -619,7 +630,7 @@ void AbstractContainerMenu::setItem(unsigned int index, not_null_ptr<ItemInstanc
 void AbstractContainerMenu::setAll(NonNullList<not_null_ptr<ItemInstance> > items)
 {
     unsigned int i;
-    for (i = 0; i < items.size(); ++i)
+    for (i = 0; i < items.size() && i < m_slots.size(); ++i)
         getSlot(i)->set(items[i]);
 }
 
@@ -769,55 +780,46 @@ bool AbstractContainerMenu::isValidIngredient(not_null_ptr<ItemInstance>, int)
 {
     return true;
 }
+void AbstractContainerMenu::clearQuickCraftPreview()
+{
+    m_uiQuickCraftActive = false;
+    m_uiQuickCraftMode = 0;
+    m_uiQuickCraftRemaining = 0;
+    m_uiQuickCraftSlots.clear();
+}
+
+bool AbstractContainerMenu::HasQuickCraftPreview(int slotIndex)
+{
+    return m_uiQuickCraftActive && m_uiQuickCraftSlots.size() > 1
+           && (slotIndex == -1 || m_uiQuickCraftSlots.find(getSlot(slotIndex)) != m_uiQuickCraftSlots.end());
+}
+
 not_null_ptr<ItemInstance> AbstractContainerMenu::GetQuickCraftItem(int playerIndex, int slotIndex)
 {
-    Minecraft* minecraft = Minecraft::GetInstance();
-    not_null_ptr<ItemInstance> preview = ItemInstance::EMPTY;
-    if (m_uiQuickCraftActive)
+    if (!HasQuickCraftPreview(slotIndex))
+        return ItemInstance::EMPTY;
+    auto player = Minecraft::GetInstance()->mLocalPlayers[playerIndex];
+    if (player == NULL)
+        return ItemInstance::EMPTY;
+    const auto carried = player->mInventory->getCarried();
+    if (carried->isEmpty())
+        return ItemInstance::EMPTY;
+
+    if (slotIndex == -1)
     {
-        bool useCarried = false;
-        if (m_uiQuickCraftSlots.size() != 0)
-        {
-            not_null_ptr<ItemInstance> carried = minecraft->mLocalPlayers[playerIndex]->mInventory->getCarried();
-            if (!carried->isEmpty() && slotIndex == -1)
-                useCarried = true;
-        }
-        if (useCarried)
-        {
-            preview = minecraft->mLocalPlayers[playerIndex]->mInventory->getCarried()->copy();
-            preview->setCount(m_uiQuickCraftRemaining);
-            preview->mUnknown = 1;
-        }
-        else if (slotIndex >= 0)
-        {
-            Slot* slot = getSlot(slotIndex);
-            bool spread = false;
-            if (m_uiQuickCraftSlots.find(slot) != m_uiQuickCraftSlots.end())
-            {
-                not_null_ptr<ItemInstance> carried = minecraft->mLocalPlayers[playerIndex]->mInventory->getCarried();
-                if (!carried->isEmpty())
-                    spread = true;
-            }
-            if (spread)
-            {
-                bool placeable = false;
-                if (canItemQuickReplace(slot, minecraft->mLocalPlayers[playerIndex]->mInventory->getCarried(), true)
-                    && canDragTo(slot))
-                {
-                    placeable = true;
-                }
-                if (placeable)
-                {
-                    preview = minecraft->mLocalPlayers[playerIndex]->mInventory->getCarried()->copy();
-                    getQuickCraftSlotCount(&m_uiQuickCraftSlots, 0, preview, slot->getItem()->getCount());
-                    if (preview->getCount() > preview->getMaxStackSize())
-                        preview->setCount(preview->getMaxStackSize());
-                    if (preview->getCount() > slot->getMaxStackSize(preview))
-                        preview->setCount(slot->getMaxStackSize(preview));
-                }
-            }
-        }
+        if (m_uiQuickCraftRemaining <= 0)
+            return ItemInstance::EMPTY;
+        auto preview = carried->copy();
+        preview->setCount(m_uiQuickCraftRemaining);
+        preview->mUnknown = 1;
+        return preview;
     }
+    Slot* slot = getSlot(slotIndex);
+    if (!canQuickCraftInto(slot, carried))
+        return ItemInstance::EMPTY;
+    auto preview = carried->copy();
+    preview->setCount(getQuickCraftSlotCount(static_cast<int>(m_uiQuickCraftSlots.size()),
+                                             m_uiQuickCraftMode, carried, slot));
     return preview;
 }
 bool AbstractContainerMenu::IsSmallInventory()

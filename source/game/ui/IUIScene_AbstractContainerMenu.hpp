@@ -174,6 +174,7 @@ public:
     long long m_lastPointerUpdate;
     bool m_mousePointerPending;
     bool m_mousePointerActive;
+    bool m_mouseOwnsQuickCraft = false;
     float m_mousePointerX;
     float m_mousePointerY;
 #endif
@@ -241,7 +242,11 @@ public:
     bool IsSameItemAs(not_null_ptr<ItemInstance> first, not_null_ptr<ItemInstance> second);
     int GetEmptyStackSpace(Slot* slot);
     void recalculateQuickCraftRemaining();
-    void onMouseTick();
+    Slot* onMouseTick(bool mouseEvent = false);
+    void addQuickCraftSlot(Slot* slot);
+    void commitQuickCraft();
+    bool allowContainerAction(int action);
+    void performContainerClick(int pad, int button, int quickMove);
     int getCurrentIndex(ESceneSection section);
     void slotClicked(int slotId, int buttonNum, ClickType::eClickType clickType);
     void handleQuickCraft();

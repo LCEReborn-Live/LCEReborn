@@ -11,6 +11,10 @@
 #include "game/ui/FurnaceMenu.hpp"
 #include "game/ui/BrewingStandMenu.hpp"
 #include "game/ui/EnchantmentMenu.hpp"
+#include "game/ui/AnvilMenu.hpp"
+#include "game/ui/HorseInventoryMenu.hpp"
+#include "game/ui/BeaconMenu.hpp"
+#include "game/entity/mob/Horse.hpp"
 #include "game/core/DyeColor.hpp"
 #include "game/item/SimpleContainer.hpp"
 #include "platform/pc/PcCreativeHotbars.hpp"
@@ -694,7 +698,43 @@ static int RunContainerMouseRegression()
     inventory->setItem(0, stack(Items::dye, 14, DyeColor::BLUE->getItemData()));
     enchant.clicked(29, 1, ClickType::eClickType_QuickMove, player);
     CHECK_MOUSE(enchant.getSlot(1)->getItem()->getCount() == 14 && inventory->getItem(0)->isEmpty());
-    std::puts("PASS: chest and hopper merge order, furnace output, brewing and enchanting routes");
+    auto horse = boost::shared_ptr<Horse>(new Horse(minecraft->mLevel));
+    horse->setTamed(true);
+    auto horseContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Horse test", false, 2));
+    HorseInventoryMenu horseMenu(inventory, horseContents, horse, player);
+    inventory->setItem(0, stack(Items::saddle, 1));
+    inventory->setItem(8, ItemInstance::EMPTY);
+    horseMenu.clicked(29, 1, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(horseMenu.getSlot(0)->getItem()->getItem() == Items::saddle && inventory->getItem(0)->isEmpty());
+    horseMenu.clicked(0, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(horseMenu.getSlot(0)->getItem()->isEmpty() && inventory->getItem(0)->isEmpty()
+                && inventory->getItem(8)->getItem() == Items::saddle);
+    auto beaconContents = boost::shared_ptr<SimpleContainer>(new SimpleContainer(0, L"Beacon test", false, 1));
+    BeaconMenu beacon(inventory, beaconContents);
+    inventory->setItem(0, stack(Items::diamond, 1));
+    beacon.clicked(28, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(beacon.getSlot(0)->getItem()->getItem() == Items::diamond && inventory->getItem(0)->isEmpty());
+    CHECK_MOUSE(!beacon.canQuickCraftInto(beacon.getSlot(0), stack(Items::stick, 1)));
+
+    AnvilMenu anvil(inventory, minecraft->mLevel, player);
+    player->mExperienceLevel = 20;
+    anvil.getSlot(0)->set(stack(Items::apple, 4));
+    anvil.setItemName(L"Named anvil stack", false);
+    auto renamed = anvil.getSlot(2)->getItem()->copy();
+    CHECK_MOUSE(renamed->hasCustomHoverName() && renamed->getCount() == 4
+                && anvil.getSlot(2)->mayPickup(player));
+    for (int i = 0; i < Inventory::INVENTORY_SIZE; ++i)
+        inventory->setItem(i, stack(Items::stick, 64));
+    renamed->setCount(61);
+    inventory->setItem(8, renamed);
+    anvil.clicked(2, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(anvil.getSlot(0)->getItem()->getCount() == 4 && inventory->getItem(8)->getCount() == 61
+                && player->mExperienceLevel == 20);
+    renamed->setCount(60);
+    anvil.clicked(2, 0, ClickType::eClickType_QuickMove, player);
+    CHECK_MOUSE(anvil.getSlot(0)->getItem()->isEmpty() && inventory->getItem(8)->getCount() == 64
+                && player->mExperienceLevel == 19);
+    std::puts("PASS: chest, hopper, furnace, brewing, enchanting, horse, beacon and anvil routes");
     if (!table)
     {
         const auto head = point(UI::ESceneSection_InventoryArmor, 0);

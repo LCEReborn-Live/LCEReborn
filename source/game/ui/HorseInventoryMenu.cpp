@@ -69,11 +69,8 @@ not_null_ptr<ItemInstance> HorseInventoryMenu::quickMoveStack(boost::shared_ptr<
         result = item->copy();
         if ((unsigned int)index < m_container->getContainerSize())
         {
-            if (!moveItemStackTo(item, m_container->getContainerSize() + 27, (int)m_slots.size(), false, true, true))
-            {
-                if (!moveItemStackTo(item, m_container->getContainerSize(), (int)m_slots.size(), true, true, true))
-                    return ItemInstance::EMPTY;
-            }
+            if (!moveItemStackTo(item, m_container->getContainerSize(), (int)m_slots.size(), true, true, true))
+                return ItemInstance::EMPTY;
         }
         else if (getSlot(1)->mayPlace(item) && !getSlot(1)->hasItem())
         {

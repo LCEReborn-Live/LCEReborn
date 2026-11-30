@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Draw the icons, from scratch: a crafting table for the game and a grass block for the launcher.
+"""Draw the crafting table icons for the game from scratch.
 
     python tools/pcart/make_icon.py
 
 Writes:
   resources/pc/icon.png         256 by 256, the game's window icon
   resources/pc/icon.ico         16 to 256 pixels, the game executable's icon
-  resources/launcher/icon.png   the same for the launcher
-  resources/launcher/icon.ico
+
+The launcher uses hedwig's logo in resources/launcher.
 
 Each block's faces are 16 by 16 textures, drawn here or generated from a fixed
 seed, mapped onto the three visible faces of an isometric cube. Each size is
@@ -29,11 +29,6 @@ TEXELS = 16
 SEED = 20261017
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 SUPERSAMPLE = 4
-
-GRASS = [(84, 150, 48), (98, 166, 56), (112, 180, 64), (72, 134, 42), (126, 192, 76)]
-GRASS_WEIGHTS = [5, 6, 4, 3, 1]
-SOIL = [(128, 90, 60), (116, 80, 52), (142, 102, 70), (100, 70, 46), (154, 116, 82)]
-SOIL_WEIGHTS = [6, 5, 3, 3, 1]
 
 WOOD = {
     "W": (250, 214, 144),
@@ -96,7 +91,6 @@ TABLE_SIDE = [
 # "tilt" flattens the top to that height over its width and fills the square;
 # without it the cube is drawn in true isometric.
 TABLE_STYLE = {"top": 1.0, "left": 0.86, "right": 0.66, "edge": 1.10, "fall": 0.06, "tilt": 0.5}
-GRASS_STYLE = {"top": 1.0, "left": 0.80, "right": 0.62, "edge": 1.0, "fall": 0.0}
 
 
 def check_rows(rows):
@@ -164,31 +158,6 @@ def table_side(rows, rng):
 def crafting_table():
     rng = random.Random(SEED)
     return table_top(rng), table_side(TABLE_FRONT, rng), table_side(TABLE_SIDE, rng)
-
-
-def grass_block():
-    rng = random.Random(SEED)
-    top = [[rng.choices(GRASS, GRASS_WEIGHTS)[0] for _ in range(TEXELS)] for _ in range(TEXELS)]
-
-    depth = []
-    for x in range(TEXELS):
-        step = rng.choice((-1, 0, 0, 1))
-        previous = depth[-1] if depth else 3
-        depth.append(max(2, min(5, previous + step)))
-    for x in range(TEXELS):
-        if rng.random() < 0.25:
-            depth[x] += 1
-
-    side = []
-    for y in range(TEXELS):
-        row = []
-        for x in range(TEXELS):
-            if y < depth[x]:
-                row.append(rng.choices(GRASS, GRASS_WEIGHTS)[0])
-            else:
-                row.append(rng.choices(SOIL, SOIL_WEIGHTS)[0])
-        side.append(row)
-    return top, side, side
 
 
 def texel(texture, u, v, light):
@@ -285,7 +254,6 @@ def write_icon(folder, faces, style):
 
 def main():
     write_icon(os.path.join(ROOT, "resources", "pc"), crafting_table(), TABLE_STYLE)
-    write_icon(os.path.join(ROOT, "resources", "launcher"), grass_block(), GRASS_STYLE)
 
 
 if __name__ == "__main__":

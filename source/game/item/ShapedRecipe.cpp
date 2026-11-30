@@ -33,6 +33,7 @@ ItemInstance* ShapedRecipe::getResultItem()
 
 ItemInstance* ShapedRecipe::getIngredientItem(int column, int row)
 {
+    if (column < 0 || row < 0 || column >= mWidth || row >= mHeight) return ItemInstance::EMPTY.get();
     return mIngredients[column + row * mWidth];
 }
 
@@ -89,13 +90,7 @@ bool ShapedRecipe::matches(boost::shared_ptr<CraftingContainer> craftingContaine
             {
                 return false;
             }
-            if (ingredient->getItem() != item->getItem())
-            {
-                return false;
-            }
-            if (ingredient->getAuxValue() != -1 && ingredient->getAuxValue() != item->getAuxValue()
-                && !(ingredient->getItem() == Items::dye && DyeColor::matchesDyeIngredient(ingredient->getAuxValue(), item->getAuxValue()))
-                && (ingredient->getAuxValue() != 0 || !item->isDamageableItem()))
+            if (!ingredientFor(ingredient).matches(item.get()))
             {
                 return false;
             }
@@ -157,7 +152,8 @@ bool ShapedRecipe::recipeRequires(int itemId)
             if (column < mWidth && row < mHeight)
             {
                 ItemInstance* expected = mIngredients[column + row * mWidth];
-                expected->isEmpty();
+                for (const Choice& choice : ingredientFor(expected).choices)
+                    if (choice.id == itemId) return true;
             }
         }
     }
@@ -166,6 +162,7 @@ bool ShapedRecipe::recipeRequires(int itemId)
 
 void ShapedRecipe::recipeRequires(INGREDIENTS_REQUIRED* ingredientsRequired)
 {
+    ingredientsRequired->units.clear();
     int requiresCraftingTable = mWidth > 2 || mHeight > 2;
     int* craftingGrid = new int[9];
     int* itemIds = new int[9];
@@ -190,13 +187,15 @@ void ShapedRecipe::recipeRequires(INGREDIENTS_REQUIRED* ingredientsRequired)
                 ItemInstance* ingredient = mIngredients[column + row * mWidth];
                 if (!ingredient->isEmpty())
                 {
+                    ingredientsRequired->units.push_back(ingredientFor(ingredient, column + row * 3));
                     int aux = ingredient->getAuxValue();
                     craftingGrid[column + row * 3] = Item::VALIDgetId(ingredient->getItem()) | (aux << 24);
 
                     int j;
                     for (j = 0; j < count; ++j)
                     {
-                        if (itemIds[j] == Item::VALIDgetId(ingredient->getItem()) && (aux == -1 || auxValues[j] == aux))
+                        if (itemIds[j] == Item::VALIDgetId(ingredient->getItem()) && auxValues[j] == aux
+                            && itemTags[j] == ingredient->getTag())
                         {
                             break;
                         }
@@ -261,7 +260,7 @@ boost::shared_ptr<CraftingContainer> ShapedRecipe::generateExpectedCraftSlots()
         {
             if (column < mWidth && row < mHeight)
             {
-                ItemInstance* ingredient = mIngredients[column + row * 3];
+                ItemInstance* ingredient = mIngredients[column + row * mWidth];
                 if (!ingredient->isEmpty())
                 {
                     result->setItem(column + row * 3, ingredient->copy());

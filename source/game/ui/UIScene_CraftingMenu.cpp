@@ -118,12 +118,9 @@ UIScene_CraftingMenu::UIScene_CraftingMenu(int type, void* data, UILayer* layer)
 
     IUIScene_CraftingMenu::UpdateTabs(true);
     IUIScene_CraftingMenu::CheckRecipesAvailable();
-    m_verticalSlots[0] = IUIScene_CraftingMenu::getCurrentVSlotMax();
-    m_verticalSlots[2] = 1;
-    m_verticalSlots[1] = 0;
-    IUIScene_CraftingMenu::UpdateHorizontalSlots();
-    IUIScene_CraftingMenu::UpdateVerticalSlots();
-    IUIScene_CraftingMenu::UpdateHighlight();
+    ResetRecipeVariant();
+    UpdateSlotsAndHighlight();
+    UpdateRecipeGroupText();
 
     delete input;
 
@@ -717,13 +714,9 @@ void UIScene_CraftingMenu::handleReload()
     UpdateMultiPanel(false);
 
     m_horizontalSlot = 0;
-    m_verticalColumn = 1;
-    m_verticalSlots[0] = IUIScene_CraftingMenu::getCurrentVSlotMax();
-    m_verticalSlots[1] = 0;
-    m_verticalSlots[2] = 1;
-    IUIScene_CraftingMenu::UpdateHorizontalSlots();
-    IUIScene_CraftingMenu::UpdateVerticalSlots();
-    IUIScene_CraftingMenu::UpdateHighlight();
+    ResetRecipeVariant();
+    UpdateSlotsAndHighlight();
+    UpdateRecipeGroupText();
     showTabHighlight(0, false);
     showTabHighlight(m_currentGroup, true);
 }
@@ -1036,22 +1029,9 @@ void UIScene_CraftingMenu::handleTouchInput(unsigned int, int touchX, int touchY
     if (m_mainPanel.getYPos() + m_craftingHSlots.getYPos() < py
         && py < m_mainPanel.getYPos() + m_craftingHSlots.getYPos() + m_craftingHSlots.getHeight())
     {
-        const int previous = m_horizontalSlot;
-        if (previous != column)
+        if (m_horizontalSlot != column)
         {
-            if (column < m_horizontalSlotCount)
-                m_horizontalSlot = column;
-            else
-                m_horizontalSlot = 0;
-            m_verticalColumn = 1;
-            m_verticalSlots[0] = IUIScene_CraftingMenu::getCurrentVSlotMax();
-            m_verticalSlots[1] = 0;
-            m_verticalSlots[2] = 1;
-            IUIScene_CraftingMenu::UpdateVerticalSlots();
-            IUIScene_CraftingMenu::UpdateHighlight();
-            if (m_recipeTable[previous][0] > 0)
-                setShowCraftHSlot(previous, true);
-            gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
+            SelectRecipeColumn(column);
             return;
         }
     }
@@ -1090,7 +1070,7 @@ void UIScene_CraftingMenu::handleInput(int, int action, bool repeat, bool presse
 
 bool UIScene_CraftingMenu::allowRepeat(int action)
 {
-    return action != EControllerActions_MenuX;
+    return action != EControllerActions_MenuX && (m_currentTab != 0 || action != EControllerActions_MenuY);
 }
 
 void UIScene_CraftingMenu::handleInventoryUpdated(void*)

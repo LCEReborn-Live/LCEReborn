@@ -2,6 +2,7 @@
 #define GAME_ITEM_RECIPE_HPP
 
 #include <boost/shared_ptr.hpp>
+#include <vector>
 
 #include "game/item/NonNullList.hpp"
 #include "game/item/not_null_ptr.hpp"
@@ -21,6 +22,31 @@ class Recipe
     friend class IUIScene_CraftingMenu;
 
 public:
+    // A unit requirement can accept several item IDs and metadata values.
+    // The representative is only an icon; it is never used as the allocation rule.
+    struct Choice
+    {
+        int id, aux;
+        CompoundTag* tag;
+        Choice(int id, int aux = -1, CompoundTag* tag = NULL) : id(id), aux(aux), tag(tag) {}
+        bool matches(ItemInstance* item) const;
+    };
+    struct Ingredient
+    {
+        std::vector<Choice> choices;
+        int gridSlot;
+        bool matches(ItemInstance* item) const;
+    };
+    struct Allocation
+    {
+        std::vector<int> slots;
+        unsigned short missing = 0;
+        bool complete = false;
+    };
+    Ingredient ingredientFor(ItemInstance* representative, int gridSlot = 0) const;
+    void replaceIngredient(int id, int aux, const std::vector<Choice>& choices);
+    static Allocation allocate(const std::vector<Ingredient>& requirements,
+                               const std::vector<ItemInstance*>& items, bool onePerSlot = false);
     enum _eGroupType
     {
         eGroupType_None = -1,
@@ -36,6 +62,11 @@ public:
 
     struct INGREDIENTS_REQUIRED
     {
+        INGREDIENTS_REQUIRED() : numIngredients(0), requiresCraftingTable(0), itemIds(NULL), itemCounts(NULL),
+            auxValues(NULL), itemTags(NULL), recipe(NULL), craftingGrid(NULL)
+        {
+            for (int pad = 0; pad < 4; ++pad) { available[pad] = false; missingSlotMask[pad] = 0; }
+        }
         int numIngredients;
         int requiresCraftingTable;
         int* itemIds;
@@ -46,6 +77,7 @@ public:
         bool available[4];
         int* craftingGrid;
         unsigned short missingSlotMask[4];
+        std::vector<Ingredient> units;
     };
 
     Recipe() : mBaseItemType(0), mAchievementId(-1), mDisplayInSimpleCrafting(true) {}
@@ -65,6 +97,8 @@ public:
     virtual bool displayInSimpleCrafting();
 
 protected:
+    struct Alternative { int id, aux; std::vector<Choice> choices; };
+    std::vector<Alternative> mAlternatives;
     int mField0x0;
     int mBaseItemType;
     int mAchievementId;

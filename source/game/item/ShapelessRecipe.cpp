@@ -54,37 +54,13 @@ Recipe::_eGroupType ShapelessRecipe::getGroup()
 
 bool ShapelessRecipe::matches(boost::shared_ptr<CraftingContainer> craftingContainer, Level* level)
 {
-    std::vector<ItemInstance*> remaining = *mIngredients;
-    for (int row = 0; row < craftingContainer->getHeight(); ++row)
-    {
-        for (int column = 0; column < craftingContainer->getWidth(); ++column)
-        {
-            not_null_ptr<ItemInstance> item = craftingContainer->getItem(column, row);
-            if (!item->isEmpty())
-            {
-                bool found = false;
-                std::vector<ItemInstance*>::iterator end = remaining.end();
-                for (std::vector<ItemInstance*>::iterator it = remaining.begin(); it != end; ++it)
-                {
-                    ItemInstance* ingredient = *it;
-                    if (item->getItem() == ingredient->getItem()
-                        && (ingredient->getAuxValue() == -1 || item->getAuxValue() == ingredient->getAuxValue()
-                            || (ingredient->getItem() == Items::dye && DyeColor::matchesDyeIngredient(ingredient->getAuxValue(), item->getAuxValue()))
-                            || (ingredient->getAuxValue() == 0 && ingredient->isDamageableItem())))
-                    {
-                        found = true;
-                        remaining.erase(it);
-                        break;
-                    }
-                }
-                if (!found)
-                {
-                    return false;
-                }
-            }
-        }
-    }
-    return remaining.empty();
+    std::vector<Ingredient> requirements;
+    for (ItemInstance* ingredient : *mIngredients)
+        if (ingredient && !ingredient->isEmpty()) requirements.push_back(ingredientFor(ingredient));
+    std::vector<ItemInstance*> items;
+    for (unsigned int slot = 0; slot < craftingContainer->getContainerSize(); ++slot)
+        if (!craftingContainer->getItem(slot)->isEmpty()) items.push_back(craftingContainer->getItem(slot).get());
+    return items.size() == requirements.size() && allocate(requirements, items, true).complete;
 }
 
 not_null_ptr<ItemInstance> ShapelessRecipe::assemble(boost::shared_ptr<CraftingContainer> craftingContainer)
@@ -99,19 +75,15 @@ int ShapelessRecipe::size()
 
 bool ShapelessRecipe::recipeRequires(int itemId)
 {
-    std::vector<ItemInstance*>* ingredients = new std::vector<ItemInstance*>;
-    *ingredients = *mIngredients;
-    std::vector<ItemInstance*>::iterator last = mIngredients->end();
-    for (std::vector<ItemInstance*>::iterator ingredient = mIngredients->begin(); ingredient != last; ++ingredient)
-    {
-        ingredients->erase(ingredient);
-    }
-    delete ingredients;
+    for (ItemInstance* item : *mIngredients)
+        for (const Choice& choice : ingredientFor(item).choices)
+            if (choice.id == itemId) return true;
     return false;
 }
 
 void ShapelessRecipe::recipeRequires(INGREDIENTS_REQUIRED* ingredientsRequired)
 {
+    ingredientsRequired->units.clear();
     int count = 0;
     int gridSlot = 0;
     int requiresCraftingTable = mIngredients->size() > 4;
@@ -133,6 +105,7 @@ void ShapelessRecipe::recipeRequires(INGREDIENTS_REQUIRED* ingredientsRequired)
         ItemInstance* ingredient = *it;
         if (ingredient != NULL && !ingredient->isEmpty())
         {
+            ingredientsRequired->units.push_back(ingredientFor(ingredient, gridSlot));
             int aux = (*it)->getAuxValue();
             craftingGrid[gridSlot++] = Item::getId(ingredient->getItem()) | (aux << 24);
             if (compactRecipe && gridSlot == 2)
@@ -143,7 +116,7 @@ void ShapelessRecipe::recipeRequires(INGREDIENTS_REQUIRED* ingredientsRequired)
             int j;
             for (j = 0; j < count; ++j)
             {
-                if (itemIds[j] == Item::getId(ingredient->getItem()) && (aux == -1 || auxValues[j] == aux))
+                if (itemIds[j] == Item::getId(ingredient->getItem()) && auxValues[j] == aux && itemTags[j] == ingredient->getTag())
                 {
                     break;
                 }
@@ -202,6 +175,7 @@ boost::shared_ptr<CraftingContainer> ShapelessRecipe::generateExpectedCraftSlots
         {
             container->setItem(slot, item->copy());
             ++slot;
+            if (mIngredients->size() <= 4 && slot == 2) slot = 3;
         }
     }
     return container;

@@ -19,6 +19,7 @@
 #include "game/world/block/FurnaceBlock.hpp"
 #include "game/world/block/FurnaceBlockEntity.hpp"
 #include "game/world/generation/MultiPlayerLevel.hpp"
+#include "inventory_equipment_runtime_check.hpp"
 #include <cstdio>
 
 static int RunSmokerRegression()
@@ -102,6 +103,46 @@ static int RunSmokerRegression()
 
     auto* level = new MultiPlayerLevel(nullptr, new LevelSettings(1, GameType::SURVIVAL, false, false, false,
         LevelType::DEFAULT, 54, 3, 128, false, 0, 0, 0), 0, Difficulty::NORMAL, 63);
+    {
+        const auto category = Recipes::eRecipeCategory_Crafting;
+        auto* recipes = Recipes::getInstance();
+        auto* registered = recipes->getRecipes(category);
+        int visibleSmoker = -1;
+        for (unsigned int index = 0; index < registered->size(); ++index)
+        {
+            Recipe* recipe = (*registered)[index];
+            if (!recipe->displayInSimpleCrafting() || !recipe->getResultItem()
+                || recipe->getResultItem()->getItem() != Item::byBlock(Blocks::smoker))
+                continue;
+            if (visibleSmoker != -1) return 27;
+            visibleSmoker = index;
+        }
+        if (visibleSmoker < 0) return 28;
+        User user(L"SmokerCheck", L"");
+        auto* minecraft = Minecraft::GetInstance();
+        boost::shared_ptr<InventoryCheckPlayer> player(new InventoryCheckPlayer(minecraft, level, &user, NULL));
+        player->mUserIndex = 0;
+        MultiPlayerGameMode mode(0, NULL, 0, false, false);
+        auto* previousMode = minecraft->mGameModes[0];
+        minecraft->mGameModes[0] = &mode;
+        const auto put = [&](int slot, Block* block, int aux) {
+            player->mInventory->setItem(slot, not_null_ptr<ItemInstance>(new ItemInstance(block, 1, aux)));
+        };
+        put(0, Blocks::furnace, 0);
+        put(1, Blocks::log, 0);
+        put(2, Blocks::log, 2);
+        put(3, Blocks::log2, 0);
+        if (!mode.GameMode::handleCraftItem(visibleSmoker, category, player)->isEmpty()
+            || player->mInventory->getItem(0)->getItem() != Item::byBlock(Blocks::furnace)) return 29;
+        put(4, Blocks::log2, 1);
+        if (mode.GameMode::handleCraftItem(visibleSmoker, category, player)->getItem()
+            != Item::byBlock(Blocks::smoker)) return 30;
+        if (player->mInventory->getItem(0)->getItem() != Item::byBlock(Blocks::smoker)) return 31;
+        for (int slot = 1; slot < 5; ++slot)
+            if (!player->mInventory->getItem(slot)->isEmpty()) return 32;
+        minecraft->mGameModes[0] = previousMode;
+        std::puts("PASS: one assisted smoker, mixed woods consumed, missing wood leaves inventory intact");
+    }
     CGameNetworkManager::sInstance.Initialise();
     level->setChunkVisible(0, 0, true, false);
     level->mIsClientSide = false;

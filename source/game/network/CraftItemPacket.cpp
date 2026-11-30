@@ -27,7 +27,7 @@ CraftItemPacket::CraftItemPacket(std::vector<std::pair<int, int> >& stackedItems
     mContainerId = containerId;
 }
 
-CraftItemPacket::CraftItemPacket(std::vector<int>& itemIds, short containerId) : mStackedItems(), mItemIds()
+CraftItemPacket::CraftItemPacket(std::vector<int>& itemIds, short containerId) : mStackedItems(), mItemIds(), mCraftType(0)
 {
     for (std::vector<int>::iterator it = itemIds.begin(); it != itemIds.end(); ++it)
     {

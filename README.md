@@ -78,6 +78,8 @@ Special thanks to the team and contributors behind **[LCEReborn](https://github.
 
 ## Credits and license
 
+The LCEReborn Live launcher logo was created by **hedwig**.
+
 LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party components retain their respective licenses.
 
 <a id="ru"></a>
@@ -141,6 +143,8 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 Спасибо команде и участникам **[LCEReborn](https://github.com/LCEReborn/LCEReborn)**. LCEReborn Live — форк этого проекта: их работа над PC-портом стала основой нашего клиента и интеграции Live.
 
 ### Благодарности и лицензия
+
+Логотип лаунчера LCEReborn Live создал **hedwig**.
 
 LCEReborn основан на восстановленном коде Minecraft: Wii U Edition и других открытых компонентах. Проект не связан с Mojang Studios, Microsoft, 4J Studios или Nintendo и не одобрен ими. Minecraft — товарный знак Mojang Studios и Microsoft; Wii U — товарный знак Nintendo.
 

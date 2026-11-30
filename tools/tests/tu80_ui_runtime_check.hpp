@@ -20,7 +20,7 @@
 
 extern fui* gFui;
 
-static void SaveUiImage(const std::string& path)
+static void SaveUiImage(const std::string& path, bool bottomUp = false)
 {
     GLint viewport[4];
     Gl::GetIntegerv(0x0BA2 /* GL_VIEWPORT */, viewport);
@@ -35,7 +35,7 @@ static void SaveUiImage(const std::string& path)
     image.height = height;
     image.format = PNG_FORMAT_RGBA;
     // The renderer's offscreen UI framebuffer is already inverted for presentation.
-    png_image_write_to_file(&image, path.c_str(), 0, pixels.data(), width * 4, NULL);
+    png_image_write_to_file(&image, path.c_str(), 0, pixels.data(), bottomUp ? -width * 4 : width * 4, NULL);
 }
 
 static fuiFile* LoadCheckMovie(const std::string& folder, const std::string& name, bool root)

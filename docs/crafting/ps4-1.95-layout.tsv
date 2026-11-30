@@ -1,0 +1,677 @@
+index	id	aux	count	name	visible	mode	display_tab	family	vertical	tab_2x2	family_2x2	vertical_2x2	content_note	source	confidence
+7	5	0	4	Oak Planks	1	2x2;3x3	0	0	0	0	0	0		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+8	5	2	4	Birch Planks	1	2x2;3x3	0	0	1	0	0	1		B:Crafting/Layout	horizontal documented; vertical provisional
+9	5	1	4	Spruce Planks	1	2x2;3x3	0	0	2	0	0	2		B:Crafting/Layout	horizontal documented; vertical provisional
+10	5	3	4	Jungle Planks	1	2x2;3x3	0	0	3	0	0	3		B:Crafting/Layout	horizontal documented; vertical provisional
+11	5	4	4	Acacia Planks	1	2x2;3x3	0	0	4	0	0	4		B:Crafting/Layout	horizontal documented; vertical provisional
+12	5	5	4	Dark Oak Planks	1	2x2;3x3	0	0	5	0	0	5		B:Crafting/Layout	horizontal documented; vertical provisional
+13	5	0	4	Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout / E:01:01:50	no ordinary menu position
+14	5	2	4	Birch Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+15	5	1	4	Spruce Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+16	5	3	4	Jungle Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+17	5	4	4	Acacia Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+18	5	5	4	Dark Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+19	5	0	4	Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout / E:01:01:50	no ordinary menu position
+20	5	0	4	Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout / E:01:01:50	no ordinary menu position
+21	1086	0	3	LOG	1	2x2;3x3	0	0	6	0	0	6		B:Crafting/Layout	horizontal documented; vertical provisional
+22	1101	0	3	Stripped Oak Wood	1	2x2;3x3	0	0	7	0	0	7	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+23	5	1	4	Spruce Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+24	5	1	4	Spruce Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+25	1081	0	3	LOG	1	2x2;3x3	0	0	8	0	0	8		B:Crafting/Layout	horizontal documented; vertical provisional
+26	1102	0	3	Stripped Spruce Wood	1	2x2;3x3	0	0	9	0	0	9	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+27	5	2	4	Birch Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+28	5	2	4	Birch Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+29	1082	0	3	LOG	1	2x2;3x3	0	0	10	0	0	10		B:Crafting/Layout	horizontal documented; vertical provisional
+30	1103	0	3	Stripped Birch Wood	1	2x2;3x3	0	0	11	0	0	11	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+31	5	3	4	Jungle Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+32	5	3	4	Jungle Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+33	1083	0	3	LOG	1	2x2;3x3	0	0	12	0	0	12		B:Crafting/Layout	horizontal documented; vertical provisional
+34	1104	0	3	Stripped Jungle Wood	1	2x2;3x3	0	0	13	0	0	13	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+35	5	4	4	Acacia Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+36	5	4	4	Acacia Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+37	1084	0	3	LOG	1	2x2;3x3	0	0	14	0	0	14		B:Crafting/Layout	horizontal documented; vertical provisional
+38	1105	0	3	Stripped Acacia Wood	1	2x2;3x3	0	0	15	0	0	15	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+39	5	5	4	Dark Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+40	5	5	4	Dark Oak Planks	0	2x2;3x3	0	0	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+41	1085	0	3	LOG	1	2x2;3x3	0	0	16	0	0	16		B:Crafting/Layout	horizontal documented; vertical provisional
+42	1106	0	3	Stripped Dark Oak Wood	1	2x2;3x3	0	0	17	0	0	17	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+43	280	0	4	Stick	1	2x2;3x3	0	1	0	0	1	0		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+44	280	0	1	Stick	1	2x2;3x3	0	1	1	0	1	1		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+45	1109	0	6	Scaffolding	1	3x3	0	1	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+46	270	0	1	Wooden Pickaxe	1	3x3	1	0	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+47	269	0	1	Wooden Shovel	1	3x3	1	1	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+48	271	0	1	Wooden Axe	1	3x3	1	2	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+49	290	0	1	Wooden Hoe	1	3x3	1	3	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+50	274	0	1	Stone Pickaxe	1	3x3	1	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+51	273	0	1	Stone Shovel	1	3x3	1	1	1					B:Crafting/Layout	horizontal documented; vertical provisional
+52	275	0	1	Stone Axe	1	3x3	1	2	1					B:Crafting/Layout	horizontal documented; vertical provisional
+53	291	0	1	Stone Hoe	1	3x3	1	3	1					B:Crafting/Layout	horizontal documented; vertical provisional
+54	257	0	1	Iron Pickaxe	1	3x3	1	0	2					B:Crafting/Layout	horizontal documented; vertical provisional
+55	256	0	1	Iron Shovel	1	3x3	1	1	2					B:Crafting/Layout	horizontal documented; vertical provisional
+56	258	0	1	Iron Axe	1	3x3	1	2	2					B:Crafting/Layout	horizontal documented; vertical provisional
+57	292	0	1	Iron Hoe	1	3x3	1	3	2					B:Crafting/Layout	horizontal documented; vertical provisional
+58	278	0	1	Diamond Pickaxe	1	3x3	1	0	3					B:Crafting/Layout	horizontal documented; vertical provisional
+59	277	0	1	Diamond Shovel	1	3x3	1	1	3					B:Crafting/Layout	horizontal documented; vertical provisional
+60	279	0	1	Diamond Axe	1	3x3	1	2	3					B:Crafting/Layout	horizontal documented; vertical provisional
+61	293	0	1	Diamond Hoe	1	3x3	1	3	3					B:Crafting/Layout	horizontal documented; vertical provisional
+62	285	0	1	Golden Pickaxe	1	3x3	1	0	4					B:Crafting/Layout	horizontal documented; vertical provisional
+63	284	0	1	Golden Shovel	1	3x3	1	1	4					B:Crafting/Layout	horizontal documented; vertical provisional
+64	286	0	1	Golden Axe	1	3x3	1	2	4					B:Crafting/Layout	horizontal documented; vertical provisional
+65	294	0	1	Golden Hoe	1	3x3	1	3	4					B:Crafting/Layout	horizontal documented; vertical provisional
+66	359	0	1	Shears	1	2x2;3x3	1	4	0	1	0	0		B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+67	322	0	1	Golden Apple	1	3x3	2	0	0					B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+68	322	1	1	Golden Apple	1	3x3	2	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+69	382	0	1	Glistering Melon	1	3x3	2	0	2					B:Crafting/Layout	horizontal documented; vertical provisional
+70	282	0	1	Mushroom Stew	1	2x2;3x3	2	1	0	2	0	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+71	357	0	8	Cookie	1	3x3	2	2	0					B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+72	413	0	1	Rabbit Stew	1	3x3	2	1	1					B:Crafting/Layout	horizontal documented; vertical provisional
+73	413	0	1	Rabbit Stew	0	3x3	2	1	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+74	103	0	1	Melon	1	3x3	2	3	0					B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+75	436	0	1	Beetroot Soup	1	3x3	2	1	2					B:Crafting/Layout	horizontal documented; vertical provisional
+76	362	0	1	Melon Seeds	1	2x2;3x3	2	4	0	2	1	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+77	361	0	4	Pumpkin Seeds	1	2x2;3x3	2	4	1	2	1	1		B:Crafting/Layout	horizontal documented; vertical provisional
+78	400	0	1	Pumpkin Pie	1	2x2;3x3	2	5	0	2	2	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+79	396	0	1	Golden Carrot	1	3x3	2	0	3					B:Crafting/Layout	horizontal documented; vertical provisional
+80	376	0	1	Fermented Spider Eye	1	2x2;3x3	2	6	0	2	3	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+81	377	0	2	Blaze Powder	1	2x2;3x3	2	7	0	2	4	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+82	378	0	1	Magma Cream	1	2x2;3x3	2	8	0	2	5	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+83	155	0	1	Block of Quartz	1	2x2;3x3	0	2	0	0	2	0		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+84	24	0	1	Sandstone	1	2x2;3x3	0	3	0	0	3	0		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+85	179	0	1	Red Sandstone	1	2x2;3x3	0	3	1	0	3	1		B:Crafting/Layout	horizontal documented; vertical provisional
+86	24	2	4	Smooth Sandstone	1	2x2;3x3	0	3	2	0	3	2		B:Crafting/Layout	horizontal documented; vertical provisional
+87	179	2	4	Smooth Red Sandstone	1	2x2;3x3	0	3	3	0	3	3		B:Crafting/Layout	horizontal documented; vertical provisional
+88	24	1	1	Chiseled Sandstone	1	2x2;3x3	0	3	4	0	3	4		B:Crafting/Layout	horizontal documented; vertical provisional
+89	179	1	1	Chiseled Red Sandstone	1	2x2;3x3	0	3	5	0	3	5		B:Crafting/Layout	horizontal documented; vertical provisional
+90	155	1	1	Chiseled Quartz Block	1	2x2;3x3	0	2	1	0	2	1		B:Crafting/Layout	horizontal documented; vertical provisional
+91	155	2	2	Pillar Quartz Block	1	2x2;3x3	0	2	2	0	2	2		B:Crafting/Layout	horizontal documented; vertical provisional
+92	58	0	1	Crafting Table	1	2x2;3x3	0	4	0	0	4	0		B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+93	61	0	1	Furnace	1	3x3	0	4	1					B:Crafting/Layout	documented relative order; exact variant position provisional
+94	54	0	1	Chest	1	3x3	0	5	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+95	146	0	1	Trapped Chest	1	2x2;3x3	0	5	1	0	5	0		B:Crafting/Layout	documented relative order; exact variant position provisional
+96	130	0	1	Ender Chest	1	3x3	0	5	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+97	98	0	4	Stone Bricks	1	2x2;3x3	0	2	3	0	2	3		B:Crafting/Layout	horizontal documented; vertical provisional
+98	98	3	1	Chiseled Stone Bricks	1	2x2;3x3	0	2	4	0	2	4		B:Crafting/Layout	horizontal documented; vertical provisional
+99	98	1	1	Mossy Stone Bricks	1	2x2;3x3	0	2	5	0	2	5		B:Crafting/Layout	horizontal documented; vertical provisional
+100	48	0	1	Mossy Cobblestone	1	2x2;3x3	0	2	6	0	2	6		B:Crafting/Layout	horizontal documented; vertical provisional
+101	102	0	16	Glass Pane	1	3x3	6	0	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+102	112	0	1	Nether Brick Block	1	2x2;3x3	0	3	6	0	3	6		B:Crafting/Layout	horizontal documented; vertical provisional
+103	215	0	1	Red Nether Brick	1	2x2;3x3	0	2	7	0	2	7		B:Crafting/Layout	horizontal documented; vertical provisional
+104	123	0	1	Redstone Lamp	1	3x3	4	0	0					B:Crafting/Layout	horizontal documented; vertical provisional
+105	138	0	1	Beacon	1	3x3	4	1	0					B:Crafting/Layout	horizontal documented; vertical provisional
+106	1	3	2	Diorite	1	2x2;3x3	0	2	8	0	2	8		B:Crafting/Layout	horizontal documented; vertical provisional
+107	1	1	1	Granite	1	2x2;3x3	0	2	9	0	2	9		B:Crafting/Layout	horizontal documented; vertical provisional
+108	1	5	2	Andesite	1	2x2;3x3	0	2	10	0	2	10		B:Crafting/Layout	horizontal documented; vertical provisional
+109	3	1	4	Coarse Dirt	1	2x2;3x3	0	3	7	0	3	7		B:Crafting/Layout	horizontal documented; vertical provisional
+110	1	4	4	Polished Diorite	1	2x2;3x3	0	2	11	0	2	11		B:Crafting/Layout	horizontal documented; vertical provisional
+111	1	2	4	Polished Granite	1	2x2;3x3	0	2	12	0	2	12		B:Crafting/Layout	horizontal documented; vertical provisional
+112	1	6	4	Polished Andesite	1	2x2;3x3	0	2	13	0	2	13		B:Crafting/Layout	horizontal documented; vertical provisional
+113	168	0	1	Prismarine	1	2x2;3x3	0	3	8	0	3	8		B:Crafting/Layout	horizontal documented; vertical provisional
+114	168	1	1	Prismarine Bricks	1	3x3	0	3	9					B:Crafting/Layout	horizontal documented; vertical provisional
+115	168	2	1	Dark Prismarine	1	3x3	0	3	10					B:Crafting/Layout	horizontal documented; vertical provisional
+116	201	0	4	Purpur Block	1	2x2;3x3	6	1	0	5	1	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+117	202	0	1	Purpur Pillar	1	2x2;3x3	0	2	14	0	2	14		B:Crafting/Layout	horizontal documented; vertical provisional
+118	206	0	4	End Stone Bricks	1	2x2;3x3	0	2	15	0	2	15		B:Crafting/Layout	horizontal documented; vertical provisional
+119	213	0	1	Magma Block	1	2x2;3x3	6	1	1	5	1	1		B:Crafting/Layout	documented relative order; exact variant position provisional
+120	214	0	1	Nether Wart Block	1	3x3	6	1	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+121	1100	0	1	Shulker Box	1	3x3	0	5	4					B:Crafting/Layout	documented relative order; exact variant position provisional
+123	355	0	1	White Bed	1	3x3	0	6	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+124	355	1	1	Orange Bed	1	3x3	0	6	1					B:Crafting/Layout	horizontal documented; vertical provisional
+125	355	2	1	Magenta Bed	1	3x3	0	6	2					B:Crafting/Layout	horizontal documented; vertical provisional
+126	355	3	1	Light Blue Bed	1	3x3	0	6	3					B:Crafting/Layout	horizontal documented; vertical provisional
+127	355	4	1	Yellow Bed	1	3x3	0	6	4					B:Crafting/Layout	horizontal documented; vertical provisional
+128	355	5	1	Lime Bed	1	3x3	0	6	5					B:Crafting/Layout	horizontal documented; vertical provisional
+129	355	6	1	Pink Bed	1	3x3	0	6	6					B:Crafting/Layout	horizontal documented; vertical provisional
+130	355	7	1	Gray Bed	1	3x3	0	6	7					B:Crafting/Layout	horizontal documented; vertical provisional
+131	355	8	1	Light Gray Bed	1	3x3	0	6	8					B:Crafting/Layout	horizontal documented; vertical provisional
+132	355	9	1	Cyan Bed	1	3x3	0	6	9					B:Crafting/Layout	horizontal documented; vertical provisional
+133	355	10	1	Purple Bed	1	3x3	0	6	10					B:Crafting/Layout	horizontal documented; vertical provisional
+134	355	11	1	Blue Bed	1	3x3	0	6	11					B:Crafting/Layout	horizontal documented; vertical provisional
+135	355	12	1	Brown Bed	1	3x3	0	6	12					B:Crafting/Layout	horizontal documented; vertical provisional
+136	355	13	1	Green Bed	1	3x3	0	6	13					B:Crafting/Layout	horizontal documented; vertical provisional
+137	355	14	1	Red Bed	1	3x3	0	6	14					B:Crafting/Layout	horizontal documented; vertical provisional
+138	355	15	1	Black Bed	1	3x3	0	6	15					B:Crafting/Layout	horizontal documented; vertical provisional
+139	116	0	1	Enchantment Table	1	3x3	0	4	6					B:Crafting/Layout	documented relative order; exact variant position provisional
+140	145	2	1	Anvil	1	3x3	0	4	7					B:Crafting/Layout	documented relative order; exact variant position provisional
+141	65	0	3	Ladder	1	3x3	0	1	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+142	85	0	3	Oak Fence	1	3x3	0	7	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+143	189	0	3	Birch Fence	1	3x3	0	7	1					B:Crafting/Layout	documented relative order; exact variant position provisional
+144	188	0	3	Spruce Fence	1	3x3	0	7	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+145	190	0	3	Jungle Fence	1	3x3	0	7	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+146	192	0	3	Acacia Fence	1	3x3	0	7	4					B:Crafting/Layout	documented relative order; exact variant position provisional
+147	191	0	3	Dark Oak Fence	1	3x3	0	7	5					B:Crafting/Layout	documented relative order; exact variant position provisional
+148	139	0	6	Cobblestone Wall	1	3x3	0	7	7					B:Crafting/Layout	documented relative order; exact variant position provisional
+149	139	1	6	Mossy Cobblestone Wall	1	3x3	0	7	8					B:Crafting/Layout	documented relative order; exact variant position provisional
+150	113	0	6	Nether Brick Fence	1	3x3	0	7	6					B:Crafting/Layout	documented relative order; exact variant position provisional
+151	101	0	16	Iron Bars	1	3x3	0	7	21					B:Crafting/Layout	documented relative order; exact variant position provisional
+152	107	0	1	Oak Fence Gate	1	3x3	0	8	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+153	184	0	1	Birch Fence Gate	1	3x3	0	8	1					B:Crafting/Layout	horizontal documented; vertical provisional
+154	183	0	1	Spruce Fence Gate	1	3x3	0	8	2					B:Crafting/Layout	horizontal documented; vertical provisional
+155	185	0	1	Jungle Fence Gate	1	3x3	0	8	3					B:Crafting/Layout	horizontal documented; vertical provisional
+156	187	0	1	Acacia Fence Gate	1	3x3	0	8	4					B:Crafting/Layout	horizontal documented; vertical provisional
+157	186	0	1	Dark Oak Fence Gate	1	3x3	0	8	5					B:Crafting/Layout	horizontal documented; vertical provisional
+158	324	0	3	Oak Door	1	3x3	0	9	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+159	428	0	3	Birch Door	1	3x3	0	9	1					B:Crafting/Layout	horizontal documented; vertical provisional
+160	427	0	3	Spruce Door	1	3x3	0	9	2					B:Crafting/Layout	horizontal documented; vertical provisional
+161	429	0	3	Jungle Door	1	3x3	0	9	3					B:Crafting/Layout	horizontal documented; vertical provisional
+162	430	0	3	Acacia Door	1	3x3	0	9	4					B:Crafting/Layout	horizontal documented; vertical provisional
+163	431	0	3	Dark Oak Door	1	3x3	0	9	5					B:Crafting/Layout	horizontal documented; vertical provisional
+164	330	0	3	Iron Door	1	3x3	0	9	6					B:Crafting/Layout	horizontal documented; vertical provisional
+165	96	0	2	Oak Trapdoor	1	3x3	0	9	7					B:Crafting/Layout	horizontal documented; vertical provisional
+166	1042	0	2	Spruce Trapdoor	1	3x3	0	9	8					B:Crafting/Layout	horizontal documented; vertical provisional
+167	1043	0	2	Birch Trapdoor	1	3x3	0	9	9					B:Crafting/Layout	horizontal documented; vertical provisional
+168	1044	0	2	Jungle Trapdoor	1	3x3	0	9	10					B:Crafting/Layout	horizontal documented; vertical provisional
+169	1045	0	2	Acacia Trapdoor	1	3x3	0	9	11					B:Crafting/Layout	horizontal documented; vertical provisional
+170	1046	0	2	Dark Oak Trapdoor	1	3x3	0	9	12					B:Crafting/Layout	horizontal documented; vertical provisional
+171	167	0	1	Iron Trapdoor	1	2x2;3x3	0	9	13	0	6	0		B:Crafting/Layout	horizontal documented; vertical provisional
+172	53	0	4	Oak Wood Stairs	1	3x3	0	10	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+173	135	0	4	Birch Wood Stairs	1	3x3	0	10	1					B:Crafting/Layout	horizontal documented; vertical provisional
+174	134	0	4	Spruce Wood Stairs	1	3x3	0	10	2					B:Crafting/Layout	horizontal documented; vertical provisional
+175	136	0	4	Jungle Wood Stairs	1	3x3	0	10	3					B:Crafting/Layout	horizontal documented; vertical provisional
+176	163	0	4	Acacia Wood Stairs	1	3x3	0	10	4					B:Crafting/Layout	horizontal documented; vertical provisional
+177	164	0	4	Dark Oak Wood Stairs	1	3x3	0	10	5					B:Crafting/Layout	horizontal documented; vertical provisional
+178	67	0	4	Stone Stairs	1	3x3	0	10	6					B:Crafting/Layout	horizontal documented; vertical provisional
+179	108	0	4	Brick Stairs	1	3x3	0	10	7					B:Crafting/Layout	horizontal documented; vertical provisional
+180	114	0	4	Nether Brick Stairs	1	3x3	0	10	8					B:Crafting/Layout	horizontal documented; vertical provisional
+181	128	0	4	Sandstone Stairs	1	3x3	0	10	9					B:Crafting/Layout	horizontal documented; vertical provisional
+182	180	0	4	Red Sandstone Stairs	1	3x3	0	10	10					B:Crafting/Layout	horizontal documented; vertical provisional
+183	156	0	4	Quartz Stairs	1	3x3	0	10	11					B:Crafting/Layout	horizontal documented; vertical provisional
+184	203	0	4	Purpur Stairs	1	3x3	0	10	12					B:Crafting/Layout	horizontal documented; vertical provisional
+185	203	0	4	Purpur Stairs	0	3x3	0	10	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+186	1059	0	4	Prismarine Stairs	1	3x3	0	10	13					B:Crafting/Layout	horizontal documented; vertical provisional
+187	1060	0	4	Prismarine Brick Stairs	1	3x3	0	10	14					B:Crafting/Layout	horizontal documented; vertical provisional
+188	1061	0	4	Dark Prismarine Stairs	1	3x3	0	10	15					B:Crafting/Layout	horizontal documented; vertical provisional
+189	298	0	1	Leather Cap	1	3x3	3	0	0					B:Crafting/Layout / E:03:01:10	horizontal and initial icon observed
+190	299	0	1	Leather Tunic	1	3x3	3	1	0					B:Crafting/Layout / E:03:01:10	horizontal and initial icon observed
+191	300	0	1	Leather Pants	1	3x3	3	2	0					B:Crafting/Layout / E:03:01:10	horizontal and initial icon observed
+192	301	0	1	Leather Boots	1	3x3	3	3	0					B:Crafting/Layout / E:03:01:10	horizontal and initial icon observed
+193	306	0	1	Iron Helmet	1	3x3	3	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+194	307	0	1	Iron Chestplate	1	3x3	3	1	1					B:Crafting/Layout	horizontal documented; vertical provisional
+195	308	0	1	Iron Leggings	1	3x3	3	2	1					B:Crafting/Layout	horizontal documented; vertical provisional
+196	309	0	1	Iron Boots	1	3x3	3	3	1					B:Crafting/Layout	horizontal documented; vertical provisional
+197	310	0	1	Diamond Helmet	1	3x3	3	0	2					B:Crafting/Layout	horizontal documented; vertical provisional
+198	311	0	1	Diamond Chestplate	1	3x3	3	1	2					B:Crafting/Layout	horizontal documented; vertical provisional
+199	312	0	1	Diamond Leggings	1	3x3	3	2	2					B:Crafting/Layout	horizontal documented; vertical provisional
+200	313	0	1	Diamond Boots	1	3x3	3	3	2					B:Crafting/Layout	horizontal documented; vertical provisional
+201	314	0	1	Golden Helmet	1	3x3	3	0	3					B:Crafting/Layout	horizontal documented; vertical provisional
+202	315	0	1	Golden Chestplate	1	3x3	3	1	3					B:Crafting/Layout	horizontal documented; vertical provisional
+203	316	0	1	Golden Leggings	1	3x3	3	2	3					B:Crafting/Layout	horizontal documented; vertical provisional
+204	317	0	1	Golden Boots	1	3x3	3	3	3					B:Crafting/Layout	horizontal documented; vertical provisional
+205	456	0	1	Turtle Shell	1	3x3	3	0	4					B:Crafting/Layout	horizontal documented; vertical provisional
+206	453	0	1	Leather Horse Armor	1	3x3	3	4	0					B:Crafting/Layout / E:03:01:10	horizontal and initial icon observed
+207	159	15	8	Black Terracotta	1	3x3	6	2	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+208	252	15	8	Black Concrete Powder	1	3x3	6	3	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+209	95	15	8	Black Stained Glass	1	3x3	6	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+210	160	15	16	Black Stained Glass Pane	1	3x3	6	0	2					B:Crafting/Layout	horizontal documented; vertical provisional
+211	160	15	1	Black Stained Glass Pane	1	2x2;3x3	6	0	3	5	0	0		B:Crafting/Layout	horizontal documented; vertical provisional
+212	171	15	1	Black Carpet	1	2x2;3x3	6	5	1	5	3	1		B:Crafting/Layout	horizontal documented; vertical provisional
+213	35	1	1	Orange Wool	1	2x2;3x3	6	6	1	5	4	1	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+214	159	14	8	Red Terracotta	1	3x3	6	2	1					B:Crafting/Layout	horizontal documented; vertical provisional
+215	252	14	8	Red Concrete Powder	1	3x3	6	3	1					B:Crafting/Layout	horizontal documented; vertical provisional
+216	95	14	8	Red Stained Glass	1	3x3	6	0	4					B:Crafting/Layout	horizontal documented; vertical provisional
+217	160	14	16	Red Stained Glass Pane	1	3x3	6	0	5					B:Crafting/Layout	horizontal documented; vertical provisional
+218	160	14	1	Red Stained Glass Pane	1	2x2;3x3	6	0	6	5	0	1		B:Crafting/Layout	horizontal documented; vertical provisional
+219	171	14	1	Red Carpet	1	2x2;3x3	6	5	2	5	3	2		B:Crafting/Layout	horizontal documented; vertical provisional
+220	35	2	1	Magenta Wool	1	2x2;3x3	6	6	2	5	4	2	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+221	159	13	8	Green Terracotta	1	3x3	6	2	2					B:Crafting/Layout	horizontal documented; vertical provisional
+222	252	13	8	Green Concrete Powder	1	3x3	6	3	2					B:Crafting/Layout	horizontal documented; vertical provisional
+223	95	13	8	Green Stained Glass	1	3x3	6	0	7					B:Crafting/Layout	horizontal documented; vertical provisional
+224	160	13	16	Green Stained Glass Pane	1	3x3	6	0	8					B:Crafting/Layout	horizontal documented; vertical provisional
+225	160	13	1	Green Stained Glass Pane	1	2x2;3x3	6	0	9	5	0	2		B:Crafting/Layout	horizontal documented; vertical provisional
+226	171	13	1	Green Carpet	1	2x2;3x3	6	5	3	5	3	3		B:Crafting/Layout	horizontal documented; vertical provisional
+227	35	3	1	Light Blue Wool	1	2x2;3x3	6	6	3	5	4	3	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+228	159	12	8	Brown Terracotta	1	3x3	6	2	3					B:Crafting/Layout	horizontal documented; vertical provisional
+229	252	12	8	Brown Concrete Powder	1	3x3	6	3	3					B:Crafting/Layout	horizontal documented; vertical provisional
+230	95	12	8	Brown Stained Glass	1	3x3	6	0	10					B:Crafting/Layout	horizontal documented; vertical provisional
+231	160	12	16	Brown Stained Glass Pane	1	3x3	6	0	11					B:Crafting/Layout	horizontal documented; vertical provisional
+232	160	12	1	Brown Stained Glass Pane	1	2x2;3x3	6	0	12	5	0	3		B:Crafting/Layout	horizontal documented; vertical provisional
+233	171	12	1	Brown Carpet	1	2x2;3x3	6	5	4	5	3	4		B:Crafting/Layout	horizontal documented; vertical provisional
+234	35	4	1	Yellow Wool	1	2x2;3x3	6	6	4	5	4	4	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+235	159	11	8	Blue Terracotta	1	3x3	6	2	4					B:Crafting/Layout	horizontal documented; vertical provisional
+236	252	11	8	Blue Concrete Powder	1	3x3	6	3	4					B:Crafting/Layout	horizontal documented; vertical provisional
+237	95	11	8	Blue Stained Glass	1	3x3	6	0	13					B:Crafting/Layout	horizontal documented; vertical provisional
+238	160	11	16	Blue Stained Glass Pane	1	3x3	6	0	14					B:Crafting/Layout	horizontal documented; vertical provisional
+239	160	11	1	Blue Stained Glass Pane	1	2x2;3x3	6	0	15	5	0	4		B:Crafting/Layout	horizontal documented; vertical provisional
+240	171	11	1	Blue Carpet	1	2x2;3x3	6	5	5	5	3	5		B:Crafting/Layout	horizontal documented; vertical provisional
+241	35	5	1	Lime Wool	1	2x2;3x3	6	6	5	5	4	5	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+242	159	10	8	Purple Terracotta	1	3x3	6	2	5					B:Crafting/Layout	horizontal documented; vertical provisional
+243	252	10	8	Purple Concrete Powder	1	3x3	6	3	5					B:Crafting/Layout	horizontal documented; vertical provisional
+244	95	10	8	Purple Stained Glass	1	3x3	6	0	16					B:Crafting/Layout	horizontal documented; vertical provisional
+245	160	10	16	Purple Stained Glass Pane	1	3x3	6	0	17					B:Crafting/Layout	horizontal documented; vertical provisional
+246	160	10	1	Purple Stained Glass Pane	1	2x2;3x3	6	0	18	5	0	5		B:Crafting/Layout	horizontal documented; vertical provisional
+247	171	10	1	Purple Carpet	1	2x2;3x3	6	5	6	5	3	6		B:Crafting/Layout	horizontal documented; vertical provisional
+248	35	6	1	Pink Wool	1	2x2;3x3	6	6	6	5	4	6	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+249	159	9	8	Cyan Terracotta	1	3x3	6	2	6					B:Crafting/Layout	horizontal documented; vertical provisional
+250	252	9	8	Cyan Concrete Powder	1	3x3	6	3	6					B:Crafting/Layout	horizontal documented; vertical provisional
+251	95	9	8	Cyan Stained Glass	1	3x3	6	0	19					B:Crafting/Layout	horizontal documented; vertical provisional
+252	160	9	16	Cyan Stained Glass Pane	1	3x3	6	0	20					B:Crafting/Layout	horizontal documented; vertical provisional
+253	160	9	1	Cyan Stained Glass Pane	1	2x2;3x3	6	0	21	5	0	6		B:Crafting/Layout	horizontal documented; vertical provisional
+254	171	9	1	Cyan Carpet	1	2x2;3x3	6	5	7	5	3	7		B:Crafting/Layout	horizontal documented; vertical provisional
+255	35	7	1	Gray Wool	1	2x2;3x3	6	6	7	5	4	7	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+256	159	8	8	Light Gray Terracotta	1	3x3	6	2	7					B:Crafting/Layout	horizontal documented; vertical provisional
+257	252	8	8	Light Gray Concrete Powder	1	3x3	6	3	7					B:Crafting/Layout	horizontal documented; vertical provisional
+258	95	8	8	Light Gray Stained Glass	1	3x3	6	0	22					B:Crafting/Layout	horizontal documented; vertical provisional
+259	160	8	16	Light Gray Stained Glass Pane	1	3x3	6	0	23					B:Crafting/Layout	horizontal documented; vertical provisional
+260	160	8	1	Light Gray Stained Glass Pane	1	2x2;3x3	6	0	24	5	0	7		B:Crafting/Layout	horizontal documented; vertical provisional
+261	171	8	1	Light Gray Carpet	1	2x2;3x3	6	5	8	5	3	8		B:Crafting/Layout	horizontal documented; vertical provisional
+262	35	8	1	Light Gray Wool	1	2x2;3x3	6	6	8	5	4	8	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+263	159	7	8	Gray Terracotta	1	3x3	6	2	8					B:Crafting/Layout	horizontal documented; vertical provisional
+264	252	7	8	Gray Concrete Powder	1	3x3	6	3	8					B:Crafting/Layout	horizontal documented; vertical provisional
+265	95	7	8	Gray Stained Glass	1	3x3	6	0	25					B:Crafting/Layout	horizontal documented; vertical provisional
+266	160	7	16	Gray Stained Glass Pane	1	3x3	6	0	26					B:Crafting/Layout	horizontal documented; vertical provisional
+267	160	7	1	Gray Stained Glass Pane	1	2x2;3x3	6	0	27	5	0	8		B:Crafting/Layout	horizontal documented; vertical provisional
+268	171	7	1	Gray Carpet	1	2x2;3x3	6	5	9	5	3	9		B:Crafting/Layout	horizontal documented; vertical provisional
+269	35	9	1	Cyan Wool	1	2x2;3x3	6	6	9	5	4	9	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+270	159	6	8	Pink Terracotta	1	3x3	6	2	9					B:Crafting/Layout	horizontal documented; vertical provisional
+271	252	6	8	Pink Concrete Powder	1	3x3	6	3	9					B:Crafting/Layout	horizontal documented; vertical provisional
+272	95	6	8	Pink Stained Glass	1	3x3	6	0	28					B:Crafting/Layout	horizontal documented; vertical provisional
+273	160	6	16	Pink Stained Glass Pane	1	3x3	6	0	29					B:Crafting/Layout	horizontal documented; vertical provisional
+274	160	6	1	Pink Stained Glass Pane	1	2x2;3x3	6	0	30	5	0	9		B:Crafting/Layout	horizontal documented; vertical provisional
+275	171	6	1	Pink Carpet	1	2x2;3x3	6	5	10	5	3	10		B:Crafting/Layout	horizontal documented; vertical provisional
+276	35	10	1	Purple Wool	1	2x2;3x3	6	6	10	5	4	10	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+277	159	5	8	Lime Terracotta	1	3x3	6	2	10					B:Crafting/Layout	horizontal documented; vertical provisional
+278	252	5	8	Lime Concrete Powder	1	3x3	6	3	10					B:Crafting/Layout	horizontal documented; vertical provisional
+279	95	5	8	Lime Stained Glass	1	3x3	6	0	31					B:Crafting/Layout	horizontal documented; vertical provisional
+280	160	5	16	Lime Stained Glass Pane	1	3x3	6	0	32					B:Crafting/Layout	horizontal documented; vertical provisional
+281	160	5	1	Lime Stained Glass Pane	1	2x2;3x3	6	0	33	5	0	10		B:Crafting/Layout	horizontal documented; vertical provisional
+282	171	5	1	Lime Carpet	1	2x2;3x3	6	5	11	5	3	11		B:Crafting/Layout	horizontal documented; vertical provisional
+283	35	11	1	Blue Wool	1	2x2;3x3	6	6	11	5	4	11	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+284	159	4	8	Yellow Terracotta	1	3x3	6	2	11					B:Crafting/Layout	horizontal documented; vertical provisional
+285	252	4	8	Yellow Concrete Powder	1	3x3	6	3	11					B:Crafting/Layout	horizontal documented; vertical provisional
+286	95	4	8	Yellow Stained Glass	1	3x3	6	0	34					B:Crafting/Layout	horizontal documented; vertical provisional
+287	160	4	16	Yellow Stained Glass Pane	1	3x3	6	0	35					B:Crafting/Layout	horizontal documented; vertical provisional
+288	160	4	1	Yellow Stained Glass Pane	1	2x2;3x3	6	0	36	5	0	11		B:Crafting/Layout	horizontal documented; vertical provisional
+289	171	4	1	Yellow Carpet	1	2x2;3x3	6	5	12	5	3	12		B:Crafting/Layout	horizontal documented; vertical provisional
+290	35	12	1	Brown Wool	1	2x2;3x3	6	6	12	5	4	12	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+291	159	3	8	Light Blue Terracotta	1	3x3	6	2	12					B:Crafting/Layout	horizontal documented; vertical provisional
+292	252	3	8	Light Blue Concrete Powder	1	3x3	6	3	12					B:Crafting/Layout	horizontal documented; vertical provisional
+293	95	3	8	Light Blue Stained Glass	1	3x3	6	0	37					B:Crafting/Layout	horizontal documented; vertical provisional
+294	160	3	16	Light Blue Stained Glass Pane	1	3x3	6	0	38					B:Crafting/Layout	horizontal documented; vertical provisional
+295	160	3	1	Light Blue Stained Glass Pane	1	2x2;3x3	6	0	39	5	0	12		B:Crafting/Layout	horizontal documented; vertical provisional
+296	171	3	1	Light Blue Carpet	1	2x2;3x3	6	5	13	5	3	13		B:Crafting/Layout	horizontal documented; vertical provisional
+297	35	13	1	Green Wool	1	2x2;3x3	6	6	13	5	4	13	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+298	159	2	8	Magenta Terracotta	1	3x3	6	2	13					B:Crafting/Layout	horizontal documented; vertical provisional
+299	252	2	8	Magenta Concrete Powder	1	3x3	6	3	13					B:Crafting/Layout	horizontal documented; vertical provisional
+300	95	2	8	Magenta Stained Glass	1	3x3	6	0	40					B:Crafting/Layout	horizontal documented; vertical provisional
+301	160	2	16	Magenta Stained Glass Pane	1	3x3	6	0	41					B:Crafting/Layout	horizontal documented; vertical provisional
+302	160	2	1	Magenta Stained Glass Pane	1	2x2;3x3	6	0	42	5	0	13		B:Crafting/Layout	horizontal documented; vertical provisional
+303	171	2	1	Magenta Carpet	1	2x2;3x3	6	5	14	5	3	14		B:Crafting/Layout	horizontal documented; vertical provisional
+304	35	14	1	Red Wool	1	2x2;3x3	6	6	14	5	4	14	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+305	159	1	8	Orange Terracotta	1	3x3	6	2	14					B:Crafting/Layout	horizontal documented; vertical provisional
+306	252	1	8	Orange Concrete Powder	1	3x3	6	3	14					B:Crafting/Layout	horizontal documented; vertical provisional
+307	95	1	8	Orange Stained Glass	1	3x3	6	0	43					B:Crafting/Layout	horizontal documented; vertical provisional
+308	160	1	16	Orange Stained Glass Pane	1	3x3	6	0	44					B:Crafting/Layout	horizontal documented; vertical provisional
+309	160	1	1	Orange Stained Glass Pane	1	2x2;3x3	6	0	45	5	0	14		B:Crafting/Layout	horizontal documented; vertical provisional
+310	171	1	1	Orange Carpet	1	2x2;3x3	6	5	15	5	3	15		B:Crafting/Layout	horizontal documented; vertical provisional
+311	35	15	1	Black Wool	1	2x2;3x3	6	6	15	5	4	15	project placement; presence in this PS4 menu unconfirmed	B:Crafting/Layout	vertical provisional
+312	159	0	8	White Terracotta	1	3x3	6	2	15					B:Crafting/Layout	horizontal documented; vertical provisional
+313	252	0	8	White Concrete Powder	1	3x3	6	3	15					B:Crafting/Layout	horizontal documented; vertical provisional
+314	95	0	8	White Stained Glass	1	3x3	6	0	46					B:Crafting/Layout	horizontal documented; vertical provisional
+315	160	0	16	White Stained Glass Pane	1	3x3	6	0	47					B:Crafting/Layout	horizontal documented; vertical provisional
+316	160	0	1	White Stained Glass Pane	1	2x2;3x3	6	0	48	5	0	15		B:Crafting/Layout	horizontal documented; vertical provisional
+317	351	11	1	Yellow Dye	1	2x2;3x3	6	4	0	5	2	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+318	351	1	1	Red Dye	1	2x2;3x3	6	4	2	5	2	2		B:Crafting/Layout	documented relative order; exact variant position provisional
+319	351	15	3	Bone Meal	1	2x2;3x3	6	4	4	5	2	4		B:Crafting/Layout	documented relative order; exact variant position provisional
+320	351	15	9	Bone Meal	1	2x2;3x3	6	4	5	5	2	5		B:Crafting/Layout	documented relative order; exact variant position provisional
+321	351	9	2	Pink Dye	1	2x2;3x3	6	4	6	5	2	6		B:Crafting/Layout	documented relative order; exact variant position provisional
+322	351	14	2	Orange Dye	1	2x2;3x3	6	4	9	5	2	9		B:Crafting/Layout	documented relative order; exact variant position provisional
+323	351	10	2	Lime Dye	1	2x2;3x3	6	4	11	5	2	11		B:Crafting/Layout	documented relative order; exact variant position provisional
+324	351	8	2	Gray Dye	1	2x2;3x3	6	4	12	5	2	12		B:Crafting/Layout	documented relative order; exact variant position provisional
+325	351	7	2	Light Gray Dye	1	2x2;3x3	6	4	13	5	2	13		B:Crafting/Layout	documented relative order; exact variant position provisional
+326	351	7	3	Light Gray Dye	1	2x2;3x3	6	4	14	5	2	14		B:Crafting/Layout	documented relative order; exact variant position provisional
+327	351	12	2	Light Blue Dye	1	2x2;3x3	6	4	16	5	2	16		B:Crafting/Layout	documented relative order; exact variant position provisional
+328	351	6	2	Cyan Dye	1	2x2;3x3	6	4	18	5	2	18		B:Crafting/Layout	documented relative order; exact variant position provisional
+329	351	5	2	Purple Dye	1	2x2;3x3	6	4	19	5	2	19		B:Crafting/Layout	documented relative order; exact variant position provisional
+330	351	13	2	Magenta Dye	1	2x2;3x3	6	4	20	5	2	20		B:Crafting/Layout	documented relative order; exact variant position provisional
+331	351	13	3	Magenta Dye	1	2x2;3x3	6	4	21	5	2	21		B:Crafting/Layout	documented relative order; exact variant position provisional
+332	351	13	4	Magenta Dye	1	2x2;3x3	6	4	22	5	2	22		B:Crafting/Layout	documented relative order; exact variant position provisional
+333	351	12	1	Light Blue Dye	1	2x2;3x3	6	4	17	5	2	17		B:Crafting/Layout	documented relative order; exact variant position provisional
+334	351	13	1	Magenta Dye	1	2x2;3x3	6	4	23	5	2	23		B:Crafting/Layout	documented relative order; exact variant position provisional
+335	351	7	1	Light Gray Dye	1	2x2;3x3	6	4	15	5	2	15		B:Crafting/Layout	documented relative order; exact variant position provisional
+336	351	1	1	Red Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+337	351	14	1	Orange Dye	1	2x2;3x3	6	4	10	5	2	10		B:Crafting/Layout	documented relative order; exact variant position provisional
+338	351	7	1	Light Gray Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+339	351	9	1	Pink Dye	1	2x2;3x3	6	4	7	5	2	7		B:Crafting/Layout	documented relative order; exact variant position provisional
+340	351	7	1	Light Gray Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+341	351	11	2	Yellow Dye	1	2x2;3x3	6	4	1	5	2	1		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+342	351	13	2	Magenta Dye	1	2x2;3x3	6	4	24	5	2	24		B:Crafting/Layout	documented relative order; exact variant position provisional
+343	351	1	2	Red Dye	1	2x2;3x3	6	4	3	5	2	3		B:Crafting/Layout	documented relative order; exact variant position provisional
+344	351	9	2	Pink Dye	1	2x2;3x3	6	4	8	5	2	8		B:Crafting/Layout	documented relative order; exact variant position provisional
+345	351	1	1	Red Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+346	171	0	3	White Carpet	1	2x2;3x3	6	5	0	5	3	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+347	171	1	3	Orange Carpet	1	2x2;3x3	6	5	16	5	3	16		B:Crafting/Layout	horizontal documented; vertical provisional
+348	171	2	3	Magenta Carpet	1	2x2;3x3	6	5	17	5	3	17		B:Crafting/Layout	horizontal documented; vertical provisional
+349	171	3	3	Light Blue Carpet	1	2x2;3x3	6	5	18	5	3	18		B:Crafting/Layout	horizontal documented; vertical provisional
+350	171	4	3	Yellow Carpet	1	2x2;3x3	6	5	19	5	3	19		B:Crafting/Layout	horizontal documented; vertical provisional
+351	171	5	3	Lime Carpet	1	2x2;3x3	6	5	20	5	3	20		B:Crafting/Layout	horizontal documented; vertical provisional
+352	171	6	3	Pink Carpet	1	2x2;3x3	6	5	21	5	3	21		B:Crafting/Layout	horizontal documented; vertical provisional
+353	171	7	3	Gray Carpet	1	2x2;3x3	6	5	22	5	3	22		B:Crafting/Layout	horizontal documented; vertical provisional
+354	171	8	3	Light Gray Carpet	1	2x2;3x3	6	5	23	5	3	23		B:Crafting/Layout	horizontal documented; vertical provisional
+355	171	9	3	Cyan Carpet	1	2x2;3x3	6	5	24	5	3	24		B:Crafting/Layout	horizontal documented; vertical provisional
+356	171	10	3	Purple Carpet	1	2x2;3x3	6	5	25	5	3	25		B:Crafting/Layout	horizontal documented; vertical provisional
+357	171	11	3	Blue Carpet	1	2x2;3x3	6	5	26	5	3	26		B:Crafting/Layout	horizontal documented; vertical provisional
+358	171	12	3	Brown Carpet	1	2x2;3x3	6	5	27	5	3	27		B:Crafting/Layout	horizontal documented; vertical provisional
+359	171	13	3	Green Carpet	1	2x2;3x3	6	5	28	5	3	28		B:Crafting/Layout	horizontal documented; vertical provisional
+360	171	14	3	Red Carpet	1	2x2;3x3	6	5	29	5	3	29		B:Crafting/Layout	horizontal documented; vertical provisional
+361	171	15	3	Black Carpet	1	2x2;3x3	6	5	30	5	3	30		B:Crafting/Layout	horizontal documented; vertical provisional
+378	80	0	1	Snow	1	2x2;3x3	0	3	11	0	3	9		B:Crafting/Layout	horizontal documented; vertical provisional
+379	78	0	6	Snow	1	3x3	0	3	12					B:Crafting/Layout	horizontal documented; vertical provisional
+380	82	0	1	Clay	1	2x2;3x3	0	3	13	0	3	10		B:Crafting/Layout	horizontal documented; vertical provisional
+381	45	0	1	Bricks	1	2x2;3x3	0	3	14	0	3	11		B:Crafting/Layout	horizontal documented; vertical provisional
+382	35	0	1	White Wool	1	2x2;3x3	6	6	0	5	4	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+383	46	0	1	TNT	1	3x3	1	4	1					B:Crafting/Layout	horizontal documented; vertical provisional
+384	44	3	6	Cobblestone Slab	1	3x3	0	11	0					B:Crafting/Layout / E:01:01:50	horizontal and initial icon observed
+385	44	4	6	Bricks Slab	1	3x3	0	11	1					B:Crafting/Layout	horizontal documented; vertical provisional
+386	44	6	6	Nether Brick Slab	1	3x3	0	11	2					B:Crafting/Layout	horizontal documented; vertical provisional
+387	44	1	6	Sandstone Slab	1	3x3	0	11	3					B:Crafting/Layout	horizontal documented; vertical provisional
+388	182	0	6	Red Sandstone Slab	1	3x3	0	11	4					B:Crafting/Layout	horizontal documented; vertical provisional
+389	44	7	6	Quartz Slab	1	3x3	0	11	5					B:Crafting/Layout	horizontal documented; vertical provisional
+390	205	0	6	Purpur Slab	1	3x3	0	11	6					B:Crafting/Layout	horizontal documented; vertical provisional
+391	205	0	6	Purpur Slab	0	3x3	0	11	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+392	1080	0	6	Prismarine Slab	1	3x3	0	11	7					B:Crafting/Layout	horizontal documented; vertical provisional
+393	1080	1	6	Prismarine Brick Slab	1	3x3	0	11	8					B:Crafting/Layout	horizontal documented; vertical provisional
+394	1080	2	6	Dark Prismarine Slab	1	3x3	0	11	9					B:Crafting/Layout	horizontal documented; vertical provisional
+395	126	0	6	Oak Wood Slab	1	3x3	0	11	10					B:Crafting/Layout	horizontal documented; vertical provisional
+396	126	2	6	Birch Wood Slab	1	3x3	0	11	11					B:Crafting/Layout	horizontal documented; vertical provisional
+397	126	1	6	Spruce Wood Slab	1	3x3	0	11	12					B:Crafting/Layout	horizontal documented; vertical provisional
+398	126	3	6	Jungle Wood Slab	1	3x3	0	11	13					B:Crafting/Layout	horizontal documented; vertical provisional
+399	126	4	6	Acacia Wood Slab	1	3x3	0	11	14					B:Crafting/Layout	horizontal documented; vertical provisional
+400	126	5	6	Dark Oak Wood Slab	1	3x3	0	11	15					B:Crafting/Layout	horizontal documented; vertical provisional
+401	354	0	1	Cake	1	3x3	2	9	0					B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+402	353	0	1	Sugar	1	2x2;3x3	2	10	0	2	6	0		B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+403	66	0	16	Rail	1	3x3	5	0	0					B:Crafting/Layout	horizontal documented; vertical provisional
+404	27	0	6	Powered Rail	1	3x3	5	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+405	157	0	6	Activator Rail	1	3x3	5	0	2					B:Crafting/Layout	horizontal documented; vertical provisional
+406	28	0	6	Detector Rail	1	3x3	5	0	3					B:Crafting/Layout	horizontal documented; vertical provisional
+407	328	0	1	Minecart	1	3x3	5	1	0					B:Crafting/Layout	horizontal documented; vertical provisional
+408	342	0	1	Minecart with Chest	1	2x2;3x3	5	2	0	4	0	0		B:Crafting/Layout	horizontal documented; vertical provisional
+409	343	0	1	Minecart with Furnace	1	2x2;3x3	5	3	0	4	1	0		B:Crafting/Layout	horizontal documented; vertical provisional
+410	407	0	1	Minecart with TNT	1	2x2;3x3	5	4	0	4	2	0		B:Crafting/Layout	horizontal documented; vertical provisional
+411	408	0	1	Minecart with Hopper	1	2x2;3x3	5	5	0	4	3	0		B:Crafting/Layout	horizontal documented; vertical provisional
+412	333	0	1	Oak Boat	1	3x3	5	6	0					B:Crafting/Layout	horizontal documented; vertical provisional
+413	444	0	1	Spruce Boat	1	3x3	5	6	1					B:Crafting/Layout	horizontal documented; vertical provisional
+414	445	0	1	Birch Boat	1	3x3	5	6	2					B:Crafting/Layout	horizontal documented; vertical provisional
+415	446	0	1	Jungle Boat	1	3x3	5	6	3					B:Crafting/Layout	horizontal documented; vertical provisional
+416	447	0	1	Acacia Boat	1	3x3	5	6	4					B:Crafting/Layout	horizontal documented; vertical provisional
+417	448	0	1	Dark Oak Boat	1	3x3	5	6	5					B:Crafting/Layout	horizontal documented; vertical provisional
+418	346	0	1	Fishing Rod	1	3x3	1	5	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+419	398	0	1	Carrot on a Stick	1	2x2;3x3	1	5	1	1	1	0		B:Crafting/Layout	horizontal documented; vertical provisional
+420	259	0	1	Flint and Steel	1	2x2;3x3	1	4	2	1	0	1		B:Crafting/Layout	horizontal documented; vertical provisional
+421	297	0	1	Bread	1	3x3	2	11	0					B:Crafting/Layout / C:07:57	horizontal and initial icon observed
+422	261	0	1	Bow	1	3x3	1	6	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+423	466	0	1	Crossbow	1	3x3	1	6	1					B:Crafting/Layout	horizontal documented; vertical provisional
+424	262	0	4	Arrow	1	3x3	1	6	2					B:Crafting/Layout	horizontal documented; vertical provisional
+425	440	0	8	Arrow of Splashing	1	3x3	1	6	3					B:Crafting/Layout	horizontal documented; vertical provisional
+426	440	0	8	Arrow of Night Vision	1	3x3	1	6	4					B:Crafting/Layout	horizontal documented; vertical provisional
+427	440	0	8	Arrow of Invisibility	1	3x3	1	6	5					B:Crafting/Layout	horizontal documented; vertical provisional
+428	440	0	8	Arrow of Leaping	1	3x3	1	6	6					B:Crafting/Layout	horizontal documented; vertical provisional
+429	440	0	8	Arrow of Fire Resistance	1	3x3	1	6	7					B:Crafting/Layout	horizontal documented; vertical provisional
+430	440	0	8	Arrow of Swiftness	1	3x3	1	6	8					B:Crafting/Layout	horizontal documented; vertical provisional
+431	440	0	8	Arrow of Slowness	1	3x3	1	6	9					B:Crafting/Layout	horizontal documented; vertical provisional
+432	440	0	8	Arrow of Water Breathing	1	3x3	1	6	10					B:Crafting/Layout	horizontal documented; vertical provisional
+433	440	0	8	Arrow of Healing	1	3x3	1	6	11					B:Crafting/Layout	horizontal documented; vertical provisional
+434	440	0	8	Arrow of Harming	1	3x3	1	6	12					B:Crafting/Layout	horizontal documented; vertical provisional
+435	440	0	8	Arrow of Poison	1	3x3	1	6	13					B:Crafting/Layout	horizontal documented; vertical provisional
+436	440	0	8	Arrow of Regeneration	1	3x3	1	6	14					B:Crafting/Layout	horizontal documented; vertical provisional
+437	440	0	8	Arrow of Strength	1	3x3	1	6	15					B:Crafting/Layout	horizontal documented; vertical provisional
+438	440	0	8	Arrow of Weakness	1	3x3	1	6	16					B:Crafting/Layout	horizontal documented; vertical provisional
+439	440	0	8	Arrow of Luck	1	3x3	1	6	17					B:Crafting/Layout	horizontal documented; vertical provisional
+440	440	0	8	Arrow of the Turtle Master	1	3x3	1	6	18					B:Crafting/Layout	horizontal documented; vertical provisional
+441	440	0	8	Arrow of Slow Falling	1	3x3	1	6	19					B:Crafting/Layout	horizontal documented; vertical provisional
+442	440	0	8	Arrow of Night Vision	1	3x3	1	6	20					B:Crafting/Layout	horizontal documented; vertical provisional
+443	440	0	8	Arrow of Invisibility	1	3x3	1	6	21					B:Crafting/Layout	horizontal documented; vertical provisional
+444	440	0	8	Arrow of Leaping	1	3x3	1	6	22					B:Crafting/Layout	horizontal documented; vertical provisional
+445	440	0	8	Arrow of Fire Resistance	1	3x3	1	6	23					B:Crafting/Layout	horizontal documented; vertical provisional
+446	440	0	8	Arrow of Swiftness	1	3x3	1	6	24					B:Crafting/Layout	horizontal documented; vertical provisional
+447	440	0	8	Arrow of Slowness	1	3x3	1	6	25					B:Crafting/Layout	horizontal documented; vertical provisional
+448	440	0	8	Arrow of Water Breathing	1	3x3	1	6	26					B:Crafting/Layout	horizontal documented; vertical provisional
+449	440	0	8	Arrow of Poison	1	3x3	1	6	27					B:Crafting/Layout	horizontal documented; vertical provisional
+450	440	0	8	Arrow of Regeneration	1	3x3	1	6	28					B:Crafting/Layout	horizontal documented; vertical provisional
+451	440	0	8	Arrow of Strength	1	3x3	1	6	29					B:Crafting/Layout	horizontal documented; vertical provisional
+452	440	0	8	Arrow of Weakness	1	3x3	1	6	30					B:Crafting/Layout	horizontal documented; vertical provisional
+453	440	0	8	Arrow of the Turtle Master	1	3x3	1	6	31					B:Crafting/Layout	horizontal documented; vertical provisional
+454	440	0	8	Arrow of Decay	1	3x3	1	6	32					B:Crafting/Layout	horizontal documented; vertical provisional
+455	440	0	8	Arrow of Slow Falling	1	3x3	1	6	33					B:Crafting/Layout	horizontal documented; vertical provisional
+456	440	0	8	Arrow of Leaping	1	3x3	1	6	34					B:Crafting/Layout	horizontal documented; vertical provisional
+457	440	0	8	Arrow of Swiftness	1	3x3	1	6	35					B:Crafting/Layout	horizontal documented; vertical provisional
+458	440	0	8	Arrow of Healing	1	3x3	1	6	36					B:Crafting/Layout	horizontal documented; vertical provisional
+459	440	0	8	Arrow of Harming	1	3x3	1	6	37					B:Crafting/Layout	horizontal documented; vertical provisional
+460	440	0	8	Arrow of Poison	1	3x3	1	6	38					B:Crafting/Layout	horizontal documented; vertical provisional
+461	440	0	8	Arrow of Regeneration	1	3x3	1	6	39					B:Crafting/Layout	horizontal documented; vertical provisional
+462	440	0	8	Arrow of Strength	1	3x3	1	6	40					B:Crafting/Layout	horizontal documented; vertical provisional
+463	440	0	8	Arrow of the Turtle Master	1	3x3	1	6	41					B:Crafting/Layout	horizontal documented; vertical provisional
+464	268	0	1	Wooden Sword	1	3x3	1	7	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+465	272	0	1	Stone Sword	1	3x3	1	7	1					B:Crafting/Layout	horizontal documented; vertical provisional
+466	267	0	1	Iron Sword	1	3x3	1	7	2					B:Crafting/Layout	horizontal documented; vertical provisional
+467	276	0	1	Diamond Sword	1	3x3	1	7	3					B:Crafting/Layout	horizontal documented; vertical provisional
+468	283	0	1	Golden Sword	1	3x3	1	7	4					B:Crafting/Layout	horizontal documented; vertical provisional
+469	442	0	1	Shield	1	3x3	1	8	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+470	325	0	1	Bucket	1	3x3	1	9	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+471	281	0	4	Bowl	1	3x3	1	9	1					B:Crafting/Layout	documented relative order; exact variant position provisional
+472	374	0	3	Glass Bottle	1	3x3	1	9	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+473	390	0	1	Flower Pot	1	3x3	6	7	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+474	50	0	4	Torch	1	2x2;3x3	1	10	0	1	2	0		B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+475	50	0	4	Torch	0	2x2;3x3	1	10	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout / C:08:00	no ordinary menu position
+476	89	0	1	Glowstone	1	2x2;3x3	1	10	2	1	2	1		B:Crafting/Layout	documented relative order; exact variant position provisional
+477	169	0	1	Sea Lantern	1	3x3	1	10	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+478	69	0	1	Lever	1	2x2;3x3	4	2	0	3	0	0		B:Crafting/Layout	horizontal documented; vertical provisional
+479	131	0	2	Tripwire Hook	1	3x3	4	2	1					B:Crafting/Layout	horizontal documented; vertical provisional
+480	76	0	1	Redstone Torch	1	2x2;3x3	4	3	0	3	1	0		B:Crafting/Layout	horizontal documented; vertical provisional
+481	356	0	1	Redstone Repeater	1	3x3	4	4	0					B:Crafting/Layout	horizontal documented; vertical provisional
+482	404	0	1	Redstone Comparator	1	3x3	4	4	1					B:Crafting/Layout	horizontal documented; vertical provisional
+483	151	0	1	Daylight Sensor	1	3x3	4	5	0					B:Crafting/Layout	horizontal documented; vertical provisional
+484	426	0	1	End Crystal	1	3x3	4	6	0					B:Crafting/Layout	horizontal documented; vertical provisional
+485	154	0	1	Hopper	1	3x3	4	7	0					B:Crafting/Layout	horizontal documented; vertical provisional
+486	347	0	1	Clock	1	3x3	1	11	0					B:Crafting/Layout / C:08:00	horizontal and initial icon observed
+487	381	0	1	Eye of Ender	1	2x2;3x3	1	11	1	1	3	0		B:Crafting/Layout	horizontal documented; vertical provisional
+488	385	0	3	Fire Charge	1	2x2;3x3	1	10	4	1	2	2		B:Crafting/Layout	documented relative order; exact variant position provisional
+489	385	0	3	Fire Charge	0	2x2;3x3	1	10	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+490	416	0	1	Armor Stand	1	3x3	6	8	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+491	198	0	4	End Rod	1	2x2;3x3	6	9	0	5	6	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+492	216	0	1	Bone Block	1	3x3	0	3	15					B:Crafting/Layout	horizontal documented; vertical provisional
+493	420	0	2	Lead	1	3x3	1	11	2					B:Crafting/Layout	horizontal documented; vertical provisional
+494	345	0	1	Compass	1	3x3	1	11	3					B:Crafting/Layout	horizontal documented; vertical provisional
+495	395	0	1	Empty Map	1	3x3	1	11	4					B:Crafting/Layout	horizontal documented; vertical provisional
+496	77	0	1	Stone Button	1	2x2;3x3	4	8	0	3	2	0		B:Crafting/Layout	horizontal documented; vertical provisional
+497	143	0	1	Oak Button	1	2x2;3x3	4	8	1	3	2	1		B:Crafting/Layout	horizontal documented; vertical provisional
+498	1074	0	1	Acacia Button	1	2x2;3x3	4	8	2	3	2	2		B:Crafting/Layout	horizontal documented; vertical provisional
+499	1075	0	1	Birch Button	1	2x2;3x3	4	8	3	3	2	3		B:Crafting/Layout	horizontal documented; vertical provisional
+500	1076	0	1	Dark Oak Button	1	2x2;3x3	4	8	4	3	2	4		B:Crafting/Layout	horizontal documented; vertical provisional
+501	1077	0	1	Jungle Button	1	2x2;3x3	4	8	5	3	2	5		B:Crafting/Layout	horizontal documented; vertical provisional
+502	1078	0	1	Spruce Button	1	2x2;3x3	4	8	6	3	2	6		B:Crafting/Layout	horizontal documented; vertical provisional
+503	72	0	1	Oak Pressure Plate	1	2x2;3x3	4	9	0	3	3	0		B:Crafting/Layout	horizontal documented; vertical provisional
+504	1069	0	1	Acacia Pressure Plate	1	2x2;3x3	4	9	1	3	3	1		B:Crafting/Layout	horizontal documented; vertical provisional
+505	1070	0	1	Birch Pressure Plate	1	2x2;3x3	4	9	2	3	3	2		B:Crafting/Layout	horizontal documented; vertical provisional
+506	1071	0	1	Dark Oak Pressure Plate	1	2x2;3x3	4	9	3	3	3	3		B:Crafting/Layout	horizontal documented; vertical provisional
+507	1072	0	1	Jungle Pressure Plate	1	2x2;3x3	4	9	4	3	3	4		B:Crafting/Layout	horizontal documented; vertical provisional
+508	1073	0	1	Spruce Pressure Plate	1	2x2;3x3	4	9	5	3	3	5		B:Crafting/Layout	horizontal documented; vertical provisional
+509	70	0	1	Stone Pressure Plate	1	2x2;3x3	4	9	6	3	3	6		B:Crafting/Layout	horizontal documented; vertical provisional
+510	148	0	1	Weighted Pressure Plate (Heavy)	1	2x2;3x3	4	9	7	3	3	7		B:Crafting/Layout	horizontal documented; vertical provisional
+511	147	0	1	Weighted Pressure Plate (Light)	1	2x2;3x3	4	9	8	3	3	8		B:Crafting/Layout	horizontal documented; vertical provisional
+512	23	0	1	Dispenser	1	3x3	4	7	1					B:Crafting/Layout	horizontal documented; vertical provisional
+513	158	0	1	Dropper	1	3x3	4	7	2					B:Crafting/Layout	horizontal documented; vertical provisional
+514	218	0	1	Observer	1	3x3	4	10	0					B:Crafting/Layout	horizontal documented; vertical provisional
+515	380	0	1	Cauldron	1	3x3	1	9	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+516	379	0	1	Brewing Stand	1	3x3	0	4	10					B:Crafting/Layout	documented relative order; exact variant position provisional
+517	91	0	1	Jack-O-Lantern	1	2x2;3x3	1	10	5	1	2	3		B:Crafting/Layout	documented relative order; exact variant position provisional
+518	84	0	1	Jukebox	1	3x3	6	7	1					B:Crafting/Layout	horizontal documented; vertical provisional
+519	339	0	3	Paper	1	3x3	6	10	0					B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+520	340	0	1	Book	1	2x2;3x3	6	10	1	5	7	0		B:Crafting/Layout	documented relative order; exact variant position provisional
+521	334	0	1	Leather	1	2x2;3x3	6	7	2	5	5	0		B:Crafting/Layout	horizontal documented; vertical provisional
+522	386	0	1	Book and Quill	1	2x2;3x3	6	10	2	5	7	1		B:Crafting/Layout	documented relative order; exact variant position provisional
+523	25	0	1	Note Block	1	3x3	4	0	1					B:Crafting/Layout	horizontal documented; vertical provisional
+524	47	0	1	Bookshelf	1	3x3	6	10	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+525	321	0	1	Painting	1	3x3	6	8	1					B:Crafting/Layout	horizontal documented; vertical provisional
+526	389	0	1	Item Frame	1	3x3	6	8	2					B:Crafting/Layout	horizontal documented; vertical provisional
+527	1037	0	1	Dried Kelp Block	1	3x3	6	1	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+528	458	0	9	Dried Kelp	1	2x2;3x3	6	11	0	5	8	0		B:Crafting/Layout / E:04:06:30	horizontal and initial icon observed
+529	1041	0	1	Blue Ice	1	3x3	6	1	5					B:Crafting/Layout	documented relative order; exact variant position provisional
+530	1024	0	1	Conduit	1	3x3	4	1	1					B:Crafting/Layout	horizontal documented; vertical provisional
+531	41	0	1	Block of Gold	1	3x3	6	1	6					B:Crafting/Layout	documented relative order; exact variant position provisional
+532	266	0	9	Gold Ingot	1	2x2;3x3	6	11	1	5	8	1		B:Crafting/Layout	documented relative order; exact variant position provisional
+533	42	0	1	Block of Iron	1	3x3	6	1	7					B:Crafting/Layout	documented relative order; exact variant position provisional
+534	265	0	9	Iron Ingot	1	2x2;3x3	6	11	3	5	8	2		B:Crafting/Layout	documented relative order; exact variant position provisional
+535	57	0	1	Block of Diamond	1	3x3	6	1	8					B:Crafting/Layout	documented relative order; exact variant position provisional
+536	264	0	9	Diamond	1	2x2;3x3	6	11	5	5	8	3		B:Crafting/Layout	documented relative order; exact variant position provisional
+537	133	0	1	Block of Emerald	1	3x3	6	1	9					B:Crafting/Layout	documented relative order; exact variant position provisional
+538	388	0	9	Emerald	1	2x2;3x3	6	11	6	5	8	4		B:Crafting/Layout	documented relative order; exact variant position provisional
+539	22	0	1	Lapis Lazuli Block	1	3x3	6	1	10					B:Crafting/Layout	documented relative order; exact variant position provisional
+540	351	4	9	Lapis Lazuli	1	2x2;3x3	6	4	29	5	2	29		B:Crafting/Layout	documented relative order; exact variant position provisional
+541	152	0	1	Block of Redstone	1	3x3	6	1	11					B:Crafting/Layout	documented relative order; exact variant position provisional
+542	331	0	9	Redstone	1	2x2;3x3	6	11	7	5	8	5		B:Crafting/Layout	documented relative order; exact variant position provisional
+543	173	0	1	Block of Coal	1	3x3	6	1	12					B:Crafting/Layout	documented relative order; exact variant position provisional
+544	263	0	9	Coal	1	2x2;3x3	6	11	8	5	8	6		B:Crafting/Layout	documented relative order; exact variant position provisional
+545	170	0	1	Hay Bale	1	3x3	6	1	13					B:Crafting/Layout	documented relative order; exact variant position provisional
+546	296	0	9	Wheat	1	2x2;3x3	6	11	9	5	8	7		B:Crafting/Layout	documented relative order; exact variant position provisional
+547	165	0	1	Slime Block	1	3x3	6	1	14					B:Crafting/Layout	documented relative order; exact variant position provisional
+548	341	0	9	Slimeball	1	2x2;3x3	6	11	10	5	8	8		B:Crafting/Layout	documented relative order; exact variant position provisional
+549	287	0	9	String	1	2x2;3x3	6	11	11	5	8	9		B:Crafting/Layout	documented relative order; exact variant position provisional
+550	266	0	1	Gold Ingot	1	3x3	6	11	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+551	371	0	9	Gold Nugget	1	2x2;3x3	6	11	12	5	8	10		B:Crafting/Layout	documented relative order; exact variant position provisional
+552	265	0	1	Iron Ingot	1	3x3	6	11	4					B:Crafting/Layout	documented relative order; exact variant position provisional
+553	452	0	9	Iron Nugget	1	2x2;3x3	6	11	13	5	8	11		B:Crafting/Layout	documented relative order; exact variant position provisional
+554	323	0	3	Oak Sign	1	3x3	6	8	3					B:Crafting/Layout	horizontal documented; vertical provisional
+555	469	0	3	Spruce Sign	1	3x3	6	8	4					B:Crafting/Layout	horizontal documented; vertical provisional
+556	470	0	3	Birch Sign	1	3x3	6	8	5					B:Crafting/Layout	horizontal documented; vertical provisional
+557	471	0	3	Jungle Sign	1	3x3	6	8	6					B:Crafting/Layout	horizontal documented; vertical provisional
+558	472	0	3	Acacia Sign	1	3x3	6	8	7					B:Crafting/Layout	horizontal documented; vertical provisional
+559	473	0	3	Dark Oak Sign	1	3x3	6	8	8					B:Crafting/Layout	horizontal documented; vertical provisional
+560	33	0	1	Piston	1	3x3	4	11	0					B:Crafting/Layout	horizontal documented; vertical provisional
+561	29	0	1	Sticky Piston	1	2x2;3x3	4	11	1	3	4	0		B:Crafting/Layout	horizontal documented; vertical provisional
+562	425	15	1	White Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+563	425	14	1	Orange Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+564	425	13	1	Magenta Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+565	425	12	1	Light Blue Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+566	425	11	1	Yellow Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+567	425	10	1	Lime Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+568	425	9	1	Pink Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+569	425	8	1	Gray Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+570	425	7	1	Light Gray Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+571	425	6	1	Cyan Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+572	425	5	1	Purple Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+573	425	4	1	Blue Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+574	425	3	1	Brown Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+575	425	2	1	Green Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+576	425	1	1	Red Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+577	425	0	1	Black Banner	0	3x3	6	8	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+580	1087	0	1	Smoker	1	3x3	0	4	14					B:Crafting/Layout	documented relative order; exact variant position provisional
+581	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+582	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+583	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+584	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+585	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+586	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+587	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+588	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+589	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+590	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+591	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+592	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+593	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+594	1087	0	1	Smoker	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+595	1089	0	1	Blast Furnace	1	3x3	0	4	13					B:Crafting/Layout	documented relative order; exact variant position provisional
+596	1092	0	1	Cartography Table	1	3x3	0	4	4					B:Crafting/Layout	documented relative order; exact variant position provisional
+597	1093	0	1	Grindstone	1	3x3	0	4	9					B:Crafting/Layout	documented relative order; exact variant position provisional
+598	1094	0	1	Barrel	1	3x3	0	5	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+599	1096	0	1	Stonecutter	1	3x3	0	4	12					B:Crafting/Layout	documented relative order; exact variant position provisional
+600	1097	0	1	Smithing Table	1	3x3	0	4	3					B:Crafting/Layout	documented relative order; exact variant position provisional
+601	1098	0	1	Fletching Table	1	3x3	0	4	2					B:Crafting/Layout	documented relative order; exact variant position provisional
+602	1107	0	1	Lantern	1	3x3	1	10	1					B:Crafting/Layout	documented relative order; exact variant position provisional
+603	1095	0	1	Composter	1	3x3	1	9	4					B:Crafting/Layout	documented relative order; exact variant position provisional
+604	1123	0	4	Stone Stairs	1	3x3	0	10	16					B:Crafting/Layout	horizontal documented; vertical provisional
+605	1157	0	6	Stone Slab	1	3x3	0	11	16					B:Crafting/Layout	horizontal documented; vertical provisional
+606	1124	0	4	Granite Stairs	1	3x3	0	10	17					B:Crafting/Layout	horizontal documented; vertical provisional
+607	1157	1	6	Granite Slab	1	3x3	0	11	17					B:Crafting/Layout	horizontal documented; vertical provisional
+608	1138	0	6	Granite Wall	1	3x3	0	7	9					B:Crafting/Layout	documented relative order; exact variant position provisional
+609	1125	0	4	Polished Granite Stairs	1	3x3	0	10	18					B:Crafting/Layout	horizontal documented; vertical provisional
+610	1157	2	6	Polished Granite Slab	1	3x3	0	11	18					B:Crafting/Layout	horizontal documented; vertical provisional
+611	1126	0	4	Diorite Stairs	1	3x3	0	10	19					B:Crafting/Layout	horizontal documented; vertical provisional
+612	1157	3	6	Diorite Slab	1	3x3	0	11	19					B:Crafting/Layout	horizontal documented; vertical provisional
+613	1140	0	6	Diorite Wall	1	3x3	0	7	10					B:Crafting/Layout	documented relative order; exact variant position provisional
+614	1127	0	4	Polished Diorite Stairs	1	3x3	0	10	20					B:Crafting/Layout	horizontal documented; vertical provisional
+615	1157	4	6	Polished Diorite Slab	1	3x3	0	11	20					B:Crafting/Layout	horizontal documented; vertical provisional
+616	1128	0	4	Andesite Stairs	1	3x3	0	10	21					B:Crafting/Layout	horizontal documented; vertical provisional
+617	1157	5	6	Andesite Slab	1	3x3	0	11	21					B:Crafting/Layout	horizontal documented; vertical provisional
+618	1142	0	6	Andesite Wall	1	3x3	0	7	11					B:Crafting/Layout	documented relative order; exact variant position provisional
+619	1129	0	4	Polished Andesite Stairs	1	3x3	0	10	22					B:Crafting/Layout	horizontal documented; vertical provisional
+620	1157	6	6	Polished Andesite Slab	1	3x3	0	11	22					B:Crafting/Layout	horizontal documented; vertical provisional
+621	1130	0	4	Smooth Sandstone Stairs	1	3x3	0	10	23					B:Crafting/Layout	horizontal documented; vertical provisional
+622	1158	0	6	Smooth Sandstone Slab	1	3x3	0	11	23					B:Crafting/Layout	horizontal documented; vertical provisional
+623	1131	0	4	Smooth Red Sandstone Stairs	1	3x3	0	10	24					B:Crafting/Layout	horizontal documented; vertical provisional
+624	1158	1	6	Smooth Red Sandstone Slab	1	3x3	0	11	24					B:Crafting/Layout	horizontal documented; vertical provisional
+625	1132	0	4	Smooth Quartz Stairs	1	3x3	0	10	25					B:Crafting/Layout	horizontal documented; vertical provisional
+626	1158	2	6	Smooth Quartz Slab	1	3x3	0	11	25					B:Crafting/Layout	horizontal documented; vertical provisional
+627	1133	0	4	Mossy Stone Brick Stairs	1	3x3	0	10	26					B:Crafting/Layout	horizontal documented; vertical provisional
+628	1158	3	6	Mossy Stone Brick Slab	1	3x3	0	11	26					B:Crafting/Layout	horizontal documented; vertical provisional
+629	1147	0	6	Mossy Stone Brick Wall	1	3x3	0	7	12					B:Crafting/Layout	documented relative order; exact variant position provisional
+630	1134	0	4	Mossy Cobblestone Stairs	1	3x3	0	10	27					B:Crafting/Layout	horizontal documented; vertical provisional
+631	1158	4	6	Mossy Cobblestone Slab	1	3x3	0	11	27					B:Crafting/Layout	horizontal documented; vertical provisional
+632	1135	0	4	Red Nether Brick Stairs	1	3x3	0	10	28					B:Crafting/Layout	horizontal documented; vertical provisional
+633	1158	5	6	Red Nether Brick Slab	1	3x3	0	11	28					B:Crafting/Layout	horizontal documented; vertical provisional
+634	1149	0	6	Red Nether Brick Wall	1	3x3	0	7	13					B:Crafting/Layout	documented relative order; exact variant position provisional
+635	1136	0	4	End Stone Brick Stairs	1	3x3	0	10	29					B:Crafting/Layout	horizontal documented; vertical provisional
+636	1158	6	6	End Stone Brick Slab	1	3x3	0	11	29					B:Crafting/Layout	horizontal documented; vertical provisional
+637	1150	0	6	End Stone Brick Wall	1	3x3	0	7	14					B:Crafting/Layout	documented relative order; exact variant position provisional
+638	1151	0	6	Sandstone Wall	1	3x3	0	7	15					B:Crafting/Layout	documented relative order; exact variant position provisional
+639	1152	0	6	Red Sandstone Wall	1	3x3	0	7	16					B:Crafting/Layout	documented relative order; exact variant position provisional
+640	1153	0	6	Brick Wall	1	3x3	0	7	17					B:Crafting/Layout	documented relative order; exact variant position provisional
+641	1154	0	6	Stone Brick Wall	1	3x3	0	7	18					B:Crafting/Layout	documented relative order; exact variant position provisional
+642	1155	0	6	Nether Brick Wall	1	3x3	0	7	19					B:Crafting/Layout	documented relative order; exact variant position provisional
+643	1156	0	6	Prismarine Wall	1	3x3	0	7	20					B:Crafting/Layout	documented relative order; exact variant position provisional
+644	44	0	6	Stone Slab	1	3x3	0	11	30					B:Crafting/Layout	horizontal documented; vertical provisional
+645	109	0	4	Stone Brick Stairs	1	3x3	0	10	30					B:Crafting/Layout	horizontal documented; vertical provisional
+646	44	5	6	Stone Bricks Slab	1	3x3	0	11	31					B:Crafting/Layout	horizontal documented; vertical provisional
+647	1161	0	1	Campfire	1	3x3	0	4	5					B:Crafting/Layout	documented relative order; exact variant position provisional
+648	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+649	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+650	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+651	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+652	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+653	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+654	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+655	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+656	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+657	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+658	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+659	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+660	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+661	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+662	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+663	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+664	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+665	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+666	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+667	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+668	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+669	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+670	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+671	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+672	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+673	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+674	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+675	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+676	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+677	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+678	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+679	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+680	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+681	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+682	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+683	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+684	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+685	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+686	1161	0	1	Campfire	0	3x3	0	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+687	1163	0	1	Lectern	1	3x3	0	4	11					B:Crafting/Layout	documented relative order; exact variant position provisional
+688	1164	0	1	Loom	1	2x2;3x3	0	4	8	0	4	1		B:Crafting/Layout	documented relative order; exact variant position provisional
+689	474	0	1	Flower Charge	1	2x2;3x3	6	10	4	5	7	2		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+690	474	1	1	Creeper Charge	1	2x2;3x3	6	10	5	5	7	3		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+691	474	2	1	Skull Charge	1	2x2;3x3	6	10	6	5	7	4		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+692	474	3	1	Thing	1	2x2;3x3	6	10	7	5	7	5		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+693	474	4	1	Field Masoned	1	2x2;3x3	6	10	8	5	7	6		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+694	474	5	1	Bordure Indented	1	2x2;3x3	6	10	9	5	7	7		B:Crafting/Layout / E:04:06:35	paper family observed; exact vertical position provisional
+695	351	16	1	Black Dye	1	2x2;3x3	6	4	25	5	2	25		B:Crafting/Layout	documented relative order; exact variant position provisional
+696	351	17	1	Brown Dye	1	2x2;3x3	6	4	28	5	2	28		B:Crafting/Layout	documented relative order; exact variant position provisional
+697	351	18	1	Blue Dye	1	2x2;3x3	6	4	26	5	2	26		B:Crafting/Layout	documented relative order; exact variant position provisional
+698	351	19	1	White Dye	1	2x2;3x3	6	4	27	5	2	27		B:Crafting/Layout	documented relative order; exact variant position provisional
+699	351	19	1	White Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+700	351	18	1	Blue Dye	0	2x2;3x3	6	4	-1				registry entry outside the ordinary assisted menu	B:Crafting/Layout	no ordinary menu position
+701	174	0	1	Packed Ice	1	3x3	6	1	4				PS4 packed ice restored from 1.83	B:Crafting/Layout	documented relative order; exact variant position provisional

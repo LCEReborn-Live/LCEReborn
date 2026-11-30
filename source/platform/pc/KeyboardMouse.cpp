@@ -561,6 +561,37 @@ bool PcKeyboardMouse::GameBindingMatches(int action, int input) const
     return std::find(bindings.begin(), bindings.end(), input) != bindings.end();
 }
 
+void PcKeyboardMouse::TrackCreativeCraftingPress(int input, bool down, EPcInputContext context)
+{
+    if (!down && input == mDeferredCreativeCrafting)
+    {
+        mCreativeCraftingPressed |= context == EPcInputContext_Game && !mUsedCreativeHotbarModifier;
+        mDeferredCreativeCrafting = -1;
+    }
+    else if (down && context == EPcInputContext_Game && GameBindingMatches(EControllerActions_Crafting, input))
+    {
+        if (GameBindingMatches(EControllerActions_SaveHotbar, input)
+            || GameBindingMatches(EControllerActions_LoadHotbar, input))
+        {
+            // C is also the default Crafting key. A tap still opens the
+            // catalogue, while a completed Creative hotbar chord takes priority.
+            mDeferredCreativeCrafting = input;
+            mUsedCreativeHotbarModifier = false;
+        }
+        else
+        {
+            mCreativeCraftingPressed = true;
+        }
+    }
+}
+
+bool PcKeyboardMouse::ConsumeCreativeCraftingPress()
+{
+    const bool pressed = mCreativeCraftingPressed;
+    mCreativeCraftingPressed = false;
+    return pressed;
+}
+
 C_4JInput::ContainerPointerEvent::Phase PcKeyboardMouse::HotbarAction(bool catalog) const
 {
     using Event = C_4JInput::ContainerPointerEvent;
@@ -657,12 +688,15 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
             if (GameBindingMatches(EControllerActions_Drop, event.key.scancode))
                 mDropStack = control;
         }
+        TrackCreativeCraftingPress(event.key.scancode, true, context);
         PressInput(static_cast<int>(event.key.scancode), context);
         if (context == EPcInputContext_Game && event.key.scancode >= SDL_SCANCODE_1
             && event.key.scancode <= SDL_SCANCODE_9)
         {
             mHotbarSlot = static_cast<int>(event.key.scancode - SDL_SCANCODE_1);
             mHotbarAction = HotbarAction(false);
+            if (mHotbarAction != C_4JInput::ContainerPointerEvent::Hotbar)
+                mUsedCreativeHotbarModifier = true;
             mHotbarScroll = 0;
         }
         break;
@@ -671,6 +705,7 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
             mCatalogSaveKey = -1;
         if (event.key.scancode == mCatalogLoadKey)
             mCatalogLoadKey = -1;
+        TrackCreativeCraftingPress(event.key.scancode, false, context);
         ReleaseInput(static_cast<int>(event.key.scancode));
         if (containerPointer && containerMouseGestures)
             QueueContainerButton(event.key.scancode, false, event.key.timestamp);
@@ -717,6 +752,7 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
                 if (GameBindingMatches(EControllerActions_Drop, input))
                     mDropStack = control;
             }
+            TrackCreativeCraftingPress(input, true, context);
             PressInput(input, context);
         }
         if (!mouseCaptured)
@@ -729,7 +765,11 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button < MOUSE_BUTTON_COUNT)
-            ReleaseInput(kMouseInputBase + event.button.button);
+        {
+            const int input = kMouseInputBase + event.button.button;
+            TrackCreativeCraftingPress(input, false, context);
+            ReleaseInput(input);
+        }
         if (!mouseCaptured)
         {
             mPointerX = event.button.x;
@@ -750,6 +790,8 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         mInputContext[input] = context;
         if (context == EPcInputContext_Game && !containerPointer)
         {
+            TrackCreativeCraftingPress(input, true, context);
+            TrackCreativeCraftingPress(input, false, context);
             mHotbarSlot = -1;
             mHotbarScroll -= steps;
         }
@@ -978,6 +1020,9 @@ void PcKeyboardMouse::ResetContainerPointerEvents()
 
 void PcKeyboardMouse::DiscardRelativeInput()
 {
+    mDeferredCreativeCrafting = -1;
+    mUsedCreativeHotbarModifier = false;
+    mCreativeCraftingPressed = false;
     mPickBlockData = false;
     mDropStack = false;
     mLookX = 0.0f;

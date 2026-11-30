@@ -527,6 +527,15 @@ static int RunContainerMouseRegression()
     CHECK_MOUSE(count(storage) == 0 && player->dropped->getCount() == 5);
     g_pInput->SetKeyBinding(EControllerActions_Drop, SDL_SCANCODE_Q);
 
+    reset(0, true);
+    set(storage, stack(Items::stick, 2));
+    g_pInput->SetKeyBinding(EControllerActions_PickBlock, SDL_SCANCODE_G);
+    move(inv);
+    tap(SDL_SCANCODE_G);
+    tick();
+    CHECK_MOUSE(cursor() == 64 && count(storage) == 2);
+    g_pInput->ResetKeyBindings();
+
     reset(0);
     set(storage, stack(Item::byId(442), 1));
     swapOrDrop(inv, SDL_SCANCODE_F);
@@ -536,6 +545,13 @@ static int RunContainerMouseRegression()
     set(storage, stack(Items::stick, 1));
     swapOrDrop(inv, SDL_SCANCODE_F);
     CHECK_MOUSE(count(storage) == 1 && inventory->getItem(Inventory::OFFHAND_SLOT)->isEmpty());
+    set(storage, stack(Item::byId(442), 1));
+    g_pInput->SetKeyBinding(EControllerActions_SwapOffhand, SDL_SCANCODE_G);
+    swapOrDrop(inv, SDL_SCANCODE_F);
+    CHECK_MOUSE(count(storage) == 1);
+    swapOrDrop(inv, SDL_SCANCODE_G);
+    CHECK_MOUSE(count(storage) == 0 && inventory->getItem(Inventory::OFFHAND_SLOT)->getItem() == Item::byId(442));
+    g_pInput->SetKeyBinding(EControllerActions_SwapOffhand, SDL_SCANCODE_F);
 
     reset(0);
     auto planks = [](int size) { return not_null_ptr<ItemInstance>(new ItemInstance(Blocks::planks, size, 0)); };
@@ -551,6 +567,11 @@ static int RunContainerMouseRegression()
     key(SDL_SCANCODE_RSHIFT, false);
     tick();
     CHECK_MOUSE(count(hotbar) == 61 && count(a) == 3 && count(outputIndex) == 4 && cursor() == 0);
+    set(hotbar, ItemInstance::EMPTY);
+    swapOrDrop(result, SDL_SCANCODE_1);
+    CHECK_MOUSE(count(hotbar) == 4 && count(a) == 2 && count(outputIndex) == 4 && cursor() == 0);
+    set(a, planks(3));
+    set(table ? d : c, planks(3));
     set(hotbar, stack(Items::stick, 56));
     key(SDL_SCANCODE_RSHIFT, true);
     click(result, SDL_BUTTON_RIGHT);
@@ -908,6 +929,28 @@ static int RunContainerMouseRegression()
         swapOrDrop(creativeHotbar, SDL_SCANCODE_Q);
         CHECK_MOUSE(inventory->getItem(0)->getCount() == sample->getMaxStackSize() - 1);
         std::puts("PASS: Creative catalog number key, hotbar save/load and drop");
+
+        gConsoleUIController.CloseAllPlayersScenes(true);
+        g_pInput->SetMenuDisplayed(0, false);
+        g_pInput->SetContainerPointerTarget(NULL);
+        setFocus(true);
+        key(SDL_SCANCODE_C, true);
+        g_pInput->Tick();
+        CHECK_MOUSE(!g_pInput->ConsumeCreativeCraftingPress(0));
+        tap(SDL_SCANCODE_3);
+        g_pInput->Tick();
+        int slot = -1;
+        int wheel = 0;
+        C_4JInput::ContainerPointerEvent::Phase action;
+        CHECK_MOUSE(g_pInput->ConsumeHotbarInput(0, &slot, &wheel, &action) && slot == 2 && wheel == 0
+                    && action == C_4JInput::ContainerPointerEvent::SaveHotbar);
+        key(SDL_SCANCODE_C, false);
+        g_pInput->Tick();
+        CHECK_MOUSE(!g_pInput->ConsumeCreativeCraftingPress(0));
+        tap(SDL_SCANCODE_C);
+        g_pInput->Tick();
+        CHECK_MOUSE(g_pInput->ConsumeCreativeCraftingPress(0));
+        std::puts("PASS: Creative world chord waits for digit without opening the catalogue");
     }
     if (!table)
     {

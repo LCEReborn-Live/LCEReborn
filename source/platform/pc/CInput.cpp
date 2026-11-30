@@ -2039,6 +2039,11 @@ int CInput::ConsumeMenuWheel(int pad)
     return keyboardMouse.ConsumeMenuWheel();
 }
 
+bool CInput::ConsumeCreativeCraftingPress(int pad)
+{
+    return pad == KeyboardPlayer() && keyboardMouse.ConsumeCreativeCraftingPress();
+}
+
 bool CInput::DropIncludesStack(int pad)
 {
     return pad == KeyboardPlayer() && keyboardMouse.DropIncludesStack();

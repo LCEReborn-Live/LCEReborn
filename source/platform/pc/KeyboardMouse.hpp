@@ -63,6 +63,7 @@ public:
     float MoveY() const;
 
     bool ConsumeLook(float* x, float* y);
+    bool ConsumeCreativeCraftingPress();
     bool DropIncludesStack() const { return mDropStack; }
     bool PickBlockIncludesData() const { return mPickBlockData; }
     bool ConsumeHotbar(int* slot, int* scroll, C_4JInput::ContainerPointerEvent::Phase* preset);
@@ -98,6 +99,7 @@ private:
     bool QueueContainerButton(int input, bool down, unsigned long long timestamp);
     bool QueueContainerShortcut(int input, bool control, bool catalog, unsigned long long timestamp);
     bool GameBindingMatches(int action, int input) const;
+    void TrackCreativeCraftingPress(int input, bool down, EPcInputContext context);
     C_4JInput::ContainerPointerEvent::Phase HotbarAction(bool catalog) const;
 
     std::vector<int> mBindings[EPcInputContext_Count][ACTION_COUNT];
@@ -122,6 +124,9 @@ private:
     bool mMovedThisTick;
     unsigned int mClicks;
     std::vector<C_4JInput::ContainerPointerEvent> mContainerPointerEvents;
+    int mDeferredCreativeCrafting = -1;
+    bool mUsedCreativeHotbarModifier = false;
+    bool mCreativeCraftingPressed = false;
     bool mDropStack = false;
     bool mPickBlockData = false;
     int mCatalogSaveKey = -1;

@@ -86,6 +86,7 @@ public:
     virtual void SetContainerPointerTarget(const void* target, bool mouseGestures = true);
     virtual bool MenuQuickMoveHeld(int pad);
     virtual bool MenuPointerHeld(int pad);
+    virtual bool ConsumeCreativeCraftingPress(int pad);
     virtual bool DropIncludesStack(int pad);
     virtual bool PickBlockIncludesData(int pad);
     virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll, ContainerPointerEvent::Phase* preset);

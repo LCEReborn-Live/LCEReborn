@@ -1784,7 +1784,7 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 if (pickBlock)
                     mPlayer->handleMouseClick(2);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-                if (keyboard && worldInput && mPlayer->mPacketListener != NULL
+                if (keyboard && worldInput && mPlayer->mPacketListener != NULL && !InMiniGame(eMiniGameId_Any, true)
                     && g_pInput->ButtonPressed(playerIdx, EControllerActions_SwapOffhand, 0))
                     mPlayer->mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundPlayerActionPacket(
                         ServerboundPlayerActionPacket::SWAP_ITEM_WITH_OFFHAND, BlockPos::ZERO, Direction::DOWN, 0)));
@@ -2481,8 +2481,14 @@ void Minecraft::run_middle()
         if (g_pInput->ButtonPressed(i, EControllerActions_Action,
                                     GameSettings::GetInputButton(i, true, EControllerActions_Action)))
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Action;
-        if (g_pInput->ButtonPressed(i, EControllerActions_Crafting,
-                                    GameSettings::GetInputButton(i, true, EControllerActions_Crafting)))
+        bool craftingPressed = g_pInput->ButtonPressed(i, EControllerActions_Crafting,
+                                                      GameSettings::GetInputButton(i, true, EControllerActions_Crafting));
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        const bool creativeCraftingPressed = g_pInput->ConsumeCreativeCraftingPress(i);
+        if (g_pInput->UsesKeyboard(i) && mLocalPlayers[i]->mAbilities.mInstabuild)
+            craftingPressed = creativeCraftingPressed;
+#endif
+        if (craftingPressed)
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Crafting;
         if (g_pInput->ButtonPressed(i, EControllerActions_Pause, 0) && !TutorialTakesBack(i))
             mLocalPlayers[i]->mButtonsDown |= 1LL << EControllerActions_Pause;

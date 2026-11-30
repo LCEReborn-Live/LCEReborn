@@ -1604,8 +1604,11 @@ void ServerGamePacketListenerImpl::handleCustomPayload(boost::shared_ptr<Serverb
         const int id = readShortAt(0);
         const int nbtSize = readShortAt(5);
         const unsigned int count = data.data[2];
-        if (id < 0 || count == 0 || (nbtSize < -1)
-            || data.length != headerSize + static_cast<unsigned int>(std::max(0, nbtSize)))
+        const unsigned int encodedSize = headerSize + static_cast<unsigned int>(std::max(0, nbtSize));
+        if (id < 0 || count == 0 || nbtSize < -1 || data.length < encodedSize)
+            return;
+        // Older LCE clients sent the full zero-filled stream allocation.
+        if (std::any_of(data.data + encodedSize, data.data + data.length, [](unsigned char byte) { return byte != 0; }))
             return;
         auto* itemType = Item::byId(id);
         if (itemType == NULL || Item::getId(itemType) != id)

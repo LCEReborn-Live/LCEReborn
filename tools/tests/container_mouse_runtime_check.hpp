@@ -1,6 +1,10 @@
 // Run with run_texture_pack_regression.py and the game client's real FUI assets.
 #include "inventory_equipment_runtime_check.hpp"
 #include "game/core/DataInputStream.hpp"
+#include "game/core/HitResult.hpp"
+#include "game/world/block/BlockItem.hpp"
+#include "game/world/block/SignBlockEntity.hpp"
+#include "game/world/chunk/ChunkSource.hpp"
 #include "game/ui/UIScene_CreativeMenu.hpp"
 #include "game/ui/ChestMenu.hpp"
 #include "game/ui/HopperMenu.hpp"
@@ -849,8 +853,44 @@ static int RunContainerMouseRegression()
                 && serverMenu->getSlot(a)->getItem()->isEmpty() && serverMenu->getSlot(c)->getItem()->isEmpty()
                 && serverMenu->getSlot(outputIndex)->getItem()->isEmpty() && serverMenu->isSynched(serverPlayer);
         }));
-        gMinecraftServer = NULL;
         std::puts("PASS: loopback server counts after QuickCraft, slot updates, offhand, drop and repeat crafting");
+
+        const BlockPos signPos(1, 75, 1);
+        serverLevel->getChunkSource()->create(0, 0);
+        CHECK_MOUSE(serverLevel->setBlockAndUpdate(signPos.below(), Blocks::stone->defaultBlockState()));
+        CHECK_MOUSE(serverLevel->setBlockAndUpdate(signPos, Blocks::standing_sign->defaultBlockState()));
+        minecraft->mLevel->setChunkVisible(0, 0, true, false);
+        CHECK_MOUSE(minecraft->mLevel->getBlockState(signPos)->getBlock() == Blocks::standing_sign);
+        const auto sign = boost::shared_ptr<SignBlockEntity>(new SignBlockEntity());
+        minecraft->mLevel->setBlockEntity(signPos, sign);
+        CHECK_MOUSE(minecraft->mLevel->getBlockEntity(signPos) == sign);
+        sign->mMessages[0] = L"Public text line with excess characters";
+        sign->setCreatedPlayer(L"Private test UUID");
+        HitResult hit(Vec3::newTemp(1.5, 75.5, 1.5), Direction::UP, signPos);
+        auto* oldHit = minecraft->mHitResult;
+        minecraft->mHitResult = &hit;
+        CHECK_MOUSE(player->pickBlock(false, true));
+        minecraft->mHitResult = oldHit;
+        const auto plainSignData = [&](Inventory& target) {
+            const auto item = target.getSelected();
+            if (item->getItem() != Items::sign || !item->hasTag()
+                || !item->getTag()->contains(BlockItem::BLOCK_ENTITY_TAG, Tag::TAG_COMPOUND))
+                return false;
+            return true;
+        };
+        CHECK_MOUSE(plainSignData(*inventory));
+        CHECK_MOUSE(pump([&] { return plainSignData(*serverPlayer->mInventory); }));
+        serverPlayer->mContainerMenu->broadcastChanges();
+        CHECK_MOUSE(pump([&] { return plainSignData(*inventory); }));
+        for (auto target : {inventory, serverPlayer->mInventory})
+        {
+            CHECK_MOUSE(plainSignData(*target));
+            auto* tag = target->getSelected()->getTag()->getCompound(BlockItem::BLOCK_ENTITY_TAG);
+            CHECK_MOUSE(tag->size() == 4 && tag->getString(L"Text1") == L"Public text lin"
+                        && !tag->contains(L"uuid") && !tag->contains(L"x"));
+        }
+        gMinecraftServer = NULL;
+        std::puts("PASS: sign Pick Block preserves public text and excludes private data on the server");
     }
 
     reset(10);

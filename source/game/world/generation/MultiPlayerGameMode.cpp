@@ -316,8 +316,10 @@ void MultiPlayerGameMode::handlePickItem(const boost::shared_ptr<ItemInstance>& 
     ByteArrayOutputStream bytes;
     DataOutputStream output(&bytes);
     output.writeItem(not_null_ptr<ItemInstance>(item));
+    auto encoded = bytes.toByteArray();
+    encoded.length = bytes.mCount;
     mConnection->send(boost::shared_ptr<Packet>(
-        new ServerboundCustomPayloadPacket(ServerboundCustomPayloadPacket::PICK_ITEM_PACKET, bytes.toByteArray())));
+        new ServerboundCustomPayloadPacket(ServerboundCustomPayloadPacket::PICK_ITEM_PACKET, encoded)));
 }
 bool MultiPlayerGameMode::isInputAllowed(int mapping)
 {

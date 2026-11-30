@@ -12,6 +12,7 @@
 #include "game/core/DataInputStream.hpp"
 #include "game/core/DataOutputStream.hpp"
 #include "game/network/CraftItemPacket.hpp"
+#include "game/entity/mob/ItemEntity.hpp"
 #include <fstream>
 #include "platform/pc/PcWindow.hpp"
 #include <SDL3/SDL.h>
@@ -22,6 +23,12 @@ public:
     using InventoryCheckPlayer::InventoryCheckPlayer;
     // This fixture has no socket. Keep the real local container transition.
     void closeContainer() override { Player::closeContainer(); }
+    not_null_ptr<ItemInstance> dropped = ItemInstance::EMPTY;
+    not_null_ptr<ItemInstance> reallyDrop(boost::shared_ptr<ItemEntity> item) override
+    {
+        dropped = item->getItem()->copy();
+        return dropped;
+    }
 };
 
 class LegacyCraftingCheckMode : public MultiPlayerGameMode
@@ -176,6 +183,25 @@ static int RunLegacyCraftingRegressionImpl()
         || inventory->getItem(0)->getCount() != 4 || inventory->getItem(1)->getCount() != 2)
         return 43;
     std::puts("PASS: four input forms for all six plank outputs, wrong fence species rejected");
+    inventory->clearContent();
+    for (int slot = 0; slot < 3; ++slot) put(slot, Items::milkBucket);
+    put(3, Items::sugar, 2);
+    put(4, Items::egg);
+    put(5, Items::wheat, 3);
+    const int cake = find(Item::byBlock(Blocks::cake));
+    const int cakeRecipe = cake >= 0 ? cake : find(Items::cake);
+    const auto baked = mc->mGameMode->GameMode::handleCraftItem(cakeRecipe, 0, mc->mPlayer);
+    if (baked->isEmpty() || count(Items::bucket) != 3 || count(Items::milkBucket) != 0) return 48;
+    inventory->clearContent();
+    for (int slot = 0; slot < Inventory::INVENTORY_SIZE; ++slot)
+        put(slot, Item::byBlock(Blocks::planks), 64, slot % 6);
+    auto* fixturePlayer = static_cast<LegacyCraftingCheckPlayer*>(mc->mPlayer.get());
+    const auto sticks = mc->mGameMode->GameMode::handleCraftItem(find(Items::stick), 0, mc->mPlayer);
+    if (sticks->getItem() != Items::stick || sticks->getCount() != 4 || count(Items::stick) != 0
+        || fixturePlayer->dropped->getItem() != Items::stick || fixturePlayer->dropped->getCount() != 4
+        || count(Item::byBlock(Blocks::planks)) != Inventory::INVENTORY_SIZE * 64 - 2)
+        return 49;
+    std::puts("PASS: three cake bucket remainders and one result dropped when inventory is full");
     // Exercise every registered visible recipe through Classic matching, the
     // assisted handler and a stale/missing-inventory request. No text matching.
     int exercised = 0;

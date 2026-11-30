@@ -255,7 +255,7 @@ void UIScene_AbstractContainerMenu::handleLoseFocus()
 {
 #if LCE_PLATFORM_PC
     cancelMouseGesture();
-    if (usesContainerPointerEvents() && g_pInput->UsesKeyboard(m_playerId))
+    if (g_pInput->UsesKeyboard(m_playerId))
         g_pInput->SetContainerPointerTarget(NULL);
 #endif
     UIScene::handleLoseFocus();
@@ -326,6 +326,7 @@ void UIScene_AbstractContainerMenu::cancelMouseGesture()
     m_lastShiftStack = ItemInstance::EMPTY;
     m_lastClickSlot = -1;
     m_doubleClick = false;
+    m_pickedUpOnDown = false;
 }
 
 void UIScene_AbstractContainerMenu::handleContainerPointerEvents()
@@ -385,10 +386,13 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
     auto player = Minecraft::GetInstance()->mLocalPlayers[m_playerId];
     const auto carried = player->mInventory->getCarried();
     const int index = slot == NULL ? -1 : slot->mIndex;
-    if (event.phase == Event::Hotbar)
+    if (event.phase == Event::Hotbar || event.phase == Event::Drop
+        || event.phase == Event::SaveHotbar || event.phase == Event::LoadHotbar)
     {
-        if (slot != NULL && carried->isEmpty() && !player->isSpectator() && allowContainerAction(EControllerActions_MenuY))
-            slotClicked(index, event.button, ClickType::eClickType_Swap);
+        const int action = event.phase == Event::Drop ? EControllerActions_Drop : EControllerActions_MenuY;
+        if (m_mouseButton < 0 && carried->isEmpty() && !player->isSpectator()
+            && allowContainerAction(action))
+            handleContainerShortcut(event, slot);
         return;
     }
     const bool quickMove = event.quickMove && !m_pointerOutsideMenu;
@@ -396,7 +400,7 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
     {
         if (m_mouseButton >= 0 || player->isSpectator())
             return;
-        const int action = quickMove ? EControllerActions_MenuY
+        const int action = quickMove && event.mode < 2 ? EControllerActions_MenuY
                                      : (event.mode == 1 ? EControllerActions_MenuX : EControllerActions_MenuA);
         if (!allowContainerAction(action))
             return;
@@ -417,9 +421,10 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
             }
             else
             {
-                if (event.mode == 0 && quickMove && slot != NULL)
+                if (quickMove && slot != NULL)
                 {
-                    if (m_doubleClick && !m_lastShiftStack->isEmpty())
+                    if (m_doubleClick && !m_lastShiftStack->isEmpty()
+                        && m_menu->canTakeItemForPickAll(ItemInstance::EMPTY, slot))
                     {
                         m_mouseButton = event.button;
                         return; // Finish the bulk shift-click on release.
@@ -431,6 +436,12 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
                     m_lastShiftStack = ItemInstance::EMPTY;
                 }
                 performContainerClick(m_playerId, event.mode, quickMove);
+                if (m_doubleClick && !quickMove && !player->mInventory->getCarried()->isEmpty())
+                {
+                    m_mouseButton = event.button;
+                    m_pickedUpOnDown = true;
+                    m_mouseCarried = player->mInventory->getCarried()->copy();
+                }
                 gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
             }
             return;
@@ -455,11 +466,13 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
     }
     const bool distribute = m_mouseOwnsQuickCraft && !m_menu->m_uiQuickCraftSlots.empty();
     const bool collect = m_doubleClick && index >= 0 && index == m_lastClickSlot
-                         && m_menu->canTakeItemForPickAll(carried, slot);
+                         && m_menu->canTakeItemForPickAll(ItemInstance::EMPTY, slot);
+    const bool pickedUpOnDown = m_pickedUpOnDown;
     m_mouseButton = -1;
     m_mouseCarried = ItemInstance::EMPTY;
     m_mouseOwnsQuickCraft = false;
     m_doubleClick = false;
+    m_pickedUpOnDown = false;
     if (distribute)
     {
         m_lastClickSlot = -1;
@@ -474,7 +487,8 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
             for (Slot* source : m_menu->m_slots)
             {
                 if (source->isActive() && source->mContainer == slot->mContainer && source->hasItem()
-                    && source->mayPickup(player) && AbstractContainerMenu::canItemQuickReplace(source, m_lastShiftStack, true))
+                    && source->mayPickup(player) && m_menu->canTakeItemForPickAll(m_lastShiftStack, source)
+                    && AbstractContainerMenu::canItemQuickReplace(source, m_lastShiftStack, true))
                     slotClicked(source->mIndex, 0, ClickType::eClickType_QuickMove);
             }
             m_lastShiftStack = ItemInstance::EMPTY;
@@ -484,12 +498,22 @@ void UIScene_AbstractContainerMenu::handleContainerPointerEvent(const C_4JInput:
             m_lastClickSlot = -1;
             slotClicked(index, 0, ClickType::eClickType_PickupAll);
         }
-        else if (event.mode != 2)
+        else if (event.mode != 2 && !pickedUpOnDown)
         {
             performContainerClick(m_playerId, event.mode, quickMove);
         }
     }
     gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+}
+
+void UIScene_AbstractContainerMenu::handleContainerShortcut(const C_4JInput::ContainerPointerEvent& event, Slot* slot)
+{
+    if (slot == NULL)
+        return;
+    if (event.phase == C_4JInput::ContainerPointerEvent::Hotbar)
+        slotClicked(slot->mIndex, event.button, ClickType::eClickType_Swap);
+    else if (event.phase == C_4JInput::ContainerPointerEvent::Drop)
+        slotClicked(slot->mIndex, event.button, ClickType::eClickType_Throw);
 }
 
 bool UIScene_AbstractContainerMenu::TouchToPanel(float touchX, float touchY, float* x, float* y)

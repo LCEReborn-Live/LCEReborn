@@ -91,7 +91,9 @@
 #include "game/world/block/BrewingStandBlockEntity.hpp"
 #include "game/world/block/DispenserBlockEntity.hpp"
 #include "game/world/block/DropperBlockEntity.hpp"
-#include "game/world/block/FlowerPotBlockEntity.hpp"
+#include "game/world/block/SignBlockEntity.hpp"
+#include "game/world/block/BlockItem.hpp"
+#include "game/data/CompoundTag.hpp"
 #include "game/world/block/FurnaceBlockEntity.hpp"
 #include "game/world/block/ShulkerBoxBlockEntity.hpp"
 #include "game/core/MinecartChest.hpp"
@@ -1465,7 +1467,7 @@ bool LocalPlayer::doesLevelAllowBlockToBreak(const BlockPos& pos)
     return (inEnd || pos.y > 0) && (outsideNether || pos.y < 127);
 }
 
-unsigned int LocalPlayer::pickBlock(bool select)
+unsigned int LocalPlayer::pickBlock(bool select, bool includeData)
 {
     Minecraft* minecraft = Minecraft::GetInstance();
     HitResult* hitResult = minecraft->mHitResult;
@@ -1475,7 +1477,6 @@ unsigned int LocalPlayer::pickBlock(bool select)
         return 0;
 
     not_null_ptr<ItemInstance> pickedItem;
-    boost::shared_ptr<BlockEntity> blockEntity;
 
     if (hitResult->mType == HitResult::BLOCK)
     {
@@ -1485,6 +1486,17 @@ unsigned int LocalPlayer::pickBlock(bool select)
         if (state->getMaterial() == Material::AIR)
             return 0;
         pickedItem = block->getCloneItemInstance(mLevel, pos, state);
+        if (pickedItem && !pickedItem->isEmpty() && includeData && mAbilities.mInstabuild)
+        {
+            const auto sign = boost::dynamic_pointer_cast<SignBlockEntity>(mLevel->getBlockEntity(pos));
+            if (sign && !sign->IsCensored() && !sign->wasCreatedByRestrictedPlayer())
+            {
+                auto* text = new CompoundTag();
+                for (int line = 0; line < 4; ++line)
+                    text->putString(L"Text" + std::to_wstring(line + 1), sign->mMessages[line].substr(0, 15));
+                pickedItem->addTagElement(BlockItem::BLOCK_ENTITY_TAG, text);
+            }
+        }
     }
     else if (hitResult->mType == HitResult::ENTITY && hitResult->mEntity)
     {
@@ -1559,15 +1571,10 @@ unsigned int LocalPlayer::pickBlock(bool select)
         return 0;
     }
 
-    if (pickedItem->isEmpty())
+    if (!pickedItem || pickedItem->isEmpty())
         return 0;
 
-    if (blockEntity && boost::dynamic_pointer_cast<FlowerPotBlockEntity>(blockEntity))
-        blockEntity = boost::shared_ptr<BlockEntity>();
-
     boost::shared_ptr<Inventory> inventory = mInventory;
-    if (blockEntity)
-        Minecraft::addCustomNbtData(pickedItem, blockEntity);
 
     if (!select)
     {

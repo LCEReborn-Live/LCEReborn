@@ -167,19 +167,20 @@ not_null_ptr<ItemInstance> BrewingStandMenu::quickMoveStack(boost::shared_ptr<Pl
         }
         else
         {
-            if (!mIngredientSlot->hasItem() && mIngredientSlot->mayPlace(item))
+            if (FuelSlot::mayPlaceItem(item))
+            {
+                if (!moveItemStackTo(item, 4, 5, false, true, true)
+                    && (!mIngredientSlot->mayPlace(item) || !moveItemStackTo(item, 3, 4, false, true, true)))
+                    return ItemInstance::EMPTY;
+            }
+            else if (mIngredientSlot->mayPlace(item))
             {
                 if (!moveItemStackTo(item, 3, 4, false, true, true))
                     return ItemInstance::EMPTY;
             }
-            else if (PotionSlot::mayPlaceItem(clicked))
+            else if (PotionSlot::mayPlaceItem(item))
             {
                 if (!moveItemStackTo(item, 0, 3, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
-            else if (FuelSlot::mayPlaceItem(clicked))
-            {
-                if (!moveItemStackTo(item, 4, 5, false, true, true))
                     return ItemInstance::EMPTY;
             }
             else if (index >= 5 && index < 32)

@@ -2028,9 +2028,9 @@ void ConsoleUIController::HandlePointerInput(unsigned int pad)
         const bool ready = !IsReloadingSkin() && !m_rebuildingTouchBoxes
             && !g_pInput->ButtonPressed((int)pad, EControllerActions_MenuB, 0)
             && !g_pInput->ButtonPressed((int)pad, EControllerActions_MenuStart, 0);
-        const bool containerEvents = containerScene && container->usesContainerPointerEvents();
-        g_pInput->SetContainerPointerTarget(ready && containerEvents ? container : NULL);
-        if (containerEvents)
+        g_pInput->SetContainerPointerTarget(ready ? container : NULL,
+                                           !containerScene || container->usesContainerPointerEvents());
+        if (containerScene)
             container->handleContainerPointerEvents();
     }
 

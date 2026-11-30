@@ -22,6 +22,8 @@ def main():
     parser.add_argument("--packs-dir", type=Path, default=root / "packs")
     parser.add_argument("--check-header", type=Path, default=root / "tools/tests/texture_pack_runtime_check.hpp")
     parser.add_argument("--check-function", default="RunTexturePackRegression")
+    parser.add_argument("--poll", action="store_true", help="Call the check once per game frame until it returns >= 0")
+    parser.add_argument("--username", default="TextureRegression")
     parser.add_argument("--completion-marker", default="PASS: Old Textures / 1.14 switching and original cave spider pixels")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--game-arg", action="append", default=[], help="Additional game startup argument (use --game-arg=--option)")
@@ -50,8 +52,12 @@ def main():
     source = (root / "source/platform/pc/Main.cpp").read_text()
     include = args.check_header.resolve().as_posix()
     source = source.replace("static const Logger sLog", '#include "' + include + '"\n\nstatic const Logger sLog', 1)
-    source = source.replace("    Minecraft::main();",
-                            "    Minecraft::main();\n    gApp.InitGameSettings();\n    return " + args.check_function + "();", 1)
+    if args.poll:
+        source = source.replace("        PcStartWorldTick();",
+                                "        if (int code = " + args.check_function + "(); code >= 0) return code;", 1)
+    else:
+        source = source.replace("    Minecraft::main();",
+                                "    Minecraft::main();\n    gApp.InitGameSettings();\n    return " + args.check_function + "();", 1)
     cpp, obj, rsp = (out / name for name in ("main.cpp", "main.obj", "compile.rsp"))
     cpp.write_text(source, encoding="utf-8")
     rsp.write_text("/nologo -TP " + " ".join(flags[name] for name in ("DEFINES", "INCLUDES", "FLAGS"))
@@ -78,17 +84,19 @@ def main():
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 0
-    result = subprocess.run(
-        [str(exe), "--username", "TextureRegression", "--content-dir", str(args.content_dir.resolve()),
-         "--resource-dir", str(args.resource_dir.resolve()), "--packs-dir", str(args.packs_dir.resolve()),
-         "--save-dir", str(runtime / "saves"), "--log-dir", str(runtime / "logs")] + args.game_arg,
-        cwd=runtime, capture_output=True, text=True, timeout=120, startupinfo=startup)
-    (out / "console.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
-    print(result.stdout[-4000:] + result.stderr[-1000:])
+    console = out / "console.txt"
+    with console.open("wb") as log:
+        result = subprocess.run(
+            [str(exe), "--username", args.username, "--content-dir", str(args.content_dir.resolve()),
+             "--resource-dir", str(args.resource_dir.resolve()), "--packs-dir", str(args.packs_dir.resolve()),
+             "--save-dir", str(runtime / "saves"), "--log-dir", str(runtime / "logs")] + args.game_arg,
+            cwd=runtime, stdout=log, stderr=subprocess.STDOUT, timeout=120, startupinfo=startup)
+    output = console.read_text(encoding="utf-8", errors="replace")
+    print(output[-5000:])
     # FatalLoadError currently exits with status 0, so require the final
     # assertion marker as well as a successful process exit.
-    completed = args.completion_marker in result.stdout
-    return 0 if result.returncode == 0 and completed and "/FATAL]" not in result.stdout else 1
+    completed = args.completion_marker in output
+    return 0 if result.returncode == 0 and completed and "/FATAL]" not in output else 1
 
 
 if __name__ == "__main__":

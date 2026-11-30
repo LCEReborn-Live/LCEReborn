@@ -60,10 +60,12 @@ protected:
     void PlacePointerAtMouse();
     void cancelMouseGesture();
     void handleContainerPointerEvent(const C_4JInput::ContainerPointerEvent& event);
+    virtual void handleContainerShortcut(const C_4JInput::ContainerPointerEvent& event, Slot* slot);
     int m_mouseButton = -1;
     int m_lastClickSlot = -1;
     unsigned long long m_lastClickTime = 0;
     bool m_doubleClick = false;
+    bool m_pickedUpOnDown = false;
     not_null_ptr<ItemInstance> m_mouseCarried;
     not_null_ptr<ItemInstance> m_lastShiftStack;
 #endif

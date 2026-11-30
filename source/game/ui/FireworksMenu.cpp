@@ -85,7 +85,7 @@ not_null_ptr<ItemInstance> FireworksMenu::quickMoveStack(boost::shared_ptr<Playe
 
         if (index == 0)
         {
-            if (!moveItemStackTo(stack, 10, 46, true, true, true))
+            if (!moveWholeResultTo(stack, 10, 46))
                 return ItemInstance::EMPTY;
             slot->onQuickCraft(stack, clicked);
         }

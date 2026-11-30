@@ -68,7 +68,7 @@ not_null_ptr<ItemInstance> MerchantMenu::quickMoveStack(boost::shared_ptr<Player
             result = item->copy();
             if (index == 2)
             {
-                if (!moveItemStackTo(item, 3, 39, true, true, true))
+                if (!moveWholeResultTo(item, 3, 39))
                 {
                     return ItemInstance::EMPTY;
                 }
@@ -111,6 +111,11 @@ not_null_ptr<ItemInstance> MerchantMenu::quickMoveStack(boost::shared_ptr<Player
         }
     }
     return result;
+}
+
+bool MerchantMenu::canTakeItemForPickAll(not_null_ptr<ItemInstance>, Slot*)
+{
+    return false;
 }
 
 void MerchantMenu::removed(boost::shared_ptr<Player> player)

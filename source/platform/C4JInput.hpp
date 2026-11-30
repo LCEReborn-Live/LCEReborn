@@ -20,7 +20,7 @@ public:
     };
     struct ContainerPointerEvent
     {
-        enum Phase { Down, Move, Up, Cancel, Hotbar };
+        enum Phase { Down, Move, Up, Cancel, Hotbar, Drop, SaveHotbar, LoadHotbar };
         Phase phase;
         float x;
         float y;
@@ -145,10 +145,12 @@ public:
     virtual bool ConsumeMenuPointer(int pad, float* x, float* y) = 0;
     virtual unsigned int ConsumeMenuClicks(int pad) = 0;
     virtual std::vector<ContainerPointerEvent> ConsumeContainerPointerEvents(int pad) = 0;
-    virtual void SetContainerPointerTarget(const void* target) = 0;
+    virtual void SetContainerPointerTarget(const void* target, bool mouseGestures = true) = 0;
     virtual bool MenuQuickMoveHeld(int pad) = 0;
     virtual bool MenuPointerHeld(int pad) = 0;
-    virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll) = 0;
+    virtual bool DropIncludesStack(int pad) = 0;
+    virtual bool PickBlockIncludesData(int pad) = 0;
+    virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll, ContainerPointerEvent::Phase* preset) = 0;
     virtual bool GetMenuPointer(int pad, float* x, float* y) = 0;
     virtual int ConsumeMenuWheel(int pad) = 0;
     virtual bool UseKeyboardPrompts(int pad) = 0;

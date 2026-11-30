@@ -314,42 +314,18 @@ not_null_ptr<ItemInstance> EnchantmentMenu::quickMoveStack(boost::shared_ptr<Pla
 
         if (index == 0 || index == 1)
         {
-            if (!moveItemStackTo(stack, 2, 29, true, true, true))
-            {
-                if (!moveItemStackTo(stack, 29, 38, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
+            if (!moveItemStackTo(stack, 2, 38, true, true, true))
+                return ItemInstance::EMPTY;
         }
         else if (stack->getItem() == Items::dye && stack->getAuxValue() == DyeColor::BLUE->getItemData())
         {
             if (!moveItemStackTo(stack, 1, 2, true, true, true))
                 return ItemInstance::EMPTY;
         }
-        else if (index >= 2 && index < 29)
+        else if (!itemSlot->hasItem() && itemSlot->mayPlace(stack))
         {
-            if (stack->isEnchantable() && !itemSlot->hasItem())
-            {
-                if (!moveItemStackTo(stack, 0, 1, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
-            else
-            {
-                if (!moveItemStackTo(stack, 29, 38, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
-        }
-        else if (index >= 29 && index < 38)
-        {
-            if (stack->isEnchantable() && !itemSlot->hasItem())
-            {
-                if (!moveItemStackTo(stack, 0, 1, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
-            else
-            {
-                if (!moveItemStackTo(stack, 2, 29, false, true, true))
-                    return ItemInstance::EMPTY;
-            }
+            if (!moveItemStackTo(stack, 0, 1, false, true, true))
+                return ItemInstance::EMPTY;
         }
         else
         {

@@ -44,7 +44,8 @@ public:
     static int InputFromName(const std::string& name);
     static const char* ActionName(int action);
 
-    void HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured, bool containerPointer = false);
+    void HandleEvent(const SDL_Event& event, EPcInputContext context, bool mouseCaptured,
+                     bool containerPointer = false, bool containerMouseGestures = true);
     void BeginCapture();
     void CancelCapture();
     int ConsumeCapture();
@@ -62,7 +63,9 @@ public:
     float MoveY() const;
 
     bool ConsumeLook(float* x, float* y);
-    bool ConsumeHotbar(int* slot, int* scroll);
+    bool DropIncludesStack() const { return mDropStack; }
+    bool PickBlockIncludesData() const { return mPickBlockData; }
+    bool ConsumeHotbar(int* slot, int* scroll, C_4JInput::ContainerPointerEvent::Phase* preset);
     int ConsumeMenuWheel();
     bool PointerMoved() const;
     bool MouseMovedThisTick() const;
@@ -75,6 +78,7 @@ public:
     bool QuickMoveHeld() const;
     bool PrimaryHeld() const;
     void DiscardRelativeInput();
+    void ResetContainerPointerEvents();
 
 private:
     struct ActionState
@@ -92,6 +96,9 @@ private:
     void ReleaseInput(int input);
     void AddBinding(EPcInputContext context, int action, int input);
     bool QueueContainerButton(int input, bool down, unsigned long long timestamp);
+    bool QueueContainerShortcut(int input, bool control, bool catalog, unsigned long long timestamp);
+    bool GameBindingMatches(int action, int input) const;
+    C_4JInput::ContainerPointerEvent::Phase HotbarAction(bool catalog) const;
 
     std::vector<int> mBindings[EPcInputContext_Count][ACTION_COUNT];
     bool mInputDown[INPUT_COUNT];
@@ -106,6 +113,7 @@ private:
     float mLookY;
     int mHotbarSlot;
     int mHotbarScroll;
+    C_4JInput::ContainerPointerEvent::Phase mHotbarAction = C_4JInput::ContainerPointerEvent::Hotbar;
     int mMenuWheel;
     float mPointerX;
     float mPointerY;
@@ -114,6 +122,10 @@ private:
     bool mMovedThisTick;
     unsigned int mClicks;
     std::vector<C_4JInput::ContainerPointerEvent> mContainerPointerEvents;
+    bool mDropStack = false;
+    bool mPickBlockData = false;
+    int mCatalogSaveKey = -1;
+    int mCatalogLoadKey = -1;
     unsigned long long mRepeatDelay;
     bool mCapturing;
     int mCaptured;

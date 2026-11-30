@@ -19,6 +19,9 @@
 #include "game/world/biome/arrayWithLength.hpp"
 #include "game/item/ItemInstance.hpp"
 #include "game/item/Inventory.hpp"
+#if LCE_PLATFORM_PC
+#include "platform/pc/PcCreativeHotbars.hpp"
+#endif
 #include "game/item/Items.hpp"
 #include "game/item/BannerItem.hpp"
 #include "game/item/BannerStencilItem.hpp"
@@ -806,6 +809,70 @@ void UIScene_CreativeMenu::handleSlotListClicked(IUIScene_AbstractContainerMenu:
         m_restoreSelectorPending = false;
     }
 }
+
+#if LCE_PLATFORM_PC
+void UIScene_CreativeMenu::handleContainerShortcut(const C_4JInput::ContainerPointerEvent& event, Slot* slot)
+{
+    using Event = C_4JInput::ContainerPointerEvent;
+    auto* minecraft = Minecraft::GetInstance();
+    const int pad = getPad();
+    const auto player = minecraft->mLocalPlayers[pad];
+    auto* gameMode = minecraft->mGameModes[pad];
+    const int target = event.button;
+    if (!player->mAbilities.mInstabuild || !gameMode->isCreative()
+        || target < 0 || target >= Inventory::HOTBAR_SIZE)
+        return;
+
+    const auto& inventory = player->mInventory;
+    const auto setHotbar = [&](int index, const not_null_ptr<ItemInstance>& item) {
+        PcCreativeHotbars::setSlot(*inventory, *gameMode, index, item);
+    };
+    if (event.phase == Event::SaveHotbar)
+    {
+        if (PcCreativeHotbars::save(pad, target, *inventory))
+            gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+    }
+    else if (event.phase == Event::LoadHotbar)
+    {
+        if (PcCreativeHotbars::restore(pad, target, *inventory, *gameMode))
+            gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+    }
+    else if (event.phase == Event::Drop && slot != NULL && slot->isActive() && slot->hasItem())
+    {
+        const auto item = slot->getItem()->copy();
+        const int source = slot->mIndex - ITEM_SLOT_COUNT;
+        if (Inventory::isHotbarSlot(source))
+        {
+            const auto dropped = item->split(event.button == 0 ? 1 : item->getCount());
+            setHotbar(source, item->isEmpty() ? ItemInstance::EMPTY : item);
+            gameMode->handleCreativeModeItemDrop(dropped);
+        }
+        else if (source < 0)
+        {
+            item->setCount(event.button == 0 ? 1 : item->getMaxStackSize());
+            gameMode->handleCreativeModeItemDrop(item);
+        }
+    }
+    else if (event.phase == Event::Hotbar && slot != NULL && slot->isActive())
+    {
+        const auto item = slot->getItem()->copy();
+        if (slot->mIndex < ITEM_SLOT_COUNT)
+        {
+            if (item->isEmpty())
+                return;
+            item->setCount(item->getMaxStackSize());
+        }
+        else
+        {
+            const int source = slot->mIndex - ITEM_SLOT_COUNT;
+            if (source < 0 || source >= Inventory::HOTBAR_SIZE || source == target)
+                return;
+            setHotbar(source, inventory->getItem(target)->copy());
+        }
+        setHotbar(target, item);
+    }
+}
+#endif
 
 int UIScene_CreativeMenu::getSectionStartOffset(IUIScene_AbstractContainerMenu::ESceneSection section)
 {

@@ -148,8 +148,9 @@ not_null_ptr<ItemInstance> ChestMenu::clicked(int slot, int button, ClickType::e
 {
     bool carriedIsCobblestone = Block::byItem(player->mInventory->getCarried()->getItem()) == Blocks::cobblestone;
 
-    bool clickedCobblestone = type == ClickType::eClickType_QuickMove && slot != -999 && m_slots[slot] != NULL
-                              && Block::byItem(m_slots[slot]->getItem()->getItem()) == Blocks::cobblestone;
+    Slot* clickedSlot = getSlot(slot);
+    bool clickedCobblestone = type == ClickType::eClickType_QuickMove && clickedSlot != NULL
+                              && Block::byItem(clickedSlot->getItem()->getItem()) == Blocks::cobblestone;
 
     not_null_ptr<ItemInstance> result = AbstractContainerMenu::clicked(slot, button, type, player);
 

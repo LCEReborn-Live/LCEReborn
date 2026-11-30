@@ -20,6 +20,7 @@ public:
     void setSelectionHint(int hint);
     virtual bool stillValid(boost::shared_ptr<Player> player);
     virtual not_null_ptr<ItemInstance> quickMoveStack(boost::shared_ptr<Player> player, int index);
+    bool canTakeItemForPickAll(not_null_ptr<ItemInstance> item, Slot* slot) override;
     virtual void removed(boost::shared_ptr<Player> player);
     boost::shared_ptr<Merchant> getMerchant();
 

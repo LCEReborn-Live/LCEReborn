@@ -6,6 +6,7 @@
 #if LCE_PLATFORM_WIIU
 #include <sstream>
 #include "platform/wiiu/CStorage.hpp"
+extern C4JStorage* gStorage;
 #endif
 
 #include "game/client/render/LevelRenderer.hpp"

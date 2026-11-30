@@ -53,6 +53,7 @@ NOTICE_TEXTS = os.path.join(TOOLS, "package", "notices")
 # The licenses of the AppImage runtime and the libraries in it (package/notices/AppImageRuntime.txt).
 APPIMAGE_RUNTIME_LICENSES = ("MIT", "LGPL-2.1-only", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0-only")
 TOP = "LCEReborn"
+CONTROLLER_SIGNIN_SKINS = frozenset(("resources/ui/ps3-signin.fui", "resources/ui/switch-signin.fui"))
 
 LINUX = sys.platform.startswith("linux")
 if LINUX:
@@ -588,7 +589,8 @@ def readme_text(source, glibc):
 
 def check_names(entries, verified_assets=()):
     for arcname, _ in entries:
-        if arcname not in verified_assets and not ALLOWED_NAME.search(os.path.basename(arcname)):
+        if (arcname not in verified_assets and arcname not in CONTROLLER_SIGNIN_SKINS
+                and not ALLOWED_NAME.search(os.path.basename(arcname))):
             raise PackageError("Refusing to package %s: not a program, library, image or text file" % arcname)
 
 

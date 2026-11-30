@@ -765,7 +765,7 @@ std::string CStorage::ReadVideoSettings(const std::string& filename)
 {
     if (!m_profileStorageReady)
         return {};
-    alignas(64) char buffer[512];
+    alignas(64) unsigned char buffer[512];
     FSFileHandle handle;
     int count = 0;
     OSFastMutex_Lock(&m_storageMutex);
@@ -779,7 +779,8 @@ std::string CStorage::ReadVideoSettings(const std::string& filename)
     }
     gProfileInstance->LeaveInitSaveDirCS();
     OSFastMutex_Unlock(&m_storageMutex);
-    return count > 0 && count < static_cast<int>(sizeof(buffer)) ? std::string(buffer, count) : std::string();
+    return count > 0 && count < static_cast<int>(sizeof(buffer))
+        ? std::string(reinterpret_cast<const char*>(buffer), count) : std::string();
 }
 
 void CStorage::QueueVideoSettings(const std::string& filename, const std::string& contents)
@@ -794,7 +795,7 @@ void CStorage::FlushVideoSettings(bool force)
     if (!m_profileStorageReady || m_pendingVideoSettings.empty()
         || (!force && static_cast<int>(GetTickCount() - m_videoSettingsWriteAt) < 0))
         return;
-    alignas(64) char buffer[512];
+    alignas(64) unsigned char buffer[512];
     const auto size = m_pendingVideoSettings.size();
     if (size >= sizeof(buffer))
         return;

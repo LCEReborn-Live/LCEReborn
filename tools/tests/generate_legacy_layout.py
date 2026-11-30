@@ -99,7 +99,7 @@ with (target/'ps4-1.95-layout.tsv').open('w',newline='',encoding='utf8') as f:
         if row['id'] in documented.get((tab,col), []) or row['aux'] in documented_aux.get((tab,col), []):
             row['confidence'] = 'documented relative order; exact variant position provisional'
         if (row['id'],row['aux']) == first[row['display_tab']][row['family']]:
-            frame = {0:'E:01:01:50',1:'C:08:00',3:'E:03:01:10',6:'E:04:06:30'}.get(tab)
+            frame = {0:'E:01:01:50',1:'C:08:00',2:'C:07:57',3:'E:03:01:10',6:'E:04:06:30'}.get(tab)
             if frame:
                 row['source'] += ' / ' + frame
                 row['confidence'] = 'horizontal and initial icon observed'
@@ -108,6 +108,9 @@ with (target/'ps4-1.95-layout.tsv').open('w',newline='',encoding='utf8') as f:
             row['confidence'] = 'vertical provisional'
         if row['id'] == 174:
             row['content_note'] = 'PS4 packed ice restored from 1.83'
+        if row['id'] == 474:
+            row['source'] += ' / E:04:06:35'
+            row['confidence'] = 'paper family observed; exact vertical position provisional'
         if not row['visible']:
             row['content_note'] = 'registry entry outside the ordinary assisted menu'
             row['confidence'] = 'no ordinary menu position'

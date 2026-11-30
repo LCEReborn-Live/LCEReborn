@@ -1627,8 +1627,13 @@ void ServerGamePacketListenerImpl::handleCraftItem(boost::shared_ptr<CraftItemPa
         return;
 
     auto* menu = mPlayer->mContainerMenu;
-    if (!menu || !menu->stillValid(mPlayer))
+    if (!menu)
         return;
+    if (!menu->stillValid(mPlayer))
+    {
+        mPlayer->refreshContainer(menu);
+        return;
+    }
     if (packet->mCraftType >= Recipes::eRecipeCategory_Reserved || packet->mStackedItems.size() > 64
         || packet->mItemIds.size() > 9 || (!packet->mItemIds.empty() && !packet->mStackedItems.empty()))
     {
@@ -1667,28 +1672,16 @@ void ServerGamePacketListenerImpl::handleCraftItem(boost::shared_ptr<CraftItemPa
         craftedItem = mPlayer->mGameMode->handleCustomCraftItem(packet->mItemIds, mPlayer);
     }
 
-    if (!craftedItem || craftedItem->isEmpty())
-    {
-        // A stale request must also correct the client's speculative inventory.
-        mPlayer->refreshContainer(mPlayer->mContainerMenu);
-        mPlayer->broadcastCarriedItem();
-        return;
-    }
-    if (craftedItem->getItem() == Items::map)
-    {
-        std::vector<not_null_ptr<ItemInstance> > items;
-        for (std::vector<Slot*>::iterator slot = mPlayer->mContainerMenu->m_slots.begin();
-             slot != mPlayer->mContainerMenu->m_slots.end(); ++slot)
-            items.push_back((*slot)->getItem());
-        mPlayer->refreshContainer(mPlayer->mContainerMenu, &items);
-    }
-    else
+    if (craftedItem && !craftedItem->isEmpty())
     {
         mPlayer->mIsChangingQuantityOnly = true;
-        mPlayer->mContainerMenu->broadcastChanges();
-        mPlayer->broadcastCarriedItem();
+        menu->broadcastChanges();
         mPlayer->mIsChangingQuantityOnly = false;
     }
+    // Correct speculative changes even when the server succeeded with a
+    // different set of stacks. Changed-slot updates alone would miss slots
+    // debited by the prediction but left untouched by the server.
+    mPlayer->refreshContainer(menu);
 }
 void ServerGamePacketListenerImpl::handleTradeItem(boost::shared_ptr<TradeItemPacket> packet)
 {

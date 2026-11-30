@@ -850,8 +850,7 @@ void CStorage::FinishSettingsWrites()
 
 void CStorage::FinishWorldSave()
 {
-    if (m_saveState == C4JStorage::ESaveGame_Save)
-        JoinWorldSaveThread();
+    JoinWorldSaveThread();
 }
 unsigned int CStorage::DeleteOptionsThreadProc(int profile)
 {
@@ -906,7 +905,8 @@ unsigned char CStorage::GetSaveDisabled()
 }
 void CStorage::ResetSaveData()
 {
-    MEMFreeToDefaultHeap(m_saveData);
+    if (m_saveData != NULL)
+        MEMFreeToDefaultHeap(m_saveData);
     m_saveData = NULL;
     m_saveSize = 0;
 }
@@ -1068,26 +1068,37 @@ C4JStorage::ESaveGameState CStorage::LoadSaveDataThumbnail(SAVE_INFO* info,
 unsigned int CStorage::LoadGameThreadProc()
 {
     gProfileInstance->EnterInitSaveDirCS();
-    unsigned char slot = nn::act::GetSlotNo();
+    const unsigned char slot = nn::act::GetSlotNo();
     FSFileHandle file;
-    FSStat stat;
-    if (SAVEOpenFile(&m_saveClient, &m_saveCommandBlock, slot, m_saveUniqueFilename, "r", &file, FS_ERROR_FLAG_ALL) == 0
-        && FSGetStatFile(&m_saveClient, &m_saveCommandBlock, file, &stat, FS_ERROR_FLAG_ALL) == 0)
+    int result = SAVEOpenFile(&m_saveClient, &m_saveCommandBlock, slot, m_saveUniqueFilename, "r", &file,
+                              FS_ERROR_FLAG_ALL);
+    if (result == FS_STATUS_OK)
     {
-        MEMFreeToDefaultHeap(m_saveData);
-        m_saveData = (unsigned char*)MEMAllocFromDefaultHeapEx((stat.size + 0x3fU) & ~0x3fU, 64);
-        m_saveSize = FSReadFile(&m_saveClient, &m_saveCommandBlock, m_saveData, 1, stat.size, file, 0,
-                                FS_ERROR_FLAG_ALL);
-        if (m_saveSize == stat.size)
+        FSStat stat;
+        result = FSGetStatFile(&m_saveClient, &m_saveCommandBlock, file, &stat, FS_ERROR_FLAG_ALL);
+        if (result == FS_STATUS_OK)
         {
-            FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
-            m_saveState = C4JStorage::ESaveGame_LoadComplete;
-            gProfileInstance->LeaveInitSaveDirCS();
-            return 0;
+            if (AllocateSaveData(stat.size) == NULL)
+                result = FS_STATUS_FATAL_ERROR;
+            else
+            {
+                const int count = FSReadFile(&m_saveClient, &m_saveCommandBlock, m_saveData, 1, stat.size, file, 0,
+                                             FS_ERROR_FLAG_ALL);
+                if (count != static_cast<int>(stat.size))
+                    result = count < 0 ? count : FS_STATUS_FATAL_ERROR;
+            }
         }
+        const int closeStatus = FSCloseFile(&m_saveClient, &m_saveCommandBlock, file, FS_ERROR_FLAG_ALL);
+        if (result == FS_STATUS_OK)
+            result = closeStatus;
+    }
+    if (result != FS_STATUS_OK)
+    {
+        ResetSaveData();
+        OSReport("LCEReborn: world load failed (FS status %d).\n", result);
     }
     gProfileInstance->LeaveInitSaveDirCS();
-    m_saveState = C4JStorage::ESaveGame_LoadFailed;
+    m_saveState = result == FS_STATUS_OK ? C4JStorage::ESaveGame_LoadComplete : C4JStorage::ESaveGame_LoadFailed;
     return 0;
 }
 int CStorage::_LoadGameThreadProc(int, void* storage)
@@ -1096,25 +1107,31 @@ int CStorage::_LoadGameThreadProc(int, void* storage)
 }
 C4JStorage::ESaveGameState CStorage::LoadSaveData(SAVE_INFO* info, LoadCallback callback, void* context)
 {
-    m_loadCallback = callback;
-    m_loadCallbackContext = context;
     if (m_saveState != C4JStorage::ESaveGame_Idle)
         return C4JStorage::ESaveGame_Idle;
+    m_loadCallback = callback;
+    m_loadCallbackContext = context;
     SetSaveUniqueFilename(info->filename);
     std::memcpy(m_saveTitle, info->title, 0x100);
     m_saveState = C4JStorage::ESaveGame_Load;
-    unsigned char* stackTop = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE))
-                              + STORAGE_THREAD_STACK_SIZE;
-    bool created = C4JThreadImpl::OSCreateThread4J(&m_saveThreads[1], _LoadGameThreadProc, 0, this, stackTop,
-                                                   STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
-                                                   OS_THREAD_ATTRIB_AFFINITY_ANY);
+    auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
+    const bool created = stack != NULL
+        && C4JThreadImpl::OSCreateThread4J(&m_saveThreads[1], _LoadGameThreadProc, 0, this,
+            stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
+            OS_THREAD_ATTRIB_AFFINITY_ANY, false);
     if (created)
     {
+        m_worldLoadStack = stack;
         OSResumeThread(&m_saveThreads[1]);
-        return C4JStorage::ESaveGame_Load;
     }
-    m_saveState = C4JStorage::ESaveGame_Idle;
-    return C4JStorage::ESaveGame_Idle;
+    else
+    {
+        if (stack != NULL)
+            MEMFreeToDefaultHeap(stack);
+        ResetSaveData();
+        m_saveState = C4JStorage::ESaveGame_LoadFailed;
+    }
+    return C4JStorage::ESaveGame_Load;
 }
 int CStorage::GetSaveSize()
 {
@@ -1164,8 +1181,10 @@ void CStorage::SetSaveTitle(const wchar_t* title)
 }
 void* CStorage::AllocateSaveData(unsigned int size)
 {
+    ResetSaveData();
+    if (size == 0 || size > SAVE_DATA_QUOTA)
+        return NULL;
     unsigned int allocSize = (size + 0x3fU) & ~0x3fU;
-    MEMFreeToDefaultHeap(m_saveData);
     m_saveData = (unsigned char*)MEMAllocFromDefaultHeapEx(allocSize, 64);
     if (m_saveData != NULL)
         m_saveSize = size;
@@ -1336,10 +1355,10 @@ int CStorage::_SaveGameThreadProc(int, void* storage)
 }
 C4JStorage::ESaveGameState CStorage::SaveSaveData(SaveCallback callback, void* context)
 {
-    m_saveCallback = callback;
-    m_saveCallbackContext = context;
     if (m_saveState != C4JStorage::ESaveGame_Idle && m_saveState != C4JStorage::ESaveGame_SaveIncompleteWaiting)
         return C4JStorage::ESaveGame_Idle;
+    m_saveCallback = callback;
+    m_saveCallbackContext = context;
     m_saveState = C4JStorage::ESaveGame_Save;
     auto* stack = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE));
     m_worldSaveStack = stack;
@@ -1348,15 +1367,15 @@ C4JStorage::ESaveGameState CStorage::SaveSaveData(SaveCallback callback, void* c
             stack + STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
             OS_THREAD_ATTRIB_AFFINITY_ANY, false);
     if (created)
-    {
         OSResumeThread(&m_saveThreads[0]);
-        return C4JStorage::ESaveGame_Save;
+    else
+    {
+        if (stack != NULL)
+            MEMFreeToDefaultHeap(stack);
+        m_worldSaveStack = NULL;
+        m_saveState = C4JStorage::ESaveGame_SaveFailed;
     }
-    if (stack != NULL)
-        MEMFreeToDefaultHeap(stack);
-    m_worldSaveStack = NULL;
-    m_saveState = C4JStorage::ESaveGame_Idle;
-    return C4JStorage::ESaveGame_Idle;
+    return C4JStorage::ESaveGame_Save;
 }
 void CStorage::ContinueIncompleteOperation()
 {
@@ -1748,7 +1767,12 @@ void CStorage::TickSaveGame()
 
     if (state == C4JStorage::ESaveGame_LoadComplete || state == C4JStorage::ESaveGame_LoadFailed)
     {
-        OSJoinThread(&m_saveThreads[1], NULL);
+        if (m_worldLoadStack != NULL)
+        {
+            OSJoinThread(&m_saveThreads[1], NULL);
+            MEMFreeToDefaultHeap(m_worldLoadStack);
+            m_worldLoadStack = NULL;
+        }
 
         if (m_loadCallback != NULL)
         {

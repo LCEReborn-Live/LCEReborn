@@ -218,6 +218,7 @@ private:
     OSThread m_saveThreads[6];
     std::atomic<C4JStorage::ESaveGameState> m_saveState{C4JStorage::ESaveGame_Idle};
     void* m_worldSaveStack = NULL;
+    void* m_worldLoadStack = NULL;
     C4JStorage::ESaveGameState m_previousSaveState;
     unsigned int m_savesInfoState;
     bool m_savesInfoAvailable;

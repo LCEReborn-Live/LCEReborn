@@ -79,7 +79,10 @@ static int RunLegacyCraftingRegressionImpl()
         const int base = id >= 256 && id < 1024 ? output->getItem()->getBaseItemType()
             : Block::byItem(output->getItem())->getBaseItemType();
         std::wstring wide = output->copy()->getHoverNameUnfiltered();
-        dump << i << '\t' << id << '\t' << output->getAuxValue() << '\t' << output->getCount() << '\t'
+        // Default block-state orientation can vary between runs and does
+        // not identify a different inventory item.
+        const int variant = output->getItem()->isStackedByData() ? output->getAuxValue() : 0;
+        dump << i << '\t' << id << '\t' << variant << '\t' << output->getCount() << '\t'
              << required[i].requiresCraftingTable << '\t' << recipe->getGroup() << '\t' << base << '\t' << recipe->displayInSimpleCrafting()
              << '\t' << std::string(wide.begin(), wide.end()) << '\n';
     }

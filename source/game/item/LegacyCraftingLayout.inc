@@ -132,7 +132,7 @@
 {138, 355, 15, 0, 6, 15}, // Black Bed
 {139, 116, 0, 0, 4, 6}, // Enchantment Table
 {140, 145, 2, 0, 4, 7}, // Anvil
-{141, 65, 4, 0, 1, 2}, // Ladder
+{141, 65, 0, 0, 1, 2}, // Ladder
 {142, 85, 0, 0, 7, 0}, // Oak Fence
 {143, 189, 0, 0, 7, 1}, // Birch Fence
 {144, 188, 0, 0, 7, 2}, // Spruce Fence
@@ -143,12 +143,12 @@
 {149, 139, 1, 0, 7, 8}, // Mossy Cobblestone Wall
 {150, 113, 0, 0, 7, 6}, // Nether Brick Fence
 {151, 101, 0, 0, 7, 21}, // Iron Bars
-{152, 107, 1, 0, 8, 0}, // Oak Fence Gate
-{153, 184, 1, 0, 8, 1}, // Birch Fence Gate
-{154, 183, 1, 0, 8, 2}, // Spruce Fence Gate
-{155, 185, 1, 0, 8, 3}, // Jungle Fence Gate
-{156, 187, 1, 0, 8, 4}, // Acacia Fence Gate
-{157, 186, 1, 0, 8, 5}, // Dark Oak Fence Gate
+{152, 107, 0, 0, 8, 0}, // Oak Fence Gate
+{153, 184, 0, 0, 8, 1}, // Birch Fence Gate
+{154, 183, 0, 0, 8, 2}, // Spruce Fence Gate
+{155, 185, 0, 0, 8, 3}, // Jungle Fence Gate
+{156, 187, 0, 0, 8, 4}, // Acacia Fence Gate
+{157, 186, 0, 0, 8, 5}, // Dark Oak Fence Gate
 {158, 324, 0, 0, 9, 0}, // Oak Door
 {159, 428, 0, 0, 9, 1}, // Birch Door
 {160, 427, 0, 0, 9, 2}, // Spruce Door
@@ -163,18 +163,18 @@
 {169, 1045, 0, 0, 9, 11}, // Acacia Trapdoor
 {170, 1046, 0, 0, 9, 12}, // Dark Oak Trapdoor
 {171, 167, 0, 0, 9, 13}, // Iron Trapdoor
-{172, 53, 3, 0, 10, 0}, // Oak Wood Stairs
-{173, 135, 3, 0, 10, 1}, // Birch Wood Stairs
-{174, 134, 3, 0, 10, 2}, // Spruce Wood Stairs
-{175, 136, 3, 0, 10, 3}, // Jungle Wood Stairs
-{176, 163, 3, 0, 10, 4}, // Acacia Wood Stairs
-{177, 164, 3, 0, 10, 5}, // Dark Oak Wood Stairs
-{178, 67, 3, 0, 10, 6}, // Stone Stairs
-{179, 108, 3, 0, 10, 7}, // Brick Stairs
-{180, 114, 3, 0, 10, 8}, // Nether Brick Stairs
-{181, 128, 3, 0, 10, 9}, // Sandstone Stairs
-{182, 180, 3, 0, 10, 10}, // Red Sandstone Stairs
-{183, 156, 3, 0, 10, 11}, // Quartz Stairs
+{172, 53, 0, 0, 10, 0}, // Oak Wood Stairs
+{173, 135, 0, 0, 10, 1}, // Birch Wood Stairs
+{174, 134, 0, 0, 10, 2}, // Spruce Wood Stairs
+{175, 136, 0, 0, 10, 3}, // Jungle Wood Stairs
+{176, 163, 0, 0, 10, 4}, // Acacia Wood Stairs
+{177, 164, 0, 0, 10, 5}, // Dark Oak Wood Stairs
+{178, 67, 0, 0, 10, 6}, // Stone Stairs
+{179, 108, 0, 0, 10, 7}, // Brick Stairs
+{180, 114, 0, 0, 10, 8}, // Nether Brick Stairs
+{181, 128, 0, 0, 10, 9}, // Sandstone Stairs
+{182, 180, 0, 0, 10, 10}, // Red Sandstone Stairs
+{183, 156, 0, 0, 10, 11}, // Quartz Stairs
 {184, 203, 0, 0, 10, 12}, // Purpur Stairs
 {185, 203, 0, 0, 10, -1}, // Purpur Stairs
 {186, 1059, 0, 0, 10, 13}, // Prismarine Stairs
@@ -449,13 +449,13 @@
 {471, 281, 0, 1, 9, 1}, // Bowl
 {472, 374, 0, 1, 9, 2}, // Glass Bottle
 {473, 390, 0, 6, 7, 0}, // Flower Pot
-{474, 50, 5, 1, 10, 0}, // Torch
-{475, 50, 5, 1, 10, -1}, // Torch
+{474, 50, 0, 1, 10, 0}, // Torch
+{475, 50, 0, 1, 10, -1}, // Torch
 {476, 89, 0, 1, 10, 2}, // Glowstone
 {477, 169, 0, 1, 10, 3}, // Sea Lantern
-{478, 69, 4, 4, 2, 0}, // Lever
-{479, 131, 2, 4, 2, 1}, // Tripwire Hook
-{480, 76, 2, 4, 3, 0}, // Redstone Torch
+{478, 69, 0, 4, 2, 0}, // Lever
+{479, 131, 0, 4, 2, 1}, // Tripwire Hook
+{480, 76, 0, 4, 3, 0}, // Redstone Torch
 {481, 356, 0, 4, 4, 0}, // Redstone Repeater
 {482, 404, 0, 4, 4, 1}, // Redstone Comparator
 {483, 151, 0, 4, 5, 0}, // Daylight Sensor
@@ -466,18 +466,18 @@
 {488, 385, 0, 1, 10, 4}, // Fire Charge
 {489, 385, 0, 1, 10, -1}, // Fire Charge
 {490, 416, 0, 6, 8, 0}, // Armor Stand
-{491, 198, 1, 6, 9, 0}, // End Rod
+{491, 198, 0, 6, 9, 0}, // End Rod
 {492, 216, 0, 0, 3, 15}, // Bone Block
 {493, 420, 0, 1, 11, 2}, // Lead
 {494, 345, 0, 1, 11, 3}, // Compass
 {495, 395, 0, 1, 11, 4}, // Empty Map
-{496, 77, 4, 4, 8, 0}, // Stone Button
-{497, 143, 4, 4, 8, 1}, // Oak Button
-{498, 1074, 4, 4, 8, 2}, // Acacia Button
-{499, 1075, 4, 4, 8, 3}, // Birch Button
-{500, 1076, 4, 4, 8, 4}, // Dark Oak Button
-{501, 1077, 4, 4, 8, 5}, // Jungle Button
-{502, 1078, 4, 4, 8, 6}, // Spruce Button
+{496, 77, 0, 4, 8, 0}, // Stone Button
+{497, 143, 0, 4, 8, 1}, // Oak Button
+{498, 1074, 0, 4, 8, 2}, // Acacia Button
+{499, 1075, 0, 4, 8, 3}, // Birch Button
+{500, 1076, 0, 4, 8, 4}, // Dark Oak Button
+{501, 1077, 0, 4, 8, 5}, // Jungle Button
+{502, 1078, 0, 4, 8, 6}, // Spruce Button
 {503, 72, 0, 4, 9, 0}, // Oak Pressure Plate
 {504, 1069, 0, 4, 9, 1}, // Acacia Pressure Plate
 {505, 1070, 0, 4, 9, 2}, // Birch Pressure Plate
@@ -489,7 +489,7 @@
 {511, 147, 0, 4, 9, 8}, // Weighted Pressure Plate (Light)
 {512, 23, 0, 4, 7, 1}, // Dispenser
 {513, 158, 0, 4, 7, 2}, // Dropper
-{514, 218, 3, 4, 10, 0}, // Observer
+{514, 218, 0, 4, 10, 0}, // Observer
 {515, 380, 0, 1, 9, 3}, // Cauldron
 {516, 379, 0, 0, 4, 10}, // Brewing Stand
 {517, 91, 0, 1, 10, 5}, // Jack-O-Lantern
@@ -535,8 +535,8 @@
 {557, 471, 0, 6, 8, 6}, // Jungle Sign
 {558, 472, 0, 6, 8, 7}, // Acacia Sign
 {559, 473, 0, 6, 8, 8}, // Dark Oak Sign
-{560, 33, 1, 4, 11, 0}, // Piston
-{561, 29, 1, 4, 11, 1}, // Sticky Piston
+{560, 33, 0, 4, 11, 0}, // Piston
+{561, 29, 0, 4, 11, 1}, // Sticky Piston
 {562, 425, 15, 6, 8, -1}, // White Banner
 {563, 425, 14, 6, 8, -1}, // Orange Banner
 {564, 425, 13, 6, 8, -1}, // Magenta Banner
@@ -577,38 +577,38 @@
 {601, 1098, 0, 0, 4, 2}, // Fletching Table
 {602, 1107, 0, 1, 10, 1}, // Lantern
 {603, 1095, 0, 1, 9, 4}, // Composter
-{604, 1123, 3, 0, 10, 16}, // Stone Stairs
+{604, 1123, 0, 0, 10, 16}, // Stone Stairs
 {605, 1157, 0, 0, 11, 16}, // Stone Slab
-{606, 1124, 3, 0, 10, 17}, // Granite Stairs
+{606, 1124, 0, 0, 10, 17}, // Granite Stairs
 {607, 1157, 1, 0, 11, 17}, // Granite Slab
 {608, 1138, 0, 0, 7, 9}, // Granite Wall
-{609, 1125, 3, 0, 10, 18}, // Polished Granite Stairs
+{609, 1125, 0, 0, 10, 18}, // Polished Granite Stairs
 {610, 1157, 2, 0, 11, 18}, // Polished Granite Slab
-{611, 1126, 3, 0, 10, 19}, // Diorite Stairs
+{611, 1126, 0, 0, 10, 19}, // Diorite Stairs
 {612, 1157, 3, 0, 11, 19}, // Diorite Slab
 {613, 1140, 0, 0, 7, 10}, // Diorite Wall
-{614, 1127, 3, 0, 10, 20}, // Polished Diorite Stairs
+{614, 1127, 0, 0, 10, 20}, // Polished Diorite Stairs
 {615, 1157, 4, 0, 11, 20}, // Polished Diorite Slab
-{616, 1128, 3, 0, 10, 21}, // Andesite Stairs
+{616, 1128, 0, 0, 10, 21}, // Andesite Stairs
 {617, 1157, 5, 0, 11, 21}, // Andesite Slab
 {618, 1142, 0, 0, 7, 11}, // Andesite Wall
-{619, 1129, 3, 0, 10, 22}, // Polished Andesite Stairs
+{619, 1129, 0, 0, 10, 22}, // Polished Andesite Stairs
 {620, 1157, 6, 0, 11, 22}, // Polished Andesite Slab
-{621, 1130, 3, 0, 10, 23}, // Smooth Sandstone Stairs
+{621, 1130, 0, 0, 10, 23}, // Smooth Sandstone Stairs
 {622, 1158, 0, 0, 11, 23}, // Smooth Sandstone Slab
-{623, 1131, 3, 0, 10, 24}, // Smooth Red Sandstone Stairs
+{623, 1131, 0, 0, 10, 24}, // Smooth Red Sandstone Stairs
 {624, 1158, 1, 0, 11, 24}, // Smooth Red Sandstone Slab
-{625, 1132, 3, 0, 10, 25}, // Smooth Quartz Stairs
+{625, 1132, 0, 0, 10, 25}, // Smooth Quartz Stairs
 {626, 1158, 2, 0, 11, 25}, // Smooth Quartz Slab
-{627, 1133, 3, 0, 10, 26}, // Mossy Stone Brick Stairs
+{627, 1133, 0, 0, 10, 26}, // Mossy Stone Brick Stairs
 {628, 1158, 3, 0, 11, 26}, // Mossy Stone Brick Slab
 {629, 1147, 0, 0, 7, 12}, // Mossy Stone Brick Wall
-{630, 1134, 3, 0, 10, 27}, // Mossy Cobblestone Stairs
+{630, 1134, 0, 0, 10, 27}, // Mossy Cobblestone Stairs
 {631, 1158, 4, 0, 11, 27}, // Mossy Cobblestone Slab
-{632, 1135, 3, 0, 10, 28}, // Red Nether Brick Stairs
+{632, 1135, 0, 0, 10, 28}, // Red Nether Brick Stairs
 {633, 1158, 5, 0, 11, 28}, // Red Nether Brick Slab
 {634, 1149, 0, 0, 7, 13}, // Red Nether Brick Wall
-{635, 1136, 3, 0, 10, 29}, // End Stone Brick Stairs
+{635, 1136, 0, 0, 10, 29}, // End Stone Brick Stairs
 {636, 1158, 6, 0, 11, 29}, // End Stone Brick Slab
 {637, 1150, 0, 0, 7, 14}, // End Stone Brick Wall
 {638, 1151, 0, 0, 7, 15}, // Sandstone Wall
@@ -618,7 +618,7 @@
 {642, 1155, 0, 0, 7, 19}, // Nether Brick Wall
 {643, 1156, 0, 0, 7, 20}, // Prismarine Wall
 {644, 44, 0, 0, 11, 30}, // Stone Slab
-{645, 109, 3, 0, 10, 30}, // Stone Brick Stairs
+{645, 109, 0, 0, 10, 30}, // Stone Brick Stairs
 {646, 44, 5, 0, 11, 31}, // Stone Bricks Slab
 {647, 1161, 0, 0, 4, 5}, // Campfire
 {648, 1161, 0, 0, 4, -1}, // Campfire

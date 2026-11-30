@@ -1,6 +1,5 @@
 // Run with run_texture_pack_regression.py and the game client's real FUI assets.
 #include "inventory_equipment_runtime_check.hpp"
-#include "game/core/ByteArrayInputStream.hpp"
 #include "game/core/DataInputStream.hpp"
 #include "game/core/Settings.hpp"
 #include "game/core/Socket.hpp"
@@ -11,6 +10,7 @@
 #include "game/network/ClientPacketListener.hpp"
 #include "game/network/Connection.hpp"
 #include "game/network/ServerboundContainerClickPacket.hpp"
+#include "game/network/ServerboundKeepAlivePacket.hpp"
 #include "game/network/ServerGamePacketListenerImpl.hpp"
 #include "game/server/MinecraftServer.hpp"
 #include "game/server/ServerLevel.hpp"
@@ -28,6 +28,7 @@
 
 extern C4JCriticalSection gLocalMutexes[2];
 extern std::queue<unsigned char> gLocalQueues[2];
+extern Socket::SocketInputStreamLocal* gLocalInputStreams[2];
 
 class ContainerMouseCheckPlayer : public InventoryCheckPlayer
 {
@@ -208,32 +209,36 @@ static int RunContainerMouseRegression()
         tick();
     };
     const auto readWire = [&]() {
+        // Read through an ordered marker. The send-queue counter can reach zero
+        // before the writer thread flushes the packet bytes.
+        listener->send(boost::shared_ptr<Packet>(new ServerboundKeepAlivePacket()));
         listener->getConnection()->flush();
-        for (int tries = 0; tries < 300 && listener->getConnection()->getEstimatedRemaining() > 0; ++tries)
-            SDL_Delay(1);
-        std::vector<unsigned char> bytes;
-        EnterCriticalSection(&gLocalMutexes[0]);
-        while (!gLocalQueues[0].empty())
-        {
-            bytes.push_back(gLocalQueues[0].front());
-            gLocalQueues[0].pop();
-        }
-        LeaveCriticalSection(&gLocalMutexes[0]);
-        arrayWithLength<unsigned char> data(bytes.data(), static_cast<unsigned int>(bytes.size()));
-        auto* stream = new ByteArrayInputStream(data);
-        DataInputStream wire(stream);
+        DataInputStream wire(gLocalInputStreams[0]);
         std::vector<boost::shared_ptr<ServerboundContainerClickPacket>> clicks;
         unsigned int packets = 0;
         bool protocolError = false;
-        while (stream->mPosition < stream->mCount)
+        const auto deadline = SDL_GetTicks() + 1000;
+        while (SDL_GetTicks() < deadline)
         {
+            EnterCriticalSection(&gLocalMutexes[0]);
+            const bool ready = !gLocalQueues[0].empty();
+            LeaveCriticalSection(&gLocalMutexes[0]);
+            if (!ready)
+            {
+                SDL_Delay(1);
+                continue;
+            }
             auto packet = Packet::readPacket(&wire, true, packets, protocolError);
-            auto click = boost::dynamic_pointer_cast<ServerboundContainerClickPacket>(packet);
-            if (click == NULL || protocolError)
+            if (packet == NULL || protocolError)
                 break;
-            clicks.push_back(click);
+            if (boost::dynamic_pointer_cast<ServerboundKeepAlivePacket>(packet) != NULL)
+                return clicks;
+            auto click = boost::dynamic_pointer_cast<ServerboundContainerClickPacket>(packet);
+            if (click != NULL)
+                clicks.push_back(click);
         }
-        return clicks;
+        std::puts("FAIL: packet capture did not reach the ordered marker");
+        std::abort();
     };
 
     reset(0);

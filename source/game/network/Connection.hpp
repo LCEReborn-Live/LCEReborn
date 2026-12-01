@@ -1,5 +1,6 @@
 #ifndef GAME_NETWORK_CONNECTION_HPP
 #define GAME_NETWORK_CONNECTION_HPP
+#include <atomic>
 #include <deque>
 #include <stdint.h>
 #include <string>
@@ -57,15 +58,14 @@ private:
     DataOutputStream* m_byteArrayOutput;
     ByteArrayOutputStream* m_byteArrayStream;
     Socket::SocketOutputStream* m_socketOutput;
-    bool m_running;
-    C4JCriticalSection m_runningLock;
+    std::atomic<bool> m_running;
     std::deque<boost::shared_ptr<Packet> > m_incoming;
     C4JCriticalSection m_incomingLock;
     std::deque<boost::shared_ptr<Packet> > m_outgoing;
     std::deque<boost::shared_ptr<Packet> > m_outgoingSlow;
     PacketListener* m_listener;
-    bool m_quitting;
-    bool m_readError;
+    std::atomic<bool> m_quitting;
+    std::atomic<bool> m_readError;
     C4JThreadImpl* m_readThread;
     C4JThreadImpl* m_writeThread;
     C4JEventImpl* m_readEvent;

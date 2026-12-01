@@ -29,6 +29,10 @@ class BundledAssetsTest(unittest.TestCase):
     def test_final_client_archives_preserve_verified_asset_bytes(self):
         (self.root / 'LICENSE').write_text('license fixture')
         files = bundled_assets.verify(self.assets)
+        for name in ('ps3-signin.fui', 'switch-signin.fui'):
+            path = self.root / name
+            path.write_bytes(b'\x01IUF\x00\xff')
+            files.append((str(path), 'resources/ui/' + name))
         source = {'commit': '1' * 40, 'dirty': False, 'repository': 'https://example.test/repo',
                   'date': datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc)}
         for linux in (False, True):
@@ -60,6 +64,11 @@ class BundledAssetsTest(unittest.TestCase):
         for name in ('assets/unlisted.arc', 'outside/MediaOrbis.arc'):
             with self.subTest(name=name), self.assertRaises(package_pc.PackageError):
                 package_pc.check_names([(name, b'archive')], {'assets/Common/Media/MediaOrbis.arc'})
+
+    def test_unlisted_fui_is_still_rejected(self):
+        for name in ('resources/ui/unlisted.fui', 'elsewhere/ps3-signin.fui'):
+            with self.subTest(name=name), self.assertRaises(package_pc.PackageError):
+                package_pc.check_names([(name, b'\x01IUF')])
 
     def test_all_assets_are_in_client_and_server_packages(self):
         build = self.root / 'build'

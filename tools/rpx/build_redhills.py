@@ -488,6 +488,7 @@ def main():
     parser.add_argument('--sources', type=Path, default=sources.DEFAULT_CACHE)
     parser.add_argument('--out', type=Path, default=ROOT / 'build/redhills')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
+    parser.add_argument('--build-id', default='unknown', help='revision printed by the Wii U diagnostic log')
     parser.add_argument('--install', type=Path, nargs='?', const=PACKAGE,
                         help="copy the RPX into this Cemu update package's code/ folder")
     parser.add_argument('--keep-going', action='store_true',
@@ -511,6 +512,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     generated = out / 'generated'
     live_root_certificate(generated)
+    revision_file = generated / 'wiiu_build_id.inc'
+    revision = json.dumps(args.build_id) + '\n'
+    if not revision_file.is_file() or revision_file.read_text(encoding='utf-8') != revision:
+        revision_file.write_text(revision, encoding='utf-8')
 
     game, c_units, edg = game_units(out)
     failed = compile_units(args.redhills, game + edg, build.game_flags + ['-I' + str(generated)], args.jobs, 'game')

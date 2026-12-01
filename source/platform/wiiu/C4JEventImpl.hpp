@@ -2,6 +2,7 @@
 #define SOURCE_PLATFORM_WIIU_C4JEVENTIMPL_HPP
 
 #include <coreinit/event.h>
+#include <atomic>
 #include "platform/C4JEvent.hpp"
 
 class C4JEventImpl : public C4JEvent
@@ -15,7 +16,7 @@ public:
 
 private:
     C4JEvent::EMode m_mode;
-    int m_waitCount;
+    std::atomic<int> m_waitCount;
     OSEvent m_event;
 };
 

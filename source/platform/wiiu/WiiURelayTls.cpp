@@ -205,33 +205,38 @@ bool WiiURelayTls::SendAll(const void* data, size_t size)
     return true;
 }
 
+int WiiURelayTls::ReceiveAvailable(void* data, size_t size, bool readSocket)
+{
+    if (!FlushRecords())
+        return -1;
+    size_t available;
+    const unsigned char* buffer = br_ssl_engine_recvapp_buf(&m_client.eng, &available);
+    if (buffer == NULL && readSocket)
+    {
+        if (ReceiveRecords(0) < 0 || !FlushRecords())
+            return -1;
+        buffer = br_ssl_engine_recvapp_buf(&m_client.eng, &available);
+    }
+    if (buffer == NULL)
+        return 0;
+    size = std::min(size, available);
+    std::memcpy(data, buffer, size);
+    br_ssl_engine_recvapp_ack(&m_client.eng, size);
+    return static_cast<int>(size);
+}
+
 int WiiURelayTls::Receive(void* data, size_t size, int timeoutMs)
 {
+    if (size == 0)
+        return 0;
     EnterCriticalSection(&m_lock);
-    int received = -1;
-    if (FlushRecords())
-    {
-        size_t available;
-        const unsigned char* buffer = br_ssl_engine_recvapp_buf(&m_client.eng, &available);
-        if (buffer == NULL)
-        {
-            received = ReceiveRecords(timeoutMs);
-            if (received >= 0 && FlushRecords())
-            {
-                buffer = br_ssl_engine_recvapp_buf(&m_client.eng, &available);
-                received = 0;
-            }
-            else
-                received = -1;
-        }
-        if (buffer != NULL)
-        {
-            size = std::min(size, available);
-            std::memcpy(data, buffer, size);
-            br_ssl_engine_recvapp_ack(&m_client.eng, size);
-            received = static_cast<int>(size);
-        }
-    }
+    const int buffered = ReceiveAvailable(data, size, false);
+    LeaveCriticalSection(&m_lock);
+    // Only the reader consumes the socket. Waiting does not access the TLS engine or its buffers.
+    if (buffered != 0 || !m_socket.WaitReadable(timeoutMs))
+        return buffered;
+    EnterCriticalSection(&m_lock);
+    const int received = ReceiveAvailable(data, size, true);
     LeaveCriticalSection(&m_lock);
     return received;
 }

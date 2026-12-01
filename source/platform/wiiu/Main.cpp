@@ -1,6 +1,7 @@
 #include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/GameSettings.hpp"
+#include "game/core/VideoSettings.hpp"
 #include "game/core/L10N.hpp"
 #include "game/core/InfoBarManager.hpp"
 #include "game/core/IntCache.hpp"
@@ -42,6 +43,7 @@
 
 #include <coreinit/debug.h>
 #include <coreinit/dynload.h>
+#include <coreinit/exception.h>
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/memexpheap.h>
 #include <coreinit/messagequeue.h>
@@ -49,6 +51,7 @@
 #include <nn/ac/ac_cpp.h>
 #include <nn/erreula/erreula_cpp.h>
 #include <cstddef>
+#include <atomic>
 #include <cstdlib>
 #include <cwchar>
 #include <stdint.h>
@@ -90,10 +93,38 @@ struct MainStaticInit
     }
 };
 MainStaticInit s_mainStaticInit;
+
+const char kBuildId[] =
+#include "wiiu_build_id.inc"
+;
+enum class RunPhase : unsigned int { Starting, Menu, World, Network, Background, Exiting };
+std::atomic<RunPhase> s_runPhase{RunPhase::Starting};
+std::atomic_flag s_reportingException = ATOMIC_FLAG_INIT;
+OSExceptionCallbackFn s_previousDsi = NULL;
+OSExceptionCallbackFn s_previousIsi = NULL;
+OSExceptionCallbackFn s_previousProgram = NULL;
+
+BOOL ReportException(const char* kind, OSContext* context, OSExceptionCallbackFn previous)
+{
+    // The exception can interrupt any thread. Avoid live game objects, allocation and game locks.
+    if (!s_reportingException.test_and_set())
+    {
+        OSReport("LCEReborn %s: %s pc=%08x lr=%08x sp=%08x dar=%08x thread=%p phase=%u\n",
+                 kBuildId, kind, context->srr0, context->lr, context->gpr[1], context->dar,
+                 static_cast<void*>(OSGetCurrentThread()), static_cast<unsigned int>(s_runPhase.load()));
+        s_reportingException.clear();
+    }
+    return previous != NULL ? previous(context) : false;
+}
+BOOL ReportDsi(OSContext* context) { return ReportException("DSI", context, s_previousDsi); }
+BOOL ReportIsi(OSContext* context) { return ReportException("ISI", context, s_previousIsi); }
+BOOL ReportProgram(OSContext* context) { return ReportException("program", context, s_previousProgram); }
 }
 
 int SaveCallback(void*)
 {
+    s_runPhase = RunPhase::Background;
+    static_cast<CStorage*>(gStorage)->FinishSettingsWrites();
     CConsoleMinecraftApp::RequestToBackground();
     int ready = CConsoleMinecraftApp::ReadyToBackground();
     while (ready == 0)
@@ -133,6 +164,11 @@ static OSThread gMainThread;
 int main()
 {
     OSBlockThreadsOnExit();
+    OSReport("LCEReborn Wii U build %s\n", kBuildId);
+    s_previousDsi = OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_DSI, ReportDsi);
+    s_previousIsi = OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ISI, ReportIsi);
+    s_previousProgram = OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_PROGRAM,
+                                                 ReportProgram);
     WiiUSecureRandom::InitializeBeforeWorkers();
     WiiULiveSignIn::Init();
     ShutdownManager::Initialise();
@@ -140,8 +176,14 @@ int main()
 
     OSInitMessageQueue(&gMainMessageQueue, &gMainMessageBuffer, 1);
     InitializeCriticalSection(&gMainMutex);
-    C4JThreadImpl::OSCreateThread4J(&gMainThread, altMainThread, 0, 0, gMainThreadStack + sizeof(gMainThreadStack),
-                                    sizeof(gMainThreadStack), 0x11, 0);
+    if (!C4JThreadImpl::OSCreateThread4J(&gMainThread, altMainThread, 0, 0,
+            gMainThreadStack + sizeof(gMainThreadStack), sizeof(gMainThreadStack), 0x11, 0, false))
+    {
+        OSReport("LCEReborn: failed to create the Wii U system UI thread.\n");
+        WiiUSecureRandom::StopRequests();
+        WiiUSecureRandom::ShutdownAfterWorkers();
+        return 1;
+    }
     OSResumeThread(&gMainThread);
     C4JThreadImpl::SetMainThreadID();
     Compression::CreateNewThreadStorage();
@@ -243,6 +285,7 @@ int main()
     ElementStorage::staticCtor();
     ElementStorage::CreateNewThreadStorage(ElementStorage::eHESThreadId_Main);
 
+    VideoSettings::Load("video.txt");
     Minecraft::main();
     Minecraft* minecraft = Minecraft::GetInstance();
     gApp.InitGameSettings();
@@ -272,12 +315,15 @@ int main()
         int processResult = ProcUIProcessMessages(1);
         if (processResult == 3)
         {
+            s_runPhase = RunPhase::Exiting;
             ShutdownAndExit();
             return 0;
         }
         if (processResult == 2)
             ReleaseCallback();
 
+        const auto phase = gApp.GetGameStarted() ? RunPhase::World : RunPhase::Menu;
+        s_runPhase = phase;
         gRenderer->StartFrame();
         gApp.UpdateTime();
         PIXBeginNamedEvent(timingColour, "Input manager tick");
@@ -296,7 +342,9 @@ int main()
         PIXBeginNamedEvent(timingColour, "Sentient tick");
         PIXEndNamedEvent();
         PIXBeginNamedEvent(timingColour, "Network manager do work #1");
+        s_runPhase = RunPhase::Network;
         CGameNetworkManager::sInstance.DoWork();
+        s_runPhase = phase;
         PIXEndNamedEvent();
 
         if (gApp.GetDRCOutputEnabled() != 0 || gApp.GetDRCIconEnabled() != 0

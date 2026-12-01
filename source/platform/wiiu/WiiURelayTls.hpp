@@ -21,6 +21,9 @@ public:
     void Shutdown();
 
 private:
+#if defined(LCE_TEST_TLS)
+    friend struct WiiURelayTlsTest;
+#endif
     struct Root
     {
         br_x509_decoder_context decoder;
@@ -32,6 +35,7 @@ private:
     bool InitRoot(size_t index, const unsigned char* der, size_t size);
     bool FlushRecords();
     int ReceiveRecords(int timeoutMs);
+    int ReceiveAvailable(void* data, size_t size, bool readSocket);
     int SendPart(const unsigned char* data, size_t size);
 
     TcpSocket m_socket;

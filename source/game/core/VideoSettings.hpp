@@ -2,6 +2,8 @@
 #define GAME_CORE_VIDEOSETTINGS_HPP
 
 #include <string>
+#include <atomic>
+#include "platform/Platform.hpp"
 
 class VideoSettings
 {
@@ -14,6 +16,11 @@ public:
         RENDER_DISTANCE_MIN = 2,
         RENDER_DISTANCE_DEFAULT = 10,
         RENDER_DISTANCE_MAX = 32,
+#if LCE_PLATFORM_WIIU
+        MAX_RENDER_DISTANCE_CHUNKS = 12,
+#else
+        MAX_RENDER_DISTANCE_CHUNKS = RENDER_DISTANCE_MAX,
+#endif
         SIMULATION_DISTANCE_MIN = 5,
         SIMULATION_DISTANCE_DEFAULT = 10,
         SIMULATION_DISTANCE_MAX = 32,
@@ -62,7 +69,7 @@ private:
     static void RebuildWorld();
 
     static int sFov;
-    static int sRenderDistance;
+    static std::atomic<int> sRenderDistance;
     static int sSimulationDistance;
     static bool sFancyGraphics;
     static bool sSmoothLighting;

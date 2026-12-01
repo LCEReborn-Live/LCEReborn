@@ -4,6 +4,7 @@
 #include "platform/wiiu/WiiURelayTls.hpp"
 #include "net/HttpResponse.hpp"
 #include "net/NetLink.hpp"
+#include "net/NetLog.hpp"
 #if LCE_PLATFORM_SWITCH
 #include "platform/pc/PcPaths.hpp"
 #include "platform/switch/SwitchLiveWorker.hpp"
@@ -54,8 +55,11 @@ struct ApiRequest
     std::string body;
     bool post;
     std::function<void(long, const std::string&)> complete;
+    std::function<void()> started;
+    std::function<bool()> cancelled;
 };
 std::deque<ApiRequest> pendingApi;
+std::deque<ApiRequest> pendingJoins;
 ApiRequest activeApi;
 
 #if LCE_PLATFORM_SWITCH
@@ -258,13 +262,21 @@ int SendConsoleRequest(const char* url, bool post, const std::string& body,
     {
         long long until;
         Deadline() : until(lcenet::NowMs() + 15000) {}
-        bool Cancelled() const override { return lcenet::NowMs() >= until; }
+        bool Cancelled() const override
+        {
+            return lcenet::NowMs() >= until
+                   || (request == Request::Api && activeApi.cancelled && activeApi.cancelled());
+        }
     } deadline;
     lcenet::Address address;
     std::string error;
     lcenet::TcpSocket socket;
-    if (!lcenet::Resolve("api.lcereborn.xyz:443", address, error)
-        || !socket.Connect(address, 5000, deadline, error))
+    if (!lcenet::Resolve("api.lcereborn.xyz:443", address, error))
+    {
+        curlResult = CURLE_COULDNT_RESOLVE_HOST;
+        return 0;
+    }
+    if (!socket.Connect(address, 5000, deadline, error))
     {
         curlResult = CURLE_COULDNT_CONNECT;
         return 0;
@@ -626,7 +638,13 @@ Status Update()
         }
         if (finished == Request::Api)
         {
-            activeApi.complete(responseStatus, response);
+            if (!activeApi.cancelled || !activeApi.cancelled())
+            {
+                if (activeApi.started && curlResult != CURLE_OK)
+                    NET_LOG_WARN("Join ticket HTTP transport failed (curl=%d, option=%d)",
+                                 static_cast<int>(curlResult), failedOption);
+                activeApi.complete(responseStatus, response);
+            }
             activeApi = ApiRequest();
         }
         else if (finished == Request::Presence)
@@ -658,6 +676,13 @@ Status Update()
     }
     if (status != Status::SignedIn)
     {
+        while (!pendingJoins.empty())
+        {
+            auto entry = std::move(pendingJoins.front());
+            pendingJoins.pop_front();
+            if (!entry.cancelled())
+                entry.complete(401, std::string());
+        }
         while (!pendingApi.empty())
         {
             auto complete = pendingApi.front().complete;
@@ -691,6 +716,23 @@ void TickPresence(bool playing, unsigned int miniGame)
     }
     if (current != Status::SignedIn || request != Request::None)
         return;
+    while (!pendingJoins.empty())
+    {
+        activeApi = std::move(pendingJoins.front());
+        pendingJoins.pop_front();
+        if (activeApi.cancelled())
+        {
+            activeApi = ApiRequest();
+            continue;
+        }
+        activeApi.started();
+        if (!Send(Request::Api))
+        {
+            activeApi.complete(0, std::string());
+            activeApi = ApiRequest();
+        }
+        return;
+    }
     const long long now = System::processTimeInMilliSecs();
     if (sessionNeedsSave && now >= saveRetryAt)
     {
@@ -735,6 +777,7 @@ void Shutdown()
         OSJoinThread(&thread, NULL);
     request = Request::None;
     pendingApi.clear();
+    pendingJoins.clear();
     activeApi = ApiRequest();
 #endif
 }
@@ -757,6 +800,10 @@ std::string PlayerUuid()
     return uuid;
 }
 
+#if LCE_PLATFORM_WIIU
+std::string SavedPlayerUuid() { return savedUuid; }
+#endif
+
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete)
 {
@@ -769,6 +816,19 @@ bool RequestApi(const char* path, const char* body,
         entry.body = body;
     entry.complete = complete;
     pendingApi.push_back(std::move(entry));
+    return true;
+}
+
+bool RequestJoinTicket(const char* path, const std::function<void()>& started,
+                       const std::function<bool()>& cancelled,
+                       const std::function<void(long, const std::string&)>& complete)
+{
+    pendingJoins.erase(std::remove_if(pendingJoins.begin(), pendingJoins.end(), [](const ApiRequest& entry) {
+        return entry.cancelled();
+    }), pendingJoins.end());
+    if (!IsSignedIn() || pendingJoins.size() >= 2)
+        return false;
+    pendingJoins.push_back({std::string(kApiUrl) + path, "{}", true, complete, started, cancelled});
     return true;
 }
 

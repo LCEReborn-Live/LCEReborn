@@ -3,6 +3,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#if LCE_PLATFORM_WIIU
+#include <sstream>
+#include "platform/wiiu/CStorage.hpp"
+extern C4JStorage* gStorage;
+#endif
 
 #include "game/client/render/LevelRenderer.hpp"
 #include "game/core/Minecraft.hpp"
@@ -12,7 +17,7 @@
 #endif
 
 int VideoSettings::sFov = VideoSettings::FOV_NORMAL;
-int VideoSettings::sRenderDistance = VideoSettings::RENDER_DISTANCE_DEFAULT;
+std::atomic<int> VideoSettings::sRenderDistance{VideoSettings::RENDER_DISTANCE_DEFAULT};
 int VideoSettings::sSimulationDistance = VideoSettings::SIMULATION_DISTANCE_DEFAULT;
 bool VideoSettings::sFancyGraphics = true;
 bool VideoSettings::sSmoothLighting = true;
@@ -109,7 +114,7 @@ int VideoSettings::GetRenderDistance()
 
 void VideoSettings::SetRenderDistance(int chunks)
 {
-    sRenderDistance = Clamp(chunks, RENDER_DISTANCE_MIN, RENDER_DISTANCE_MAX);
+    sRenderDistance = Clamp(chunks, RENDER_DISTANCE_MIN, MAX_RENDER_DISTANCE_CHUNKS);
     Save();
 }
 
@@ -117,8 +122,9 @@ int VideoSettings::GetViewDistanceForPlayers(int players)
 {
     if (players < 1)
         players = 1;
-    const int grid = (int)sqrtf(4.0f * (float)(sRenderDistance * sRenderDistance) / (float)players);
-    return Clamp(grid / 2, RENDER_DISTANCE_MIN, RENDER_DISTANCE_MAX);
+    const int distance = GetRenderDistance();
+    const int grid = (int)sqrtf(4.0f * (float)(distance * distance) / (float)players);
+    return Clamp(grid / 2, RENDER_DISTANCE_MIN, MAX_RENDER_DISTANCE_CHUNKS);
 }
 
 int VideoSettings::GetSimulationDistance()
@@ -218,12 +224,20 @@ void VideoSettings::SetHostVisible(bool visible)
 void VideoSettings::Load(const std::string& path)
 {
     sPath = path;
+#if LCE_PLATFORM_WIIU
+    std::istringstream file(static_cast<CStorage*>(gStorage)->ReadVideoSettings(path));
+#else
     FILE* file = std::fopen(path.c_str(), "r");
     if (file == NULL)
         return;
+#endif
 
     char line[512];
+#if LCE_PLATFORM_WIIU
+    while (file.getline(line, sizeof(line)))
+#else
     while (std::fgets(line, sizeof(line), file) != NULL)
+#endif
     {
         char key[64];
         int value = 0;
@@ -242,7 +256,7 @@ void VideoSettings::Load(const std::string& path)
         if (std::strcmp(key, "Fov") == 0)
             sFov = Clamp(value, FOV_MIN, FOV_MAX);
         else if (std::strcmp(key, "RenderDistance") == 0)
-            sRenderDistance = Clamp(value, RENDER_DISTANCE_MIN, RENDER_DISTANCE_MAX);
+            sRenderDistance = Clamp(value, RENDER_DISTANCE_MIN, MAX_RENDER_DISTANCE_CHUNKS);
         else if (std::strcmp(key, "SimulationDistance") == 0)
             sSimulationDistance = Clamp(value, SIMULATION_DISTANCE_MIN, SIMULATION_DISTANCE_MAX);
         else if (std::strcmp(key, "FancyGraphics") == 0)
@@ -258,13 +272,26 @@ void VideoSettings::Load(const std::string& path)
         else if (std::strcmp(key, "HostVisible") == 0)
             sHostVisible = value != 0;
     }
+#if !LCE_PLATFORM_WIIU
     std::fclose(file);
+#endif
 }
 
 void VideoSettings::Save()
 {
     if (sPath.empty())
         return;
+    char contents[512];
+    const int length = std::snprintf(contents, sizeof(contents),
+        "Fov = %d\nRenderDistance = %d\nSimulationDistance = %d\nFancyGraphics = %d\n"
+        "SmoothLighting = %d\nParticles = %d\nBiomeBlend = %d\nHostPort = %d\nHostVisible = %d\nHostMessage = %s\n",
+        sFov, GetRenderDistance(), sSimulationDistance, sFancyGraphics ? 1 : 0, sSmoothLighting ? 1 : 0,
+        sParticles, sBiomeBlend, sHostPort, sHostVisible ? 1 : 0, EncodeUtf8(sHostMessage).c_str());
+    if (length < 0 || static_cast<size_t>(length) >= sizeof(contents))
+        return;
+#if LCE_PLATFORM_WIIU
+    static_cast<CStorage*>(gStorage)->QueueVideoSettings(sPath, contents);
+#else
     FILE* file = std::fopen(sPath.c_str(), "w");
     if (file == NULL)
     {
@@ -276,17 +303,9 @@ void VideoSettings::Save()
 #endif
         return;
     }
-    std::fprintf(file, "Fov = %d\n", sFov);
-    std::fprintf(file, "RenderDistance = %d\n", sRenderDistance);
-    std::fprintf(file, "SimulationDistance = %d\n", sSimulationDistance);
-    std::fprintf(file, "FancyGraphics = %d\n", sFancyGraphics ? 1 : 0);
-    std::fprintf(file, "SmoothLighting = %d\n", sSmoothLighting ? 1 : 0);
-    std::fprintf(file, "Particles = %d\n", sParticles);
-    std::fprintf(file, "BiomeBlend = %d\n", sBiomeBlend);
-    std::fprintf(file, "HostPort = %d\n", sHostPort);
-    std::fprintf(file, "HostVisible = %d\n", sHostVisible ? 1 : 0);
-    std::fprintf(file, "HostMessage = %s\n", EncodeUtf8(sHostMessage).c_str());
+    std::fputs(contents, file);
     std::fclose(file);
+#endif
 }
 
 void VideoSettings::Apply()

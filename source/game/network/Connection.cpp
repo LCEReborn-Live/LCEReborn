@@ -36,6 +36,7 @@ static const int MAX_ESTIMATED_REMAINING = 1048576;
 static const int NO_INPUT_TIMEOUT_TICKS = 1200;
 static const int KEEP_ALIVE_INTERVAL_MS = 1000;
 static const int MAX_PACKETS_PER_TICK = 1000;
+static const size_t MAX_PENDING_PACKETS = 4096;
 static const int WRITE_BURST_MS = 200;
 static const int THREAD_WAIT_MS = 100;
 static const int CONNECTION_THREAD_PROCESSOR = 2;
@@ -50,7 +51,6 @@ static int sReadThreadCount;
 static int sWriteThreadCount;
 static int sReadSizes[PACKET_ID_COUNT];
 static int sWriteSizes[PACKET_ID_COUNT];
-static char sConnectionName[256];
 
 Connection::Connection(Socket* socket, const std::wstring& name, PacketListener* listener)
     : m_incoming(),
@@ -74,9 +74,10 @@ Connection::Connection(Socket* socket, const std::wstring& name, PacketListener*
 
     char readThreadName[256];
     char writeThreadName[256];
-    char* connectionName = wstringtofilename(name, sConnectionName);
-    std::sprintf(readThreadName, "%s read\n", connectionName);
-    std::sprintf(writeThreadName, "%s write\n", connectionName);
+    char connectionBuffer[256];
+    char* connectionName = wstringtofilename(name, connectionBuffer);
+    std::snprintf(readThreadName, sizeof(readThreadName), "%s read", connectionName);
+    std::snprintf(writeThreadName, sizeof(writeThreadName), "%s write", connectionName);
     m_readThread = new C4JThreadImpl(&Connection::runRead, this, readThreadName, 0);
     m_writeThread = new C4JThreadImpl(&Connection::runWrite, this, writeThreadName, 0);
     m_readThread->SetProcessor(CONNECTION_THREAD_PROCESSOR);
@@ -85,15 +86,19 @@ Connection::Connection(Socket* socket, const std::wstring& name, PacketListener*
     m_writeThread->SetPriority(CONNECTION_THREAD_PRIORITY);
     m_readThread->Run();
     m_writeThread->Run();
+#if LCE_PLATFORM_WIIU
+    if (!m_readThread->WasCreated() || !m_writeThread->WasCreated())
+        m_readError = true;
+#endif
     m_lastSendTime = 0;
 }
 
 Connection::~Connection()
 {
     m_running = false;
-    DeleteCriticalSection(&m_runningLock);
     if (m_input != NULL)
         m_input->close();
+    flush();
     m_readThread->WaitForCompletion(-1);
     m_writeThread->WaitForCompletion(-1);
     DeleteCriticalSection(&m_writeLock);
@@ -125,7 +130,6 @@ void Connection::_init()
     InitializeCriticalSection(&m_threadCountLock);
     InitializeCriticalSection(&m_incomingLock);
     m_running = true;
-    InitializeCriticalSection(&m_runningLock);
     m_estimatedRemaining = 0;
     m_slowWriteDelay = SLOW_WRITE_DELAY;
     m_noInputTicks = 0;
@@ -142,11 +146,7 @@ void Connection::_init()
 
 bool Connection::getAndSetRunning(bool running)
 {
-    EnterCriticalSection(&m_runningLock);
-    bool wasRunning = m_running;
-    m_running = running;
-    LeaveCriticalSection(&m_runningLock);
-    return wasRunning;
+    return m_running.exchange(running);
 }
 
 bool Connection::readTick()
@@ -155,16 +155,24 @@ bool Connection::readTick()
     if (m_input == NULL || m_readError)
         return false;
 
+    bool readError = false;
     boost::shared_ptr<Packet> packet = Packet::readPacket(m_input, m_listener->isServerPacketListener(), m_packetsRead,
-                                                          m_readError);
+                                                         readError);
+    if (readError)
+        m_readError = true;
     if (packet != NULL)
     {
         sReadSizes[packet->getPacketId()] += packet->getEstimatedSize() + 1;
         EnterCriticalSection(&m_incomingLock);
-        if (!m_quitting)
-            m_incoming.push_back(packet);
+        if (!m_quitting && !m_readError)
+        {
+            if (m_incoming.size() >= MAX_PENDING_PACKETS)
+                m_readError = true;
+            else
+                m_incoming.push_back(packet);
+        }
         LeaveCriticalSection(&m_incomingLock);
-        didSomething = true;
+        didSomething = !m_readError;
     }
     else if (m_readError)
     {
@@ -194,6 +202,9 @@ int Connection::runRead(void* argument)
             connection->m_readEvent->WaitForSignal(THREAD_WAIT_MS);
         }
         MemSect(0);
+        EnterCriticalSection(threadCountLock);
+        --sReadThreadCount;
+        LeaveCriticalSection(threadCountLock);
         Compression::ReleaseThreadStorage();
         ShutdownManager::HasFinished(ShutdownManager::eThreadId_ConnectionRead);
     }
@@ -207,32 +218,36 @@ bool Connection::writeTick()
     if (m_bufferedOutput == NULL || m_byteArrayOutput == NULL)
         return didSomething;
 
+    boost::shared_ptr<Packet> packet;
+    EnterCriticalSection(&m_writeLock);
     if (!m_outgoing.empty()
         && (m_fakeLag == 0 || System::processTimeInMilliSecs() - m_outgoing.front()->creationTime >= m_fakeLag))
     {
-        boost::shared_ptr<Packet> packet;
-        EnterCriticalSection(&m_writeLock);
         packet = m_outgoing.front();
         m_outgoing.pop_front();
         m_estimatedRemaining -= packet->getEstimatedSize() + 1;
-        LeaveCriticalSection(&m_writeLock);
-
+    }
+    LeaveCriticalSection(&m_writeLock);
+    if (packet != NULL)
+    {
         Packet::writePacket(packet, m_bufferedOutput, m_listener->isServerPacketListener(), m_packetsWritten,
                             m_listener->usesWideCoordinates());
         sWriteSizes[packet->getPacketId()] += packet->getEstimatedSize() + 1;
         didSomething = true;
     }
 
+    packet.reset();
+    EnterCriticalSection(&m_writeLock);
     if (m_slowWriteDelay-- <= 0 && !m_outgoingSlow.empty()
         && (m_fakeLag == 0 || System::processTimeInMilliSecs() - m_outgoingSlow.front()->creationTime >= m_fakeLag))
     {
-        boost::shared_ptr<Packet> packet;
-        EnterCriticalSection(&m_writeLock);
         packet = m_outgoingSlow.front();
         m_outgoingSlow.pop_front();
         m_estimatedRemaining -= packet->getEstimatedSize() + 1;
-        LeaveCriticalSection(&m_writeLock);
-
+    }
+    LeaveCriticalSection(&m_writeLock);
+    if (packet != NULL)
+    {
         if (packet->shouldDelay)
         {
             Packet::writePacket(packet, m_byteArrayOutput, m_listener->isServerPacketListener(), m_packetsWritten,
@@ -349,6 +364,7 @@ void Connection::close(DisconnectPacket::eDisconnectReason reason)
     m_disconnectData = NULL;
     if (m_input != NULL)
         m_input->close();
+    flush();
     if (m_readThread != NULL)
         m_readThread->WaitForCompletion(-1);
     if (m_writeThread != NULL)
@@ -379,7 +395,7 @@ void Connection::tick()
 {
     if (m_readError)
         close(DisconnectPacket::eDisconnectReason_NetworkError);
-    if (m_estimatedRemaining > MAX_ESTIMATED_REMAINING)
+    if (getEstimatedRemaining() > MAX_ESTIMATED_REMAINING)
         close(DisconnectPacket::eDisconnectReason_SendQueueOverflow);
 
     EnterCriticalSection(&m_incomingLock);
@@ -483,7 +499,10 @@ void Connection::sendAndQuit()
 
 int Connection::countDelayedPackets()
 {
-    return (int)m_outgoingSlow.size();
+    EnterCriticalSection(&m_writeLock);
+    const int count = static_cast<int>(m_outgoingSlow.size());
+    LeaveCriticalSection(&m_writeLock);
+    return count;
 }
 
 int Connection::getEstimatedRemaining()

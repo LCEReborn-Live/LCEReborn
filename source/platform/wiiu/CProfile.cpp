@@ -448,10 +448,27 @@ PlayerUID CProfile::QuadrantOfflineXUID(int quadrant)
         uid.flags = PlayerUID::FlagUuid | (g_pInputInstance->IsPadDRCController(quadrant) ? PlayerUID::FlagDrcController : 0);
         return uid;
     }
+    return LocalOptionsXUID(quadrant);
+}
+
+PlayerUID CProfile::LocalOptionsXUID(int quadrant)
+{
+    MiiDataEntry* mii = mProfiles[quadrant].mii;
+    if (mii == NULL)
+        return PlayerUID(0);
     if (mii->mIsAccountMii)
         return PlayerUID(mii->mUuid, mProfiles[quadrant].onlineAccount, g_pInputInstance->IsPadDRCController(quadrant));
     FFLCreateID* createId = (FFLCreateID*)mii->mCreatorId;
     return PlayerUID(*createId, mPrincipalId, mii->mIsGuestMii, g_pInputInstance->IsPadDRCController(quadrant));
+}
+
+std::string CProfile::LegacyLiveOptionsFilename(int quadrant)
+{
+    const auto* mii = mProfiles[quadrant].mii;
+    if (quadrant != 0 || mii == NULL || !mii->mIsAccountMii || mii->mIsGuestMii)
+        return {};
+    const auto uuid = WiiULiveSignIn::SavedPlayerUuid();
+    return uuid.size() == 32 ? "options_" + uuid : std::string();
 }
 
 PlayerUID CProfile::QuadrantOnlineXUID(int quadrant)

@@ -48,6 +48,7 @@ public:
     bool Listen(unsigned short port, std::string& error, bool loopbackOnly = false);
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     bool EnableRelayTls(const std::string& hostname, const std::string& seed, int timeoutMs, const CancelFlag& cancel, std::string* error = nullptr);
+    bool WaitReadable(int timeoutMs) const;
 #endif
     bool Accept(int timeoutMs, TcpSocket& accepted, Address& peer);
     bool SendAll(const void* data, size_t size);

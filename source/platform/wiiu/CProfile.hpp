@@ -100,6 +100,8 @@ public:
     virtual void SetPrimaryPlayerChanged(bool);
     virtual int QuerySigninStatus();
     virtual void GetXUID(int, PlayerUID*, bool);
+    PlayerUID LocalOptionsXUID(int quadrant);
+    std::string LegacyLiveOptionsFilename(int quadrant);
     virtual int AreXUIDSEqual(PlayerUID, PlayerUID);
     virtual bool AllowedToPlayMultiplayer(int);
     virtual void AllowedPlayerCreatedContent(int, bool, int*, int*);

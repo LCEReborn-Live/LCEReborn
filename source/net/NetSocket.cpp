@@ -11,6 +11,7 @@
 #if LCE_PLATFORM_WIIU
 #include <nn/ac/ac_cpp.h>
 
+#include "game/core/System.hpp"
 #include "platform/wiiu/C4JThreadImpl.hpp"
 #elif defined(_WIN32)
 #include <winsock2.h>
@@ -120,10 +121,10 @@ void CloseNative(NativeSocket socket)
     NsnSocketClose(socket);
 }
 
-void SetBlocking(NativeSocket socket, bool blocking)
+bool SetBlocking(NativeSocket socket, bool blocking)
 {
     int enabled = 1;
-    NsnSetSockOpt(socket, kSolSocket, blocking ? kSoBlocking : kSoNonBlocking, &enabled, sizeof(enabled));
+    return NsnSetSockOpt(socket, kSolSocket, blocking ? kSoBlocking : kSoNonBlocking, &enabled, sizeof(enabled)) == 0;
 }
 
 NativeAddress ToNative(const Address& address)
@@ -146,6 +147,8 @@ Address FromNative(const NativeAddress& address)
 
 bool WaitFor(NativeSocket socket, bool write, int timeoutMs)
 {
+    if (socket < 0 || socket >= 32)
+        return false;
     uint32_t set = 1u << socket;
     uint32_t errors = 1u << socket;
     NsnTimeval timeout;
@@ -790,6 +793,13 @@ bool TcpSocket::Connect(const Address& address, int timeoutMs, const CancelFlag&
         error = "Couldn't configure the network socket.";
         return false;
     }
+#elif LCE_PLATFORM_WIIU
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        error = "Couldn't configure the network socket.";
+        return false;
+    }
 #else
     SetBlocking(socket, false);
 #endif
@@ -828,8 +838,8 @@ bool TcpSocket::Connect(const Address& address, int timeoutMs, const CancelFlag&
             return false;
         }
     }
-    // Switch BSD emulation can stall blocking reads and writes between threads.
-#if !LCE_PLATFORM_SWITCH
+    // Console readers and writers share a transport and use readiness waits for backpressure.
+#if !LCE_PLATFORM_SWITCH && !LCE_PLATFORM_WIIU
     SetBlocking(socket, true);
 #endif
     SetOption(socket, kProtoTcp, kTcpNoDelay, 1);
@@ -878,7 +888,12 @@ bool TcpSocket::Listen(unsigned short port, std::string& error, bool loopbackOnl
         return false;
     }
 #if LCE_PLATFORM_WIIU
-    SetBlocking(socket, false);
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        error = "Couldn't configure the listening socket.";
+        return false;
+    }
 #elif LCE_PLATFORM_SWITCH
     if (!SetNonblocking(socket))
     {
@@ -904,7 +919,11 @@ bool TcpSocket::Accept(int timeoutMs, TcpSocket& accepted, Address& peer)
         ::Sleep(timeoutMs);
         return false;
     }
-    SetBlocking(socket, true);
+    if (!SetBlocking(socket, false))
+    {
+        CloseNative(socket);
+        return false;
+    }
 #else
     if (!IsOpen() || !WaitFor((NativeSocket)m_handle, false, timeoutMs))
         return false;
@@ -939,6 +958,9 @@ bool TcpSocket::SendAll(const void* data, size_t size)
     using Clock = std::chrono::steady_clock;
     const std::chrono::seconds stallTimeout(5);
     auto deadline = Clock::now() + stallTimeout;
+#elif LCE_PLATFORM_WIIU
+    const int stallTimeoutMs = 5000;
+    auto deadline = System::processTimeInMilliSecs() + stallTimeoutMs;
 #endif
     while (size > 0)
     {
@@ -956,6 +978,16 @@ bool TcpSocket::SendAll(const void* data, size_t size)
         }
         if (sent > 0)
             deadline = Clock::now() + stallTimeout;
+#elif LCE_PLATFORM_WIIU
+        if (sent < 0 && LastError() == kWouldBlock)
+        {
+            const auto remaining = deadline - System::processTimeInMilliSecs();
+            if (remaining <= 0 || !WaitFor((NativeSocket)m_handle, true, static_cast<int>(remaining)))
+                return false;
+            continue;
+        }
+        if (sent > 0)
+            deadline = System::processTimeInMilliSecs() + stallTimeoutMs;
 #endif
         if (sent <= 0)
             return false;
@@ -964,6 +996,13 @@ bool TcpSocket::SendAll(const void* data, size_t size)
     }
     return true;
 }
+
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+bool TcpSocket::WaitReadable(int timeoutMs) const
+{
+    return m_handle != kInvalid && WaitFor(static_cast<NativeSocket>(m_handle), false, timeoutMs);
+}
+#endif
 
 int TcpSocket::Receive(void* data, size_t size, int timeoutMs)
 {
@@ -979,6 +1018,9 @@ int TcpSocket::Receive(void* data, size_t size, int timeoutMs)
     int received = RecvNative((NativeSocket)m_handle, data, chunk);
 #if LCE_PLATFORM_SWITCH
     if (received < 0 && IsRetryableSocketError(LastError()))
+        return 0;
+#elif LCE_PLATFORM_WIIU
+    if (received < 0 && LastError() == kWouldBlock)
         return 0;
 #endif
     return received > 0 ? received : -1;

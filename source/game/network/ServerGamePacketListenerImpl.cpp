@@ -5,6 +5,8 @@
 #include "game/core/EntityType.hpp"
 #include "game/core/GameRules.hpp"
 #include <algorithm>
+#include <cmath>
+#include "net/NetLog.hpp"
 #include <cstdlib>
 #include "game/core/System.hpp"
 #include "game/core/NbtIo.hpp"
@@ -295,23 +297,27 @@ void ServerGamePacketListenerImpl::teleport(
     bool sendPacket, bool includeRotation)
 {
     delete mPendingTeleportPosition;
-    mPendingTeleportPosition = Vec3::newPermanent(x, y, z);
-    ++mTeleportId;
-    if (mTeleportId == 0x7fffffff)
-        mTeleportId = 0;
-    mTeleportTime = mTickCount;
+    mPendingTeleportPosition = sendPacket ? Vec3::newPermanent(x, y, z) : NULL;
+    if (sendPacket)
+    {
+        mTeleportId = mTeleportId == 0x7ffffffe ? 0 : mTeleportId + 1;
+        mTeleportTime = mTickCount;
+#if LCE_PLATFORM_WIIU
+        ++mTeleportsSent;
+        mTeleportSentAt = System::processTimeInMilliSecs();
+#endif
+    }
 
     if (includeRotation)
     {
-        mPlayer->absMoveTo(mPendingTeleportPosition->x, mPendingTeleportPosition->y, mPendingTeleportPosition->z, yRot,
-                           xRot);
+        mPlayer->absMoveTo(x, y, z, yRot, xRot);
         if (sendPacket)
             mPlayer->mConnection->send(boost::shared_ptr<ClientboundPlayerPositionPacket>(
                 new ClientboundPlayerPositionPacket(x, y, z, yRot, xRot, relativeArguments, mTeleportId)));
     }
     else
     {
-        mPlayer->absMoveTo(mPendingTeleportPosition->x, mPendingTeleportPosition->y, mPendingTeleportPosition->z);
+        mPlayer->absMoveTo(x, y, z);
         if (sendPacket)
             mPlayer->mConnection->send(boost::shared_ptr<ClientboundPlayerPositionPacket>(
                 new ClientboundPlayerPositionPacket(x, y, z, relativeArguments, mTeleportId)));
@@ -341,6 +347,28 @@ void ServerGamePacketListenerImpl::tick()
     mPlayer->absMoveTo(mFirstGoodX, mFirstGoodY, mFirstGoodZ, mPlayer->mYRot, mPlayer->mXRot);
     ++mTickCount;
     mKnownMovePacketCount = mReceivedMovePacketCount;
+#if LCE_PLATFORM_WIIU
+    if (mTickCount % 200 == 0 && (mTeleportsSent || mIgnoredTeleportAcks))
+    {
+        NET_LOG_INFO("Movement: teleports=%u sleeping-corrections=%u retries=%u ignored-acks=%u ack-max=%lldms server=%.1fms",
+                      mTeleportsSent, mSleepingCorrections, mTeleportResends, mIgnoredTeleportAcks, mMaxTeleportAckMs,
+                      static_cast<double>(MinecraftServer::sAverageTickMilliseconds));
+        mTeleportsSent = mSleepingCorrections = mTeleportResends = mIgnoredTeleportAcks = 0;
+        mMaxTeleportAckMs = 0;
+    }
+#endif
+    if (mPendingTeleportPosition != NULL && mTickCount - mTeleportTime > TELEPORT_RESEND_TICKS)
+    {
+        // Keep the original acknowledgement valid while the resend is in transit.
+        const boost::unordered_set<const ClientboundPlayerPositionPacket::RelativeArgument*> absolute;
+        send(boost::shared_ptr<ClientboundPlayerPositionPacket>(
+            new ClientboundPlayerPositionPacket(mPendingTeleportPosition->x, mPendingTeleportPosition->y,
+                mPendingTeleportPosition->z, mPlayer->mYRot, mPlayer->mXRot, absolute, mTeleportId)));
+        mTeleportTime = mTickCount;
+#if LCE_PLATFORM_WIIU
+        ++mTeleportResends;
+#endif
+    }
 
     if (mClientIsFloating)
     {
@@ -535,20 +563,23 @@ void ServerGamePacketListenerImpl::handleMoveVehicle(boost::shared_ptr<Serverbou
 void ServerGamePacketListenerImpl::handleAcceptTeleportPacket(
     boost::shared_ptr<ServerboundAcceptTeleportationPacket> packet)
 {
-    if (packet->getId() == mTeleportId)
+    if (mPendingTeleportPosition == NULL || packet->getId() != mTeleportId)
     {
-        mPlayer->absMoveTo(mPendingTeleportPosition->x, mPendingTeleportPosition->y, mPendingTeleportPosition->z,
-                           mPlayer->mYRot, mPlayer->mXRot);
-        if (mPlayer->isChangingDimension())
-        {
-            mLastGoodX = mPendingTeleportPosition->x;
-            mLastGoodY = mPendingTeleportPosition->y;
-            mLastGoodZ = mPendingTeleportPosition->z;
-            mPlayer->hasChangedDimension();
-        }
-        delete mPendingTeleportPosition;
-        mPendingTeleportPosition = 0;
+#if LCE_PLATFORM_WIIU
+        ++mIgnoredTeleportAcks;
+#endif
+        return;
     }
+#if LCE_PLATFORM_WIIU
+    mMaxTeleportAckMs = std::max(mMaxTeleportAckMs, System::processTimeInMilliSecs() - mTeleportSentAt);
+#endif
+    mPlayer->absMoveTo(mPendingTeleportPosition->x, mPendingTeleportPosition->y, mPendingTeleportPosition->z,
+                       mPlayer->mYRot, mPlayer->mXRot);
+    resetPosition();
+    if (mPlayer->isChangingDimension())
+        mPlayer->hasChangedDimension();
+    delete mPendingTeleportPosition;
+    mPendingTeleportPosition = NULL;
 }
 void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<ServerboundMovePlayerPacket> packet)
 {
@@ -560,23 +591,26 @@ void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<Serverboun
         resetPosition();
 
     if (mPendingTeleportPosition != NULL)
+        return;
+
+    const double x = packet->getX(mPlayer->mX);
+    const double y = packet->getY(mPlayer->mY);
+    const double z = packet->getZ(mPlayer->mZ);
+    const float yRot = packet->getYRot(mPlayer->mYRot);
+    const float xRot = packet->getXRot(mPlayer->mXRot);
+    if (!(std::abs(x) <= 30000000.0 && std::abs(y) <= 30000000.0 && std::abs(z) <= 30000000.0)
+        || !std::isfinite(yRot) || !std::isfinite(xRot))
     {
-        if (mTickCount - mTeleportTime > TELEPORT_RESEND_TICKS)
-        {
-            mTeleportTime = mTickCount;
-            teleport(mPendingTeleportPosition->x, mPendingTeleportPosition->y, mPendingTeleportPosition->z,
-                     mPlayer->mYRot, mPlayer->mXRot, true, true);
-        }
+        disconnect(DisconnectPacket::eDisconnectReason_InvalidMovement);
         return;
     }
-
-    mTeleportTime = mTickCount;
     if (mPlayer->isPassenger())
     {
         mPlayer->absMoveTo(mPlayer->mX, mPlayer->mY, mPlayer->mZ, packet->getYRot(mPlayer->mYRot),
                            packet->getXRot(mPlayer->mXRot));
         PlayerList* players = gMinecraftServer == NULL ? NULL : gMinecraftServer->mPlayers;
-        players->move(mPlayer);
+        if (players != NULL)
+            players->move(mPlayer);
         return;
     }
 
@@ -584,18 +618,18 @@ void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<Serverboun
     double startY = mPlayer->mY;
     double startZ = mPlayer->mZ;
     double fallStartY = mPlayer->mY;
-    double x = packet->getX(mPlayer->mX);
-    double y = packet->getY(mPlayer->mY);
-    double z = packet->getZ(mPlayer->mZ);
-    float yRot = packet->getYRot(mPlayer->mYRot);
-    float xRot = packet->getXRot(mPlayer->mXRot);
 
     double dx = x - mFirstGoodX;
     double dy = y - mFirstGoodY;
     double dz = z - mFirstGoodZ;
     if (mPlayer->isSleeping() && dx * dx + dy * dy + dz * dz > 1.0)
-        teleport(mPlayer->mX, mPlayer->mZ, mPlayer->mZ, packet->getYRot(mPlayer->mYRot),
-                 packet->getXRot(mPlayer->mXRot), true, true);
+    {
+#if LCE_PLATFORM_WIIU
+        ++mSleepingCorrections;
+#endif
+        teleport(mPlayer->mX, mPlayer->mY, mPlayer->mZ, yRot, xRot, true, true);
+        return;
+    }
 
     bool missedMovePackets = ++mReceivedMovePacketCount - mKnownMovePacketCount > 1;
 
@@ -616,7 +650,7 @@ void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<Serverboun
 
     double movedX = x - mPlayer->mX;
     double movedY = y - mPlayer->mY;
-    if (movedY > -0.5 || movedY < 0.5)
+    if (movedY > -0.5 && movedY < 0.5)
         movedY = 0.0;
     double movedZ = z - mPlayer->mZ;
     if (!mPlayer->isChangingDimension() && movedX * movedX + movedY * movedY + movedZ * movedZ > 0.0625)
@@ -640,13 +674,15 @@ void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<Serverboun
     mPlayer->mOnGround = packet->isOnGround();
 
     PlayerList* players = gMinecraftServer == NULL ? NULL : gMinecraftServer->mPlayers;
-    players->move(mPlayer);
+    if (players != NULL)
+        players->move(mPlayer);
     mPlayer->doCheckFallDamage(mPlayer->mY - fallStartY, packet->isOnGround());
     mLastGoodX = mPlayer->mX;
     mLastGoodY = mPlayer->mY;
     mLastGoodZ = mPlayer->mZ;
 
-    if (missedMovePackets && Minecraft::GetInstance()->GetMiniGame()->HasFeatureCheckpoints())
+    const auto* miniGame = Minecraft::GetInstance()->GetMiniGame();
+    if (missedMovePackets && miniGame != NULL && miniGame->HasFeatureCheckpoints())
     {
         MasterGameMode* masterGameMode = mServer->mMasterGameMode;
         double minX = std::min(startX, mPlayer->mX);
@@ -883,11 +919,7 @@ void ServerGamePacketListenerImpl::handlePlayerCommand(boost::shared_ptr<Serverb
         break;
     case ServerboundPlayerCommandPacket::STOP_SLEEPING:
         if (mPlayer->isSleeping())
-        {
             mPlayer->stopSleepInBed(false, true, true);
-            delete mPendingTeleportPosition;
-            mPendingTeleportPosition = Vec3::newPermanent(mPlayer->mX, mPlayer->mY, mPlayer->mZ);
-        }
         break;
     case ServerboundPlayerCommandPacket::START_SPRINTING:
         mPlayer->setSprinting(true);

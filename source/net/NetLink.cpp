@@ -1,6 +1,9 @@
 #include "net/NetLink.hpp"
+#include "net/NetLog.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <utility>
 
 #include "game/core/System.hpp"
 #include "platform/C4JEventImpl.hpp"
@@ -18,8 +21,28 @@ namespace
 {
 const size_t kHeaderSize = 6;
 const size_t kMaxPayload = 16 * 1024 * 1024;
+const size_t kMaxQueuedBytes = kMaxPayload + 4 * 1024 * 1024;
+const size_t kMaxQueuedFrames = 2048;
+const size_t kMaxControlBytes = 4 * 1024 * 1024;
+const size_t kMaxControlFrames = 256;
+const int kPartialFrameStallMs = 10000;
 const int kConnectTimeoutMs = 5000;
 const int kThreadStack = 0x10000;
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+const char* JoinTicketFailure(long status)
+{
+    switch (status)
+    {
+    case 0: return "HTTP transport or request queue";
+    case 401: return "Live authorization expired";
+    case 403: return "Live join refused";
+    case 404: return "host unavailable or private";
+    case 429: return "Live rate limit";
+    case 201: return "invalid ticket in successful response";
+    default: return "unexpected Live response";
+    }
+}
+#endif
 }
 
 int64_t NowMs()
@@ -31,6 +54,10 @@ int64_t NowMs()
 struct Link::LiveJoinTicket
 {
     C4JCriticalSection lock;
+    C4JEventImpl changed{C4JEvent::Mode0};
+    std::atomic<bool> cancelled{false};
+    int64_t startedAt = -1;
+    long status = 0;
     bool finished = false;
     bool tls = false;
     std::string ticket;
@@ -72,6 +99,12 @@ Link::~Link()
         delete m_writer;
     }
     m_socket.Close();
+#if LCE_PLATFORM_WIIU
+    if (m_peakQueuedFrames != 0)
+        NET_LOG_INFO("Link %u peak pending: %u frames, %u bytes, queue=%lldms socket=%lldms", m_systemId,
+                      static_cast<unsigned int>(m_peakQueuedFrames), static_cast<unsigned int>(m_peakQueuedBytes),
+                      static_cast<long long>(m_peakQueueAge), static_cast<long long>(m_peakSendTime));
+#endif
     delete m_wake;
     DeleteCriticalSection(&m_lock);
 }
@@ -82,6 +115,10 @@ void Link::Start()
     m_writer = new C4JThreadImpl(&Link::WriteEntry, this, "NetLinkWrite", kThreadStack);
     m_reader->Run();
     m_writer->Run();
+#if LCE_PLATFORM_WIIU
+    if (!m_reader->WasCreated() || !m_writer->WasCreated())
+        Fail("Could not start the network reader or writer.");
+#endif
 }
 
 void Link::Connect(const Address& address)
@@ -114,7 +151,12 @@ void Link::Connect(const std::string& address)
         {
             m_targetText = address.substr(separator + 1);
             const std::string path = "/servers/" + std::to_string(owner) + "/join-ticket";
-            if (!WiiULiveSignIn::RequestApi(path.c_str(), "{}", [state](long status, const std::string& body) {
+            if (!WiiULiveSignIn::RequestJoinTicket(path.c_str(), [state] {
+                EnterCriticalSection(&state->lock);
+                state->startedAt = NowMs();
+                LeaveCriticalSection(&state->lock);
+                state->changed.Set();
+            }, [state] { return state->cancelled.load(); }, [state](long status, const std::string& body) {
                 JsonValue root;
                 std::string ticket;
                 if (status == 201 && PcJsonParse(body, root))
@@ -129,10 +171,12 @@ void Link::Connect(const std::string& address)
                 }
                 const std::string seed = state->tls ? WiiULiveSignIn::RelaySeed(ticket) : std::string();
                 EnterCriticalSection(&state->lock);
+                state->status = status;
                 state->tlsSeed = seed;
                 state->ticket.swap(ticket);
                 state->finished = true;
                 LeaveCriticalSection(&state->lock);
+                state->changed.Set();
             }))
                 state->finished = true;
         }
@@ -153,6 +197,23 @@ void Link::Adopt(TcpSocket& socket, const Address& peer)
 
 void Link::Send(unsigned char channel, unsigned char flags, const void* data, size_t size)
 {
+    if (size > kMaxPayload || (size != 0 && data == NULL))
+    {
+        Fail("Invalid outgoing frame size.");
+        return;
+    }
+    EnterCriticalSection(&m_lock);
+    if (m_closed || m_flushThenClose)
+    {
+        LeaveCriticalSection(&m_lock);
+        return;
+    }
+    if (kHeaderSize + size > kMaxQueuedBytes - m_queuedBytes || m_outbox.size() >= kMaxQueuedFrames)
+    {
+        LeaveCriticalSection(&m_lock);
+        Fail("Outgoing network queue exceeded its limit.");
+        return;
+    }
     std::vector<unsigned char> frame(kHeaderSize + size);
     frame[0] = channel;
     frame[1] = flags;
@@ -165,13 +226,10 @@ void Link::Send(unsigned char channel, unsigned char flags, const void* data, si
         const unsigned char* bytes = static_cast<const unsigned char*>(data);
         std::copy(bytes, bytes + size, frame.begin() + kHeaderSize);
     }
-    EnterCriticalSection(&m_lock);
-    if (!m_closed && !m_flushThenClose)
-    {
-        m_queuedBytes += frame.size();
-        m_outbox.push_back(std::vector<unsigned char>());
-        m_outbox.back().swap(frame);
-    }
+    m_queuedBytes += frame.size();
+    m_outbox.push_back({std::move(frame), NowMs()});
+    m_peakQueuedBytes = std::max(m_peakQueuedBytes, m_queuedBytes);
+    m_peakQueuedFrames = std::max(m_peakQueuedFrames, m_outbox.size());
     LeaveCriticalSection(&m_lock);
     m_wake->Set();
 }
@@ -190,6 +248,7 @@ bool Link::TakeControl(Frame& frame)
         frame.channel = m_inbox.front().channel;
         frame.receivedAt = m_inbox.front().receivedAt;
         frame.payload.swap(m_inbox.front().payload);
+        m_inboxBytes -= frame.payload.size();
         m_inbox.pop_front();
     }
     LeaveCriticalSection(&m_lock);
@@ -204,8 +263,20 @@ void Link::CloseAfterFlush()
     m_wake->Set();
 }
 
-void Link::Close()
+void Link::Close(const char* error)
 {
+    if (error != nullptr)
+    {
+        Fail(error);
+        return;
+    }
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    if (m_liveJoinTicket)
+    {
+        m_liveJoinTicket->cancelled = true;
+        m_liveJoinTicket->changed.Set();
+    }
+#endif
     EnterCriticalSection(&m_lock);
     m_stop = true;
     m_closed = true;
@@ -277,6 +348,13 @@ bool Link::Stopped()
 
 void Link::Fail(const std::string& error)
 {
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    if (m_liveJoinTicket)
+    {
+        m_liveJoinTicket->cancelled = true;
+        m_liveJoinTicket->changed.Set();
+    }
+#endif
     EnterCriticalSection(&m_lock);
     if (m_error.empty() && !m_stop)
         m_error = error;
@@ -299,8 +377,9 @@ int Link::WriteEntry(void* link)
     return 0;
 }
 
-bool Link::ReadExact(unsigned char* data, size_t size)
+bool Link::ReadExact(unsigned char* data, size_t size, bool expectPayload)
 {
+    int64_t deadline = expectPayload ? NowMs() + kPartialFrameStallMs : 0;
     while (size > 0)
     {
         if (Stopped())
@@ -308,6 +387,13 @@ bool Link::ReadExact(unsigned char* data, size_t size)
         int received = m_socket.Receive(data, size, 100);
         if (received < 0)
             return false;
+        if (received > 0)
+            deadline = NowMs() + kPartialFrameStallMs;
+        else if (deadline != 0 && NowMs() >= deadline)
+        {
+            Fail("Timed out receiving a partial network frame.");
+            return false;
+        }
         data += received;
         size -= (size_t)received;
     }
@@ -324,11 +410,15 @@ void Link::ReadLoop()
         std::string tlsSeed;
         if (m_liveJoinTicket)
         {
-            const int64_t deadline = NowMs() + kConnectTimeoutMs;
-            while (!Stopped() && NowMs() < deadline)
+            // One HTTP operation may already be running. Time spent waiting in that
+            // queue does not consume the ticket request's HTTPS timeout.
+            const int64_t queueDeadline = NowMs() + 16000;
+            while (!Stopped())
             {
                 EnterCriticalSection(&m_liveJoinTicket->lock);
                 const bool finished = m_liveJoinTicket->finished;
+                const int64_t startedAt = m_liveJoinTicket->startedAt;
+                const long status = m_liveJoinTicket->status;
                 if (finished)
                 {
                     ticket.swap(m_liveJoinTicket->ticket);
@@ -336,14 +426,24 @@ void Link::ReadLoop()
                 }
                 LeaveCriticalSection(&m_liveJoinTicket->lock);
                 if (finished)
+                {
+                    if (ticket.empty())
+                        Fail("Live join ticket: " + std::string(JoinTicketFailure(status))
+                            + " (HTTP " + std::to_string(status) + ").");
                     break;
-                C4JThread::Sleep(20);
+                }
+                const int64_t deadline = startedAt < 0 ? queueDeadline : startedAt + 16000;
+                const int64_t remaining = deadline - NowMs();
+                if (remaining <= 0)
+                {
+                    Fail(startedAt < 0 ? "Live join ticket timed out waiting for the HTTP worker."
+                                       : "Live join ticket HTTPS request timed out.");
+                    break;
+                }
+                m_liveJoinTicket->changed.WaitForSignal(static_cast<int>(remaining));
             }
             if (ticket.empty())
-            {
-                if (!Stopped()) Fail("Could not obtain a Live join ticket");
                 return;
-            }
         }
 #endif
         if (!m_targetText.empty())
@@ -417,7 +517,7 @@ void Link::ReadLoop()
             return;
         }
         payload.resize(size);
-        if (size > 0 && !ReadExact(&payload[0], size))
+        if (size > 0 && !ReadExact(&payload[0], size, true))
             break;
 
         if (header[0] < kFirstControlChannel)
@@ -427,6 +527,13 @@ void Link::ReadLoop()
         else
         {
             EnterCriticalSection(&m_lock);
+            if (size > kMaxControlBytes - m_inboxBytes || m_inbox.size() >= kMaxControlFrames)
+            {
+                LeaveCriticalSection(&m_lock);
+                Fail("Incoming control queue exceeded its limit.");
+                return;
+            }
+            m_inboxBytes += size;
             m_inbox.push_back(Frame());
             m_inbox.back().channel = header[0];
             m_inbox.back().payload = payload;
@@ -451,7 +558,8 @@ void Link::WriteLoop()
         }
         if (m_connected && !m_outbox.empty())
         {
-            frame.swap(m_outbox.front());
+            frame.swap(m_outbox.front().bytes);
+            m_peakQueueAge = std::max(m_peakQueueAge, NowMs() - m_outbox.front().queuedAt);
             m_outbox.pop_front();
         }
         else if (m_connected && m_flushThenClose)
@@ -468,9 +576,11 @@ void Link::WriteLoop()
             m_wake->WaitForSignal(100);
             continue;
         }
+        const auto sendStart = NowMs();
         bool sent = m_socket.SendAll(&frame[0], frame.size());
         EnterCriticalSection(&m_lock);
         m_queuedBytes -= frame.size();
+        m_peakSendTime = std::max(m_peakSendTime, NowMs() - sendStart);
         LeaveCriticalSection(&m_lock);
         if (!sent)
         {

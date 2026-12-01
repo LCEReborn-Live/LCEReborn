@@ -1831,8 +1831,8 @@ void CPlatformNetworkManagerLan::OnLinkData(lcenet::Link& link, unsigned char ch
             else if (size > 0)
             {
                 Socket* socket = from->GetSocket();
-                if (socket != 0)
-                    socket->pushDataToQueue(data, (unsigned int)size, false);
+                if (socket != 0 && !socket->pushDataToQueue(data, (unsigned int)size, false))
+                    link.Close("Incoming game stream exceeded its limit.");
             }
         }
     }
@@ -1842,8 +1842,8 @@ void CPlatformNetworkManagerLan::OnLinkData(lcenet::Link& link, unsigned char ch
         if (to != 0 && size > 0)
         {
             Socket* socket = to->GetSocket();
-            if (socket != 0)
-                socket->pushDataToQueue(data, (unsigned int)size, true);
+            if (socket != 0 && !socket->pushDataToQueue(data, (unsigned int)size, true))
+                link.Close("Incoming game stream exceeded its limit.");
         }
         if ((flags & lcenet::kFlagAckRequest) != 0)
             link.Send(channel, lcenet::kFlagAck, 0, 0);
@@ -1991,6 +1991,15 @@ void CPlatformNetworkManagerLan::PumpLinks()
 
     EnterCriticalSection(&m_lock);
     int64_t now = lcenet::NowMs();
+    if (m_internalState == eState_Joining && m_hostLink != NULL)
+    {
+        const auto connectedAt = m_hostLink->ConnectedAt();
+        if (connectedAt != 0 && now - connectedAt > cUnjoinedTimeoutMs)
+        {
+            NET_LOG_WARN("Join timed out waiting for room synchronization after transport connected.");
+            ClientLostHost(DisconnectPacket::eDisconnectReason_CannotJoinGame);
+        }
+    }
     for (unsigned int index = 0; index < m_systems.size();)
     {
         RemoteSystem& system = m_systems[index];

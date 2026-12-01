@@ -1521,12 +1521,12 @@ void CInput::KeyboardOnCreate()
     destroyKeyboardRequested = 0;
     OSInitMessageQueue(&s_fontQueue, &s_fontMessage, 1);
     OSInitMessageQueue(&s_predictQueue, &s_predictMessage, 1);
-    C4JThreadImpl::OSCreateThread4J(&s_fontThread, CInput::ProcFont, 0, 0, s_fontStack + sizeof(s_fontStack),
-                                    sizeof(s_fontStack), 0x11, 0);
-    OSResumeThread(&s_fontThread);
-    C4JThreadImpl::OSCreateThread4J(&s_predictThread, CInput::ProcPredict, 0, 0,
-                                    s_predictStack + sizeof(s_predictStack), sizeof(s_predictStack), 0x12, 0);
-    OSResumeThread(&s_predictThread);
+    if (C4JThreadImpl::OSCreateThread4J(&s_fontThread, CInput::ProcFont, 0, 0, s_fontStack + sizeof(s_fontStack),
+                                       sizeof(s_fontStack), 0x11, 0, false))
+        OSResumeThread(&s_fontThread);
+    if (C4JThreadImpl::OSCreateThread4J(&s_predictThread, CInput::ProcPredict, 0, 0,
+            s_predictStack + sizeof(s_predictStack), sizeof(s_predictStack), 0x12, 0, false))
+        OSResumeThread(&s_predictThread);
 }
 unsigned int CInput::GetKeyboardControllerType()
 {

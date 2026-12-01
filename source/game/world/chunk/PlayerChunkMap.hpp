@@ -76,7 +76,8 @@ public:
     void tick();
     static long long getKeyForChunk(int x, int z);
     PlayerChunkContainer* getChunkIfLoaded(int x, int z);
-    void getChunkAndRemovePlayer(int x, int z, boost::shared_ptr<ServerPlayer> player, bool send);
+    void getChunkAndRemovePlayer(int x, int z, boost::shared_ptr<ServerPlayer> player, bool send,
+                                 bool releaseClientCache = false);
     void broadcastBlockUpdate(boost::shared_ptr<Packet> packet, int x, int y, int z);
     void blockChanged(const BlockPos& pos);
     bool isTrackingBlock(int x, int y, int z);

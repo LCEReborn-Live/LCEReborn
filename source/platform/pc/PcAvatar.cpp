@@ -294,9 +294,9 @@ void FillQuad(const Quad& quad, std::vector<unsigned int>& canvas, int canvasSiz
 }
 
 BufferedImage* HeadRender(const std::vector<Box>& boxes, const Texture& texture, int scale, bool aboveNeckOnly,
-                          int size)
+                          int size, bool frontOnly)
 {
-    const View view(45.0f, 25.0f);
+    const View view(frontOnly ? 0.0f : 45.0f, frontOnly ? 0.0f : 25.0f);
     const int canvasSize = size * kSupersample;
 
     const bool anySolid = std::any_of(boxes.begin(), boxes.end(), IsSolid);
@@ -393,7 +393,7 @@ BufferedImage* HeadRender(const std::vector<Box>& boxes, const Texture& texture,
                         quad.y[i] = (points[i].y - originY) * pixelsPerUnit + canvasSize / 2.0f;
                         quad.depth += points[i].z / 4;
                     }
-                    quad.colour = Shade(pixel, face.shade);
+                    quad.colour = Shade(pixel, frontOnly ? 1.0f : face.shade);
                     quads.push_back(quad);
                 }
             }
@@ -456,7 +456,7 @@ BufferedImage* PcRenderAvatarHead(int quadrant, int size)
     return PcRenderSkinHead(GameSettings::GetPlayerSkinId(quadrant), quadrant + 1, size);
 }
 
-BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
+static BufferedImage* RenderSkinHead(unsigned int skinId, int defaultIndex, int size, bool frontOnly)
 {
     std::vector<Box> headBoxes;
     std::vector<Box> bodyBoxes;
@@ -519,13 +519,13 @@ BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
         }
         if (FrontCoverage(boxes, texture, scale, aboveNeckOnly) >= 0.125)
         {
-            result = HeadRender(boxes, texture, scale, aboveNeckOnly, size);
+            result = HeadRender(boxes, texture, scale, aboveNeckOnly, size, frontOnly);
         }
         else
         {
             const std::vector<Box> classic = ClassicBoxes(texture, scale, (animFlags & kHatHiddenBit) == 0);
             if (FrontCoverage(classic, texture, scale, false) >= 0.4)
-                result = HeadRender(classic, texture, scale, false, size);
+                result = HeadRender(classic, texture, scale, false, size, frontOnly);
         }
     }
     delete skin;
@@ -538,12 +538,45 @@ BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
     Texture steveTexture = {steve->getData(), static_cast<int>(steve->getWidth()),
                             static_cast<int>(steve->getHeight())};
     const int steveScale = std::max(1, steveTexture.width / 64);
-    result = HeadRender(ClassicBoxes(steveTexture, steveScale, true), steveTexture, steveScale, false, size);
+    result = HeadRender(ClassicBoxes(steveTexture, steveScale, true), steveTexture, steveScale, false, size, frontOnly);
     delete steve;
     return result;
 }
 
+BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
+{
+    return RenderSkinHead(skinId, defaultIndex, size, false);
+}
+
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+static bool WriteFrontalAvatar(FILE* file, unsigned char* rgba, int size)
+{
+    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+    if (!png) return false;
+    png_infop info = png_create_info_struct(png);
+    if (!info || setjmp(png_jmpbuf(png)))
+    {
+        png_destroy_write_struct(&png, &info);
+        return false;
+    }
+    png_init_io(png, file);
+    png_set_IHDR(png, info, size, size, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
+                 PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    char key[] = "LCE Avatar";
+    char value[] = "Front";
+    png_text marker = {};
+    marker.compression = PNG_TEXT_COMPRESSION_NONE;
+    marker.key = key;
+    marker.text = value;
+    png_set_text(png, info, &marker, 1);
+    png_write_info(png, info);
+    for (int row = 0; row < size; ++row)
+        png_write_row(png, rgba + row * size * 4);
+    png_write_end(png, info);
+    png_destroy_write_struct(&png, &info);
+    return true;
+}
+
 void PcWriteLivePackAvatar(int player, unsigned int skinId)
 {
     const std::string uuid = PcLivePlayerUuid(player);
@@ -558,7 +591,7 @@ void PcWriteLivePackAvatar(int player, unsigned int skinId)
     {
         const std::wstring path = CMinecraftApp::getSkinPathFromId(skinId);
         if (gApp.mDLCManager.getSkinFile(path) && gApp.IsFileInMemoryTextures(path))
-            avatar.reset(PcRenderSkinHead(skinId, 1, size));
+            avatar.reset(RenderSkinHead(skinId, 1, size, true));
     }
     const std::wstring prefix = L"accounts/" + std::wstring(uuid.begin(), uuid.end()) + L"/local-avatar";
     const std::wstring temporary = prefix + L".tmp";
@@ -577,12 +610,7 @@ void PcWriteLivePackAvatar(int player, unsigned int skinId)
             rgba[i * 4 + 2] = static_cast<unsigned char>(pixel);
             rgba[i * 4 + 3] = static_cast<unsigned char>(pixel >> 24);
         }
-        png_image image = {};
-        image.version = PNG_IMAGE_VERSION;
-        image.width = size;
-        image.height = size;
-        image.format = PNG_FORMAT_RGBA;
-        written = png_image_write_to_stdio(&image, file, 0, rgba, size * 4, NULL, NULL, NULL) != 0;
+        written = WriteFrontalAvatar(file, rgba, size);
     }
     const bool closed = std::fclose(file) == 0;
     if (written && closed)

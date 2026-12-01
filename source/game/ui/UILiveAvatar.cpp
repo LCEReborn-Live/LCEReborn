@@ -2,6 +2,9 @@
 #include "game/ui/UIScene.hpp"
 #include "game/core/BufferedImage.hpp"
 #include "platform/pc/PcLiveBridge.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include <memory>
+#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/wiiu/WiiULiveCosmetics.hpp"
 #endif
@@ -11,10 +14,13 @@
 #include <vector>
 #include <png.h>
 namespace {
-#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 struct FacePng
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    unsigned char bytes[8192];
+#else
     unsigned char bytes[512];
+#endif
     size_t size;
 };
 
@@ -27,7 +33,7 @@ void WriteFacePng(png_structp png, png_bytep bytes, png_size_t size)
     output.size += size;
 }
 
-bool EncodeFace(unsigned char* rgba, FacePng& output)
+bool EncodeFace(unsigned char* rgba, int size, FacePng& output)
 {
     png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
     if (png == NULL) return false;
@@ -38,16 +44,16 @@ bool EncodeFace(unsigned char* rgba, FacePng& output)
         return false;
     }
     png_set_write_fn(png, &output, WriteFacePng, NULL);
-    png_set_IHDR(png, info, 8, 8, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
+    png_set_IHDR(png, info, size, size, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
                  PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
     png_write_info(png, info);
-    for (int row = 0; row < 8; ++row)
-        png_write_row(png, rgba + row * 8 * 4);
+    for (int row = 0; row < size; ++row)
+        png_write_row(png, rgba + row * size * 4);
     png_write_end(png, info);
     png_destroy_write_struct(&png, &info);
     return true;
 }
-#else
+#if !LCE_PLATFORM_WIIU && !LCE_PLATFORM_SWITCH
 bool ReadSkin(const std::wstring& name, std::vector<unsigned char>& data)
 {
     FILE* file = PcLiveBridge::Open(name.c_str(), L"rb");
@@ -71,31 +77,78 @@ bool ReadSkin(const std::wstring& name, std::vector<unsigned char>& data)
 #endif
 }
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-bool DecodeLivePackFace(const unsigned char* bytes, std::size_t length, BufferedImage& face)
+namespace
 {
+std::unique_ptr<BufferedImage> DecodeLiveAvatarPng(const unsigned char* bytes, std::size_t length, bool thumbnail)
+{
+    if (!bytes || length == 0 || length > (thumbnail ? 8192 : 512 * 1024))
+        return nullptr;
     png_image image = {};
     image.version = PNG_IMAGE_VERSION;
-    if (length > 8192 || !png_image_begin_read_from_memory(&image, bytes, length)) return false;
-    if (image.width != 32 || image.height != 32)
+    if (!png_image_begin_read_from_memory(&image, bytes, length))
+        return nullptr;
+    const unsigned int width = image.width, height = image.height;
+    if (thumbnail ? width != 32 || height != 32 : width != 64 || (height != 32 && height != 64))
     {
         png_image_free(&image);
-        return false;
+        return nullptr;
     }
     image.format = PNG_FORMAT_RGBA;
-    unsigned char rgba[32 * 32 * 4];
-    if (!png_image_finish_read(&image, NULL, rgba, 32 * 4, NULL))
+    unsigned char rgba[64 * 64 * 4];
+    if (!png_image_finish_read(&image, nullptr, rgba, 0, nullptr))
     {
         png_image_free(&image);
-        return false;
+        return nullptr;
     }
     png_image_free(&image);
-    int* pixels = face.getData();
-    for (int i = 0; i < 32 * 32; ++i)
+    auto decoded = std::make_unique<BufferedImage>(width, height, 1);
+    int* pixels = decoded->getData();
+    for (unsigned int i = 0; i < width * height; ++i)
     {
         pixels[i] = static_cast<int>((static_cast<unsigned int>(rgba[i * 4 + 3]) << 24) |
             (static_cast<unsigned int>(rgba[i * 4]) << 16) |
             (static_cast<unsigned int>(rgba[i * 4 + 1]) << 8) | rgba[i * 4 + 2]);
     }
+    return decoded;
+}
+}
+
+bool DecodeLiveFace(const unsigned char* bytes, std::size_t length, const std::string& revision, BufferedImage& face)
+{
+    if (face.getWidth() != 32 || face.getHeight() != 32)
+        return false;
+    const bool thumbnail = !revision.empty() && revision[0] == 'p';
+    auto image = DecodeLiveAvatarPng(bytes, length, thumbnail);
+    if (!image)
+        return false;
+    if (thumbnail)
+    {
+        std::memcpy(face.getData(), image->getData(), 32 * 32 * sizeof(int));
+        return true;
+    }
+    const int* skin = image->getData();
+    int* pixels = face.getData();
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x)
+        {
+            const int row = 64 * (8 + y / 4);
+            const unsigned int base = skin[row + 8 + x / 4];
+            const unsigned int hat = skin[row + 40 + x / 4];
+            const unsigned int alpha = hat >> 24;
+            const unsigned int baseWeight = ((base >> 24) * (255 - alpha) + 127) / 255;
+            const unsigned int combined = alpha + baseWeight;
+            unsigned int pixel = combined << 24;
+            if (combined)
+            {
+                for (int shift = 0; shift <= 16; shift += 8)
+                {
+                    const unsigned int channel =
+                        (((hat >> shift) & 255) * alpha + ((base >> shift) & 255) * baseWeight + combined / 2) / combined;
+                    pixel |= channel << shift;
+                }
+            }
+            pixels[y * 32 + x] = static_cast<int>(pixel);
+        }
     return true;
 }
 #endif
@@ -125,16 +178,26 @@ std::wstring RegisterLiveFaceIcon(UIScene& scene, unsigned int id, const std::st
     if (!ReadSkin(fileName, bytes)) return std::wstring();
 #endif
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    BufferedImage face(32, 32, 1);
+    if (!DecodeLiveFace(bytes.data(), bytes.size(), revision, face)) return std::wstring();
     if (!revision.empty() && revision[0] == 'p')
     {
-        BufferedImage face(32, 32, 1);
-        if (!DecodeLivePackFace(bytes.data(), bytes.size(), face)) return std::wstring();
         unsigned char* textureBytes = new unsigned char[bytes.size()];
         std::memcpy(textureBytes, bytes.data(), bytes.size());
         scene.registerSubstitutionTexture(textureName, textureBytes, static_cast<unsigned int>(bytes.size()), true);
         return textureName;
     }
-#endif
+    std::vector<unsigned char> rgba(32 * 32 * 4);
+    for (int pixel = 0; pixel < 32 * 32; ++pixel)
+    {
+        const unsigned int argb = static_cast<unsigned int>(face.getData()[pixel]);
+        rgba[pixel * 4 + 0] = static_cast<unsigned char>(argb >> 16);
+        rgba[pixel * 4 + 1] = static_cast<unsigned char>(argb >> 8);
+        rgba[pixel * 4 + 2] = static_cast<unsigned char>(argb);
+        rgba[pixel * 4 + 3] = static_cast<unsigned char>(argb >> 24);
+    }
+    constexpr int size = 32;
+#else
     BufferedImage skin(&bytes[0], static_cast<unsigned int>(bytes.size()));
     if (skin.getData() == NULL || skin.getWidth() < 64 || skin.getHeight() < 16) return std::wstring();
     arrayWithLength<int> base(64, false), hat(64, false);
@@ -160,31 +223,12 @@ std::wstring RegisterLiveFaceIcon(UIScene& scene, unsigned int id, const std::st
         rgba[pixel * 4 + 3] = static_cast<unsigned char>(outAlpha);
     }
 
-#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    constexpr int size = 8;
+#endif
     FacePng output = {};
-    if (!EncodeFace(rgba.data(), output)) return std::wstring();
+    if (!EncodeFace(rgba.data(), size, output)) return std::wstring();
     unsigned char* textureBytes = new unsigned char[output.size];
     std::memcpy(textureBytes, output.bytes, output.size);
     scene.registerSubstitutionTexture(textureName, textureBytes, static_cast<unsigned int>(output.size), true);
-#else
-    png_image image;
-    std::memset(&image, 0, sizeof(image));
-    image.version = PNG_IMAGE_VERSION;
-    image.width = 8;
-    image.height = 8;
-    image.format = PNG_FORMAT_RGBA;
-    FILE* output = PcLiveBridge::Open(L"friend-face.tmp.png", L"wb");
-    if (output == NULL) return std::wstring();
-    const bool written = png_image_write_to_stdio(&image, output, 0, &rgba[0], 8 * 4, NULL, NULL, NULL) != 0;
-    std::fclose(output);
-    if (!written) { PcLiveBridge::Remove(L"friend-face.tmp.png"); return std::wstring(); }
-    std::vector<unsigned char> encoded;
-    const bool read = ReadSkin(L"friend-face.tmp.png", encoded);
-    PcLiveBridge::Remove(L"friend-face.tmp.png");
-    if (!read || encoded.empty()) return std::wstring();
-    unsigned char* textureBytes = new unsigned char[encoded.size()];
-    std::memcpy(textureBytes, &encoded[0], encoded.size());
-    scene.registerSubstitutionTexture(textureName, textureBytes, static_cast<unsigned int>(encoded.size()), true);
-#endif
     return textureName;
 }

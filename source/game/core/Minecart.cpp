@@ -385,6 +385,18 @@ void Minecart::tick()
                 double x = mX + (mLerpX - mX) / mLerpSteps;
                 double y = mY + (mLerpY - mY) / mLerpSteps;
                 double z = mZ + (mLerpZ - mZ) / mLerpSteps;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                if (mLerpOnRails)
+                {
+                    if (Vec3* onRail = getRailLerpPosition(Vec3(mX, mY, mZ), Vec3(mLerpX, mLerpY, mLerpZ),
+                                                          1.0 / mLerpSteps))
+                    {
+                        x = onRail->x;
+                        y = onRail->y;
+                        z = onRail->z;
+                    }
+                }
+#endif
                 double yRotDelta = Mth::wrapDegrees(mLerpYRot - mYRot);
                 mYRot += (float)(yRotDelta / mLerpSteps);
                 mXRot = (float)(mXRot + (float)((mLerpXRot - mXRot) / mLerpSteps));
@@ -854,6 +866,140 @@ Vec3* Minecart::getPos(double x, double y, double z)
     return NULL;
 }
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+Vec3* Minecart::getRenderRailPosition(double fraction) const
+{
+    return mLerpOnRails ? getRailLerpPosition(Vec3(mXOld, mYOld, mZOld), Vec3(mX, mY, mZ), fraction) : nullptr;
+}
+
+Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction) const
+{
+    // A normal position update covers only a few rails. Do not follow a long detour
+    // when a cart leaves the track or an update crosses a gap.
+    constexpr double maxDistance = 4.0;
+    constexpr int maxSegments = 8;
+    if (std::abs(from.x - to.x) > maxDistance || std::abs(from.y - to.y) > maxDistance
+        || std::abs(from.z - to.z) > maxDistance)
+        return nullptr;
+
+    struct RailSegment
+    {
+        BlockPos pos;
+        int shape;
+        Vec3 ends[2];
+    };
+    const auto readRail = [&](const BlockPos& pos, RailSegment& segment)
+    {
+        const BlockState* state = mLevel->getBlockState(pos);
+        if (!BaseRailBlock::isRail(state))
+            return false;
+        auto* rail = static_cast<BaseRailBlock*>(state->getBlock());
+        auto* shape = state->getValue(rail->getShapeProperty());
+        segment.pos = pos;
+        segment.shape = shape->getData();
+        for (int side = 0; side < 2; ++side)
+        {
+            const int* exit = EXITS[segment.shape][side];
+            segment.ends[side] = Vec3(pos.x + 0.5 + exit[0] * 0.5,
+                                     pos.y + 0.0625 + (shape->isAscending() && exit[1] == 0 ? 1 : 0),
+                                     pos.z + 0.5 + exit[2] * 0.5);
+        }
+        return true;
+    };
+    const auto findRail = [&](const Vec3& point, RailSegment& segment)
+    {
+        const BlockPos pos(point.x, point.y, point.z);
+        return readRail(pos.below(), segment) || readRail(pos, segment);
+    };
+    const auto interpolate = [](const Vec3& a, const Vec3& b, double part)
+    {
+        return Vec3(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part, a.z + (b.z - a.z) * part);
+    };
+    const auto project = [&](const Vec3& point, const RailSegment& segment)
+    {
+        const Vec3& a = segment.ends[0];
+        const Vec3& b = segment.ends[1];
+        const double dx = b.x - a.x, dz = b.z - a.z;
+        const double part = ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz);
+        return interpolate(a, b, Mth::clamp(part, 0.0, 1.0));
+    };
+
+    RailSegment start, finish;
+    if (!findRail(from, start) || !findRail(to, finish))
+        return nullptr;
+    Vec3 first = project(from, start);
+    Vec3 last = project(to, finish);
+    // Airborne carts can momentarily have a rail beneath them.
+    if (std::abs(first.y - from.y) > 0.25 || std::abs(last.y - to.y) > 0.25)
+        return nullptr;
+    if (start.pos == finish.pos)
+    {
+        const Vec3 point = interpolate(first, last, fraction);
+        return Vec3::newTemp(point.x, point.y, point.z);
+    }
+
+    Vec3 best;
+    double bestLength = maxDistance;
+    bool found = false;
+    for (int direction = 0; direction < 2; ++direction)
+    {
+        RailSegment current = start;
+        int side = direction;
+        Vec3 points[maxSegments + 2];
+        points[0] = first;
+        double length = 0.0;
+        for (int count = 1; count <= maxSegments; ++count)
+        {
+            Vec3 boundary = current.ends[side];
+            points[count] = boundary;
+            length += boundary.distanceTo(&points[count - 1]);
+            if (length >= bestLength)
+                break;
+
+            const int* exit = EXITS[current.shape][side];
+            const BlockPos next(current.pos.x + exit[0], Mth::floor(boundary.y), current.pos.z + exit[2]);
+            RailSegment neighbor;
+            int entrance = -1;
+            for (int dy = 0; dy >= -1 && entrance < 0; --dy)
+            {
+                if (!readRail(next.offset(0, dy, 0), neighbor))
+                    continue;
+                for (int i = 0; i < 2; ++i)
+                    if (boundary.equals(&neighbor.ends[i]))
+                        entrance = i;
+            }
+            if (entrance < 0 || neighbor.pos == start.pos)
+                break;
+            if (neighbor.pos == finish.pos)
+            {
+                points[count + 1] = last;
+                length += boundary.distanceTo(&last);
+                if (length >= bestLength)
+                    break;
+                bestLength = length;
+                found = true;
+                double remaining = length * fraction;
+                best = last;
+                for (int i = 0; i <= count; ++i)
+                {
+                    const double segmentLength = points[i].distanceTo(&points[i + 1]);
+                    if (remaining <= segmentLength && segmentLength > 0.0)
+                    {
+                        best = interpolate(points[i], points[i + 1], remaining / segmentLength);
+                        break;
+                    }
+                    remaining -= segmentLength;
+                }
+                break;
+            }
+            current = neighbor;
+            side = 1 - entrance;
+        }
+    }
+    return found ? Vec3::newTemp(best.x, best.y, best.z) : nullptr;
+}
+#endif
+
 void Minecart::addAdditonalSaveData(CompoundTag* tag)
 {
     if (hasCustomDisplay())
@@ -1037,6 +1183,12 @@ void Minecart::lerpTo(double x, double y, double z, float yRot, float xRot, int 
     mLerpYRot = yRot;
     mLerpXRot = xRot;
     mLerpSteps = steps + 2;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    mLerpOnRails = mLevel->mIsClientSide && !teleport && steps > 0
+        && getRailLerpPosition(Vec3(mX, mY, mZ), Vec3(x, y, z), 0.0);
+    if (mLerpOnRails)
+        mLerpSteps = steps;
+#endif
     mXd = mLerpXd;
     mYd = mLerpYd;
     mZd = mLerpZd;

@@ -21,10 +21,23 @@ export function apiRequest(apiUrl, token, fetchImpl = fetch) {
   };
 }
 
+async function checkP2PAddon(peerFactory) {
+  if (peerFactory !== createRtcPeer) return;
+  try {
+    const addon = await import('node-datachannel');
+    if (typeof (addon.default ?? addon).PeerConnection !== 'function')
+      throw Object.assign(new Error(), { code: 'invalid_exports' });
+  } catch (error) {
+    const details = ['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND', 'ERR_DLOPEN_FAILED', 'invalid_exports'];
+    const reason = details.includes(error.code) ? error.code : 'native_load_failed';
+    throw Object.assign(new Error(`node-datachannel could not load (${reason})`),
+      { code: 'p2p_addon_unavailable' });
+  }
+}
+
 export async function p2pAvailable(peerFactory = createRtcPeer) {
   if (process.env.LIVE_P2P === '0') return false;
-  if (peerFactory !== createRtcPeer) return true;
-  try { await import('node-datachannel'); return true; }
+  try { await checkP2PAddon(peerFactory); return true; }
   catch { return false; }
 }
 
@@ -225,12 +238,22 @@ export async function connectP2P({ apiUrl, token, ownerId, capability, signal, t
 
 export async function startP2PHost({ apiUrl, token, name, visibility, matchmaking, gamePort,
   peerFactory = createRtcPeer, fetchImpl = fetch, reporter, timeoutMs = 15000, drainTimeoutMs = 30000 }) {
-  if (!await p2pAvailable(peerFactory)) return null;
+  if (process.env.LIVE_P2P === '0') {
+    console.warn('Live P2P disabled by LIVE_P2P=0');
+    return null;
+  }
+  await checkP2PAddon(peerFactory);
   const request = apiRequest(apiUrl, token, fetchImpl);
   const metadata = { version: 1, name, visibility, matchmaking };
   let registration;
   try { registration = await request('PUT', '/p2p/host', metadata); }
-  catch (error) { if ([404, 405, 501].includes(error.status)) return null; throw error; }
+  catch (error) {
+    if ([404, 405, 501].includes(error.status)) {
+      console.warn(`Live P2P registration is unavailable on this API (HTTP ${error.status})`);
+      return null;
+    }
+    throw error;
+  }
   const controller = new AbortController();
   const sessions = new Map();
   const seen = new Set();

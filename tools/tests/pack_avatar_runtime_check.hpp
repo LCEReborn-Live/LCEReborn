@@ -42,6 +42,15 @@ static int RunPackAvatarRegression()
             pixels[(y * 64 + x) * 4] = 230;
             pixels[(y * 64 + x) * 4 + 3] = 255;
         }
+    // Mark the top and visible side independently of the front.
+    for (int i = 0; i < 8 * 8; ++i)
+    {
+        const int top = ((i / 8) * 64 + 8 + i % 8) * 4;
+        const int side = ((8 + i / 8) * 64 + i % 8) * 4;
+        pixels[top] = pixels[side] = 0;
+        pixels[top + 2] = 255;
+        pixels[side + 1] = pixels[side + 2] = 255;
+    }
     for (int y = 8; y < 16; ++y)
         for (int x = 41; x < 48; ++x)
         {
@@ -66,21 +75,32 @@ static int RunPackAvatarRegression()
         std::ifstream avatar(avatarPath, std::ios::binary);
         const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(avatar)), {});
         CHECK_AVATAR(!bytes.empty());
-        CHECK_AVATAR(DecodeLivePackFace(bytes.data(), bytes.size(), face));
-        CHECK_AVATAR(!DecodeLivePackFace(bytes.data(), 16, face));
+        CHECK_AVATAR(DecodeLiveFace(bytes.data(), bytes.size(), "p1", face));
+        CHECK_AVATAR(!DecodeLiveFace(bytes.data(), 16, "p1", face));
     }
-    int red = 0, green = 0;
-    for (int i = 0; i < 32 * 32; ++i)
+    const auto isFrontOnly = [](BufferedImage& image)
     {
-        const unsigned int pixel = static_cast<unsigned int>(face.getData()[i]);
-        if (((pixel >> 16) & 255) > 100) ++red;
-        if (((pixel >> 8) & 255) > 100) ++green;
-    }
-    CHECK_AVATAR(red > 10 && green > 10);
+        int front = 0, overlay = 0, top = 0, side = 0;
+        for (int i = 0; i < 32 * 32; ++i)
+        {
+            const unsigned int pixel = static_cast<unsigned int>(image.getData()[i]);
+            if ((pixel >> 24) < 200) continue;
+            const unsigned int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+            if (r > 100 && g < 50 && b < 50) ++front;
+            if (r < 50 && g > 100 && b < 50) ++overlay;
+            if (r < 50 && g < 50 && b > 100) ++top;
+            if (r < 50 && g > 100 && b > 100) ++side;
+        }
+        return front > 5 && overlay > 5 && top == 0 && side == 0;
+    };
+    CHECK_AVATAR(isFrontOnly(face));
+    CHECK_AVATAR(DecodeLiveFace(skinBytes.data(), skinBytes.size(), "1", face));
+    CHECK_AVATAR(isFrontOnly(face));
+    CHECK_AVATAR(!DecodeLiveFace(skinBytes.data(), 16, "1", face));
     GameSettings::SetPlayerSkin(0, 0, true);
     CHECK_AVATAR(std::filesystem::file_size(avatarPath) == 0);
     PcAssignProfile(0, NULL);
-    std::puts("PASS: PCK selection publishes the rendered head and clears it when deselected");
+    std::puts("PASS: PCK and Live skins show the front face only");
 #undef CHECK_AVATAR
     return 0;
 }

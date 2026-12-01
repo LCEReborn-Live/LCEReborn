@@ -81,6 +81,9 @@ public:
     virtual void applyNaturalSlowdown();
     virtual Vec3* getPosOffs(double x, double y, double z, double distance);
     virtual Vec3* getPos(double x, double y, double z);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    Vec3* getRenderRailPosition(double fraction) const;
+#endif
     virtual void addAdditonalSaveData(CompoundTag* tag);
     virtual void readAdditionalSaveData(CompoundTag* tag);
     using Entity::push;
@@ -119,12 +122,18 @@ public:
 
 protected:
     static const int EXITS[10][2][3];
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    Vec3* getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction) const;
+#endif
 
     bool mFlipped;
     bool mInBubbleColumn;
     void* mReserved;
     bool mPushedMinecart;
     int mLerpSteps;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    bool mLerpOnRails = false;
+#endif
     double mLerpX;
     double mLerpY;
     double mLerpZ;

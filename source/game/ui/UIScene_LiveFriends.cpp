@@ -356,18 +356,10 @@ int UIScene_LiveFriends::GetFaceTexture(const Entry& entry)
 #endif
 
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    const bool packFace = !revision.empty() && revision[0] == 'p';
+    BufferedImage face(32, 32, 1);
+    if (!DecodeLiveFace(bytes.data(), bytes.size(), revision, face)) return -1;
 #else
-    constexpr bool packFace = false;
-#endif
-    BufferedImage face(packFace ? 32 : 8, packFace ? 32 : 8, 1);
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (packFace)
-    {
-        if (!DecodeLivePackFace(bytes.data(), bytes.size(), face)) return -1;
-    }
-    else
-#endif
+    BufferedImage face(8, 8, 1);
     {
         BufferedImage skin(&bytes[0], static_cast<unsigned int>(bytes.size()));
         if (skin.getData() == NULL || skin.getWidth() < 64 || skin.getHeight() < 16) return -1;
@@ -391,6 +383,7 @@ int UIScene_LiveFriends::GetFaceTexture(const Entry& entry)
             pixels[pixel] = static_cast<int>((outAlpha << 24) | (channels[0] << 16) | (channels[1] << 8) | channels[2]);
         }
     }
+#endif
     face.preMultiplyAlpha();
     Minecraft* minecraft = Minecraft::GetInstance();
     if (minecraft == NULL || minecraft->getTextureManager() == NULL) return -1;

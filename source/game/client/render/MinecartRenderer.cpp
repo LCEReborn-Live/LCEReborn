@@ -40,12 +40,17 @@ void MinecartRenderer::render(boost::shared_ptr<Entity>& entity, double x, doubl
     double renderX = minecart->mXOld + (minecart->mX - minecart->mXOld) * partialTick;
     double renderY = minecart->mYOld + (minecart->mY - minecart->mYOld) * partialTick;
     double renderZ = minecart->mZOld + (minecart->mZ - minecart->mZOld) * partialTick;
-    Vec3* trackPosition = minecart->getPos(renderX, renderY, renderZ);
+    Vec3* trackPosition = nullptr;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    trackPosition = minecart->getRenderRailPosition(partialTick);
+#endif
+    if (trackPosition == nullptr)
+        trackPosition = minecart->getPos(renderX, renderY, renderZ);
     float pitch = minecart->mXRotO + (minecart->mXRot - minecart->mXRotO) * partialTick;
     if (trackPosition != NULL)
     {
-        Vec3* frontPosition = minecart->getPosOffs(renderX, renderY, renderZ, 0.3f);
-        Vec3* backPosition = minecart->getPosOffs(renderX, renderY, renderZ, -0.3f);
+        Vec3* frontPosition = minecart->getPosOffs(trackPosition->x, trackPosition->y, trackPosition->z, 0.3f);
+        Vec3* backPosition = minecart->getPosOffs(trackPosition->x, trackPosition->y, trackPosition->z, -0.3f);
         if (frontPosition == NULL)
             frontPosition = trackPosition;
         if (backPosition == NULL)

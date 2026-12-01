@@ -44,6 +44,7 @@ public:
                                               const Direction* direction);
     virtual const AABB* getClipAABB(const BlockState* state, LevelSource* levelSource, const BlockPos& pos);
     virtual bool isSolidRender(const BlockState* state) const;
+    EPistonPushReaction getPistonPushReaction(const BlockState* state) override;
     virtual void randomTick(Level* level, const BlockPos& pos, const BlockState* state, Random* random);
     virtual void tick(Level* level, const BlockPos& pos, const BlockState* state, Random* random);
     virtual void neighborChanged(const BlockState* state, Level* level, const BlockPos& pos, Block* block,

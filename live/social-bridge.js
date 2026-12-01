@@ -5,6 +5,19 @@ const field = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 96
 const validId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const catalog = 'lce-wiiu-v1';
 const avatarLimit = 8192;
+const frontMarker = Buffer.from('LCE Avatar\0Front');
+
+function isFrontalAvatar(png) {
+  for (let offset = 8; offset + 12 <= png.length;) {
+    const length = png.readUInt32BE(offset);
+    const end = offset + 12 + length;
+    if (end > png.length) return false;
+    if (png.toString('ascii', offset + 4, offset + 8) === 'tEXt'
+        && png.subarray(offset + 8, end - 4).equals(frontMarker)) return true;
+    offset = end;
+  }
+  return false;
+}
 
 // Only the launcher-owned process holds the bearer token. The game exchanges
 // bounded snapshots and commands through its private per-session directory.
@@ -59,36 +72,40 @@ export class SocialBridge {
   async skin(user, signal) {
     const id = Number(user.id);
     const avatarVersion = Number(user.avatar_updated_at) || 0;
-    const kind = avatarVersion ? 'avatar' : 'skin';
-    const version = avatarVersion || Number(user.cosmetics_updated_at) || 0;
+    const skinVersion = Number(user.cosmetics_updated_at) || 0;
     const previous = this.skins.get(id);
-    if (previous?.kind === kind && previous.version === version &&
-        (version || this.now() - previous.checked < 60000)) return previous.revision;
+    if (previous?.avatarVersion === avatarVersion && previous.skinVersion === skinVersion &&
+        (previous.revision !== '0' && (avatarVersion || skinVersion) ||
+         this.now() - previous.checked < 60000)) return previous.revision;
     const file = `friend-${id}.skin.png`;
-    try {
-      const response = await this.bridge.fetchImpl(new URL(`/v1/users/${id}/${kind}`, this.bridge.apiUrl), {
-        ...(avatarVersion ? { headers: { authorization: `Bearer ${this.bridge.token}` } } : {}),
+    const load = async avatar => {
+      const response = await this.bridge.fetchImpl(new URL(`/v1/users/${id}/${avatar ? 'avatar' : 'skin'}`, this.bridge.apiUrl), {
+        ...(avatar ? { headers: { authorization: `Bearer ${this.bridge.token}` } } : {}),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000)
       });
-      if (response.status === 404) {
-        await fs.unlink(path.join(this.directory, file)).catch(() => {});
-        this.skins.set(id, { kind, version, revision: '0', checked: this.now() });
-        return '0';
-      }
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) return previous?.revision || '0';
+      if (response.status === 404) return null;
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) throw new Error('Avatar unavailable');
       const chunks = []; let length = 0;
       for await (const chunk of response.body) {
         length += chunk.length;
-        if (length > (avatarVersion ? avatarLimit : 512 * 1024)) throw new Error('Oversized avatar');
+        if (length > (avatar ? avatarLimit : 512 * 1024)) throw new Error('Oversized avatar');
         chunks.push(chunk);
       }
       const png = Buffer.concat(chunks);
       if (png.length < 33 || png.toString('hex', 0, 8) !== '89504e470d0a1a0a'
-          || png.readUInt32BE(16) !== (avatarVersion ? 32 : 64)
-          || !(avatarVersion ? [32] : [32, 64]).includes(png.readUInt32BE(20))) return previous?.revision || '0';
-      const revision = (avatarVersion ? 'p' : '') + (version || this.now());
-      await this.write(file, png);
-      this.skins.set(id, { kind, version, revision, checked: this.now() });
+          || png.readUInt32BE(16) !== (avatar ? 32 : 64)
+          || !(avatar ? [32] : [32, 64]).includes(png.readUInt32BE(20))) throw new Error('Invalid avatar PNG');
+      return !avatar || isFrontalAvatar(png) ? png : null;
+    };
+    try {
+      const frontal = avatarVersion ? await load(true) : null;
+      // Older clients published a perspective thumbnail. Use the front of the
+      // account skin until its owner publishes a frontal PCK thumbnail.
+      const png = frontal || await load(false);
+      const revision = frontal ? `p${avatarVersion}` : png ? String(skinVersion || this.now()) : '0';
+      if (png) await this.write(file, png);
+      else await fs.unlink(path.join(this.directory, file)).catch(() => {});
+      this.skins.set(id, { avatarVersion, skinVersion, revision, checked: this.now() });
       return revision;
     } catch { return previous?.revision || '0'; }
   }

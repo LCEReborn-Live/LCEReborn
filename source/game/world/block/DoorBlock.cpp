@@ -266,7 +266,7 @@ void DoorBlock::neighborChanged(const BlockState* state, Level* level, const Blo
     {
         BlockPos lowerPos = pos.below();
         const BlockState* lowerState = level->getBlockState(lowerPos);
-        if (lowerState->getBlock() != this)
+        if (lowerState->getBlock() != this || lowerState->getValue(HALF) != LOWER)
         {
             level->removeBlock(pos);
             return;
@@ -277,17 +277,19 @@ void DoorBlock::neighborChanged(const BlockState* state, Level* level, const Blo
     }
     BlockPos upperPos = pos.above();
     const BlockState* upperState = level->getBlockState(upperPos);
-    if (upperState->getBlock() != this)
-    {
-        level->removeBlock(pos);
-    }
+    const bool hasUpperHalf = upperState->getBlock() == this && upperState->getValue(HALF) == UPPER;
     if (!CanSurvive(level->getBlockState(pos.below())))
     {
         level->removeBlock(pos);
-        if (upperState->getBlock() == this)
+        if (hasUpperHalf)
             level->removeBlock(upperPos);
         if (!level->mIsClientSide)
             spawnResources(level, pos, state, 0);
+        return;
+    }
+    if (!hasUpperHalf)
+    {
+        level->removeBlock(pos);
         return;
     }
     bool powered = level->hasNeighborSignal(pos) || level->hasNeighborSignal(upperPos);

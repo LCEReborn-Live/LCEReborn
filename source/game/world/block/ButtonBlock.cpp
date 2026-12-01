@@ -68,6 +68,11 @@ bool ButtonBlock::isSolidRender(const BlockState*) const
 {
     return false;
 }
+
+EPistonPushReaction ButtonBlock::getPistonPushReaction(const BlockState*)
+{
+    return PISTON_PUSH_DESTROY;
+}
 bool ButtonBlock::isCubeShaped(const BlockState*)
 {
     return false;
@@ -178,7 +183,11 @@ bool ButtonBlock::use(Level* level, const BlockPos& pos, const BlockState* state
         return false;
     }
     if (state->getValue(POWERED))
+    {
+        // A button moved by an older build can still be powered without a scheduled tick.
+        level->addToTickNextTick(pos, this, getTickDelay(level));
         return true;
+    }
     level->setBlock(pos, state->setValue(POWERED, true), Block::UPDATE_ALL, false);
     level->setBlocksDirty(pos, pos);
     playOnSound(player, level, pos);

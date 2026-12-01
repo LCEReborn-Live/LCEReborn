@@ -84,6 +84,7 @@ class BundledAssetsTest(unittest.TestCase):
         with patch.object(package_pc, 'ROOT', str(self.root)), \
              patch.object(package_pc, 'windows_qt_files', return_value=[]), \
              patch.object(package_pc, 'linux_qt_files', return_value=[]), \
+             patch.object(package_pc, 'prepared_p2p_files', return_value=[]), \
              patch.object(package_server, 'setup_files', return_value=[]):
             client, _ = package_pc.program_files(str(build))
             server = package_server.server_files(str(build), 'windows')

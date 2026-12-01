@@ -1,1 +1,10 @@
-{"type":"module"}
+{
+  "name": "lcereborn-live-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "dependencies": {
+    "node-datachannel": "0.33.7"
+  }
+}

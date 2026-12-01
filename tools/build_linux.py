@@ -73,6 +73,10 @@ def prepare_node_runtime():
                version.stdout.strip(), "--platform", node_platform(), "--output", destination]
     if subprocess.run(command).returncode != 0:
         raise BuildError("preparing the checksum-verified Node.js runtime failed")
+    p2p_command = [sys.executable, os.path.join(TOOLS, "build", "prepare_p2p.py"), "--platform", node_platform(),
+                   "--output", os.path.join(ROOT, "build", "live-p2p"), "--node", os.path.join(destination, "node")]
+    if subprocess.run(p2p_command).returncode != 0:
+        raise BuildError("preparing the platform-specific Live P2P runtime failed")
 
 
 def main():
@@ -118,6 +122,7 @@ def main():
             steps.append("ccache --show-stats")
         if not args.no_package:
             steps.append("mkdir -p /build/live-runtime && cp /src/build/live-runtime/* /build/live-runtime/")
+            steps.append("rm -rf /build/live-p2p && cp -a /src/build/live-p2p /build/live-p2p")
             steps.append("python3 /src/tools/package_pc.py --build /build" + (" --allow-dirty" if args.allow_dirty
                                                                               else ""))
             steps.append("python3 /src/tools/package_server.py --build /build" + (" --allow-dirty" if args.allow_dirty

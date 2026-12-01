@@ -29,6 +29,7 @@ Options:
 import argparse
 import datetime
 import glob
+import importlib.util
 import io
 import json
 import os
@@ -203,6 +204,21 @@ def bundled_game_files():
         raise PackageError("Bundled game assets are missing or damaged: %s" % error) from error
 
 
+def prepared_p2p_files(build, runtime):
+    """Include only the lockfile- and target-verified prepared native dependencies."""
+    spec = importlib.util.spec_from_file_location("lce_prepare_p2p", os.path.join(TOOLS, "build", "prepare_p2p.py"))
+    prepare = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prepare)
+    target = ("linux-arm64" if linux_arch() == "aarch64" else "linux-x64") if LINUX else "win-x64"
+    prepared = os.path.join(build, "live-p2p")
+    try:
+        return prepare.verify(prepared, target, source=os.path.join(ROOT, "live"), node=runtime, require_node22=True)
+    except prepare.P2PRuntimeError as error:
+        raise PackageError("%s. Prepare the matching native P2P runtime with:\n"
+                           "  python tools/build/prepare_p2p.py --platform %s --output %s"
+                           % (error, target, prepared)) from error
+
+
 def program_files(build):
     """The files to package, as (path, name in the package), and the Qt files among them as
     (name in the package, name in Qt's SBOM or None)."""
@@ -229,8 +245,14 @@ def program_files(build):
                 path = os.path.join(folder, name)
                 files.append((path, "packs/" + os.path.relpath(path, packs).replace(os.sep, "/")))
     live = os.path.join(ROOT, "live")
-    for folder, _, names in os.walk(live):
+    for folder, directories, names in os.walk(live):
+        # A developer's installed packages belong to their host platform. Runtime
+        # dependencies are added separately from the verified release preparation.
+        if folder == live:
+            directories[:] = [name for name in directories if name != "node_modules"]
         for name in sorted(names):
+            if folder == live and name == "package-lock.json":
+                continue
             if os.path.splitext(name)[1].lower() not in (".js", ".json", ".txt"):
                 continue
             path = os.path.join(folder, name)
@@ -241,6 +263,7 @@ def program_files(build):
         raise PackageError("%s is missing. Prepare the bundled Node.js runtime before packaging the Live client."
                            % os.path.relpath(runtime, ROOT))
     files.append((runtime, "live/" + runtime_name))
+    files.extend(prepared_p2p_files(build, runtime))
     return files, [(arcname, sbom_name) for _, arcname, sbom_name in qt_files]
 
 
@@ -448,6 +471,12 @@ def notices_text(source, game, qt, launcher, appimage=False):
         out.append(component_text(component))
         out.append("-" * 72 + "\n")
 
+    out.append(rule("Live P2P bridge"))
+    out.append("node-datachannel 0.33.7 provides the optional native direct P2P transport.\n"
+               "Its pinned sources, native dependency notices and license texts are in\n"
+               "third_party/p2p/ in this package. The npm wrapper's LICENSE and the\n"
+               "detect-libc license are retained alongside their modules in live/node_modules/.\n\n")
+
     out.append(rule("Qt, in " + PROGRAMS[1]))
     archive = "https://download.qt.io/archive/qt/%s/%s/submodules/qtbase-everywhere-src-%s.tar.xz" % (
         ".".join(qt["version"].split(".")[:2]), qt["version"], qt["version"])
@@ -587,9 +616,9 @@ def readme_text(source, glibc):
                       source["repository"], source["commit"], disclaimers))
 
 
-def check_names(entries, verified_assets=()):
+def check_names(entries, verified_assets=(), verified_runtime=()):
     for arcname, _ in entries:
-        if (arcname not in verified_assets and arcname not in CONTROLLER_SIGNIN_SKINS
+        if (arcname not in verified_assets and arcname not in verified_runtime and arcname not in CONTROLLER_SIGNIN_SKINS
                 and not ALLOWED_NAME.search(os.path.basename(arcname))):
             raise PackageError("Refusing to package %s: not a program, library, image or text file" % arcname)
 
@@ -677,11 +706,12 @@ def package(build, allow_dirty, appimage=True):
     # program_files has already checked these files against the asset manifest.
     # Keep the normal extension restriction for everything outside that bundle.
     verified_assets = {name for _, name in files if name.startswith("assets/")}
+    verified_runtime = {name for _, name in files if name.startswith(("live/node_modules/", "third_party/p2p/"))}
     qt = qt_notices(build, qt_files)
     game = game_components(build)
     launcher = launcher_components(qt_files)
     glibc = glibc_requirement([path for path, arcname in files
-                               if arcname in PROGRAMS or ".so" in arcname or arcname == "live/node"]) \
+                               if arcname in PROGRAMS or ".so" in arcname or arcname.endswith(".node") or arcname == "live/node"]) \
         if LINUX else None
 
     entries = []
@@ -696,7 +726,7 @@ def package(build, allow_dirty, appimage=True):
     common = list(entries)
     entries.append(("third_party/NOTICES.txt", notices_text(source, game, qt, launcher)))
     entries.extend(license_files(game, qt, launcher))
-    check_names(entries, verified_assets)
+    check_names(entries, verified_assets, verified_runtime)
 
     package_system = SYSTEM + ("-aarch64" if LINUX and linux_arch() == "aarch64" else "")
     stem = os.path.join(OUTPUT_DIR, "LCEReborn-%s-%s%s" % (package_system, source["commit"][:12],
@@ -713,7 +743,7 @@ def package(build, allow_dirty, appimage=True):
     if appimage:
         entries = common + [("third_party/NOTICES.txt", notices_text(source, game, qt, launcher, appimage=True))]
         entries.extend(license_files(game, qt, launcher, appimage=True))
-        check_names(entries, verified_assets)
+        check_names(entries, verified_assets, verified_runtime)
         outputs.append(stem + ".AppImage")
         write_appimage(outputs[-1], entries, source["date"], tools)
         print("Wrote %s" % os.path.relpath(outputs[-1], ROOT))

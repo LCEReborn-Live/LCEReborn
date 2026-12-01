@@ -1,0 +1,46 @@
+{
+  "GCC-GPL-3.0.txt": {
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-10.2.0/COPYING3"
+  },
+  "GCC-RUNTIME-EXCEPTION.txt": {
+    "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+    "url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-10.2.0/COPYING.RUNTIME"
+  },
+  "OpenSSL-LICENSE.txt": {
+    "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-3.5.9/LICENSE.txt"
+  },
+  "json-LICENSE.txt": {
+    "sha256": "46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+    "url": "https://raw.githubusercontent.com/nlohmann/json/55f93686c01528224f448c19128836e7df245f72/LICENSE.MIT"
+  },
+  "libdatachannel-LICENSE.txt": {
+    "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+    "url": "https://raw.githubusercontent.com/paullouisageneau/libdatachannel/6b1e2e620f1e37f0eafeee702eaea0043cb305fd/LICENSE"
+  },
+  "libjuice-LICENSE.txt": {
+    "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+    "url": "https://raw.githubusercontent.com/paullouisageneau/libjuice/b89c792e3612faf2f12cf35bcc56857313a06be3/LICENSE"
+  },
+  "libsrtp-LICENSE.txt": {
+    "sha256": "8e19d42a1eec9561f3f347253ddf2e385c55f392f025bb0fd41b88dbf38db5ae",
+    "url": "https://raw.githubusercontent.com/cisco/libsrtp/24b3bf8f19b6f5ab4cd2bcceb4f4064efca86fd5/LICENSE"
+  },
+  "node-addon-api-LICENSE.txt": {
+    "sha256": "4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352",
+    "url": "https://raw.githubusercontent.com/nodejs/node-addon-api/v7.0.0/LICENSE.md"
+  },
+  "node-api-headers-LICENSE.txt": {
+    "sha256": "a553508f516031c91f3af1148d44970cb81bbae6c4f091be6835d39cc252238c",
+    "url": "https://raw.githubusercontent.com/nodejs/node-api-headers/v1.4.0/LICENSE"
+  },
+  "plog-LICENSE.txt": {
+    "sha256": "e4d01796524cbc13b1571a1f0914823c6a23b316ba039e7014f47a4eef7fd4c3",
+    "url": "https://raw.githubusercontent.com/SergiusTheBest/plog/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef/LICENSE"
+  },
+  "usrsctp-LICENSE.txt": {
+    "sha256": "fa53711b25af4b9a9b8dadfea3cb38166ec4b96760c8d62b284055554537d9ef",
+    "url": "https://raw.githubusercontent.com/paullouisageneau/usrsctp/fec583d54493f879d2ae44a743423bf8a04371ab/LICENSE.md"
+  }
+}

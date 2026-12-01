@@ -244,6 +244,7 @@ CPlatformNetworkManagerLan::CPlatformNetworkManagerLan()
       m_hostLink(0),
       m_ownHostSystemId(0),
       m_joinMask(0),
+      m_joinTimeoutMs(cUnjoinedTimeoutMs),
       m_beaconRunning(false),
       m_beaconUpdated(0),
       m_scannerRevision(0),
@@ -698,6 +699,7 @@ int CPlatformNetworkManagerLan::JoinGame(FriendSessionInfo* sessionInfo, int use
     m_host = false;
     m_inSession = true;
     m_joinMask = mask;
+    m_joinTimeoutMs = cUnjoinedTimeoutMs;
     m_ownHostSystemId = 0;
     SetState(eState_Joining);
 
@@ -709,6 +711,11 @@ int CPlatformNetworkManagerLan::JoinGame(FriendSessionInfo* sessionInfo, int use
     }
     else
     {
+        // A Live loopback bridge negotiates external TCP/ICE routes before
+        // forwarding the buffered join. Its local TCP connect is immediate.
+        for (const LiveEntry& entry : g_liveEntries)
+            if (!known->lan && entry.address == known->addressText)
+                m_joinTimeoutMs = 30000;
         m_hostLink = new lcenet::Link(cHostSystemId, this);
         if (known->lan)
         {
@@ -1149,6 +1156,7 @@ void CPlatformNetworkManagerLan::GetFullFriendSessionInfo(FriendSessionInfo* inf
     query.callback = callback;
     query.callbackData = callbackData;
     query.started = lcenet::NowMs();
+    query.timeoutMs = cQueryTimeoutMs;
     query.finished = true;
     query.found = false;
 
@@ -1183,6 +1191,10 @@ void CPlatformNetworkManagerLan::StartSessionQuery(KnownSession& known, FriendSe
     query.callback = callback;
     query.callbackData = callbackData;
     query.started = lcenet::NowMs();
+    query.timeoutMs = cQueryTimeoutMs;
+    for (const LiveEntry& entry : g_liveEntries)
+        if (entry.address == known.addressText)
+            query.timeoutMs = 30000;
     query.finished = false;
     query.found = false;
     query.link = new lcenet::Link(0, this);
@@ -1994,7 +2006,7 @@ void CPlatformNetworkManagerLan::PumpLinks()
     if (m_internalState == eState_Joining && m_hostLink != NULL)
     {
         const auto connectedAt = m_hostLink->ConnectedAt();
-        if (connectedAt != 0 && now - connectedAt > cUnjoinedTimeoutMs)
+        if (connectedAt != 0 && now - connectedAt > m_joinTimeoutMs)
         {
             NET_LOG_WARN("Join timed out waiting for room synchronization after transport connected.");
             ClientLostHost(DisconnectPacket::eDisconnectReason_CannotJoinGame);
@@ -2547,7 +2559,7 @@ void CPlatformNetworkManagerLan::UpdateSessionQueries()
                 }
                 query.finished = true;
             }
-            if (!query.finished && (query.link->IsClosed() || now - query.started > cQueryTimeoutMs))
+            if (!query.finished && (query.link->IsClosed() || now - query.started > query.timeoutMs))
                 query.finished = true;
         }
         if (query.finished)

@@ -1,0 +1,60 @@
+Live P2P native transport
+=========================
+
+The unmodified node-datachannel 0.33.7 npm package and the matching native
+platform package are pinned by the integrity hashes in live/package-lock.json.
+The JavaScript wrapper's MPL-2.0 LICENSE and detect-libc's Apache-2.0 LICENSE
+are retained inside live/node_modules/ in the release package.
+
+node-datachannel source and build configuration:
+https://github.com/murat-dogan/node-datachannel/tree/e572f9232c3b7d9525eff9a981192efd25690a7f
+The native platform package shares the wrapper's MPL-2.0 license. It does not
+ship a second license file. Sources for the included native dependencies,
+as declared by that release's build configuration, are listed below.
+
+libdatachannel v0.24.6 (MPL-2.0)
+https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd
+See libdatachannel-LICENSE.txt.
+
+libjuice (MPL-2.0)
+https://github.com/paullouisageneau/libjuice/tree/b89c792e3612faf2f12cf35bcc56857313a06be3
+See libjuice-LICENSE.txt. Its picohash implementation is placed in the public
+domain by Kazuho Oku. It includes public-domain MD5 by Solar Designer (2001),
+SHA1 by Wei Dai and other libcrypt contributors, and SHA224/SHA256 by Sam
+Hocevar for LibTomCrypt.
+
+usrsctp (BSD-3-Clause)
+https://github.com/paullouisageneau/usrsctp/tree/fec583d54493f879d2ae44a743423bf8a04371ab
+See usrsctp-LICENSE.txt.
+
+plog (MIT)
+https://github.com/SergiusTheBest/plog/tree/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef
+See plog-LICENSE.txt.
+
+libSRTP (BSD-3-Clause)
+https://github.com/cisco/libsrtp/tree/24b3bf8f19b6f5ab4cd2bcceb4f4064efca86fd5
+See libsrtp-LICENSE.txt. Upstream native builds include optional media support
+even though the game's P2P bridge only uses a reliable DataChannel.
+
+JSON for Modern C++ (MIT)
+https://github.com/nlohmann/json/tree/55f93686c01528224f448c19128836e7df245f72
+See json-LICENSE.txt.
+
+Node.js native addon headers (MIT)
+https://github.com/nodejs/node-addon-api/tree/v7.0.0
+https://github.com/nodejs/node-api-headers/tree/v1.4.0
+See node-addon-api-LICENSE.txt and node-api-headers-LICENSE.txt.
+
+OpenSSL (Apache-2.0)
+https://github.com/openssl/openssl
+See OpenSSL-LICENSE.txt. The upstream Linux build configuration pins OpenSSL
+3.5.9; Windows uses the upstream release's vcpkg OpenSSL build. The distributed
+native npm artifact is preserved unchanged rather than rebuilt here.
+
+GCC runtime libraries (GPL-3.0 with GCC Runtime Library Exception 3.1)
+The upstream GNU/Linux build statically links libgcc and libstdc++.
+https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html
+See GCC-GPL-3.0.txt and GCC-RUNTIME-EXCEPTION.txt.
+
+sources.json records the retrieved license texts' source URLs and SHA-256
+hashes. These notices and license texts are included in all PC client packages.

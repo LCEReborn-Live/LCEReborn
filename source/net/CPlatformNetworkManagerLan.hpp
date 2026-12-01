@@ -187,6 +187,7 @@ private:
         void (*callback)(bool, void*);
         void* callbackData;
         int64_t started;
+        int64_t timeoutMs;
         bool finished;
         bool found;
     };
@@ -335,6 +336,7 @@ private:
     lcenet::Link* m_hostLink;
     unsigned int m_ownHostSystemId;
     int m_joinMask;
+    int64_t m_joinTimeoutMs;
 
     lcenet::Beacon m_beacon;
     bool m_beaconRunning;

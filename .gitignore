@@ -1,5 +1,6 @@
 /build/
 /out/
+/live/node_modules
 *.o
 *.obj
 *.a

@@ -282,8 +282,14 @@ BufferedImage* DLCTexturePack::getImageResource(const std::wstring& fileName, bo
     const std::wstring packFileName = L"res/" + fileName;
     if (m_loadedPack != NULL
         && m_loadedPack->doesPackContainFile(DLCManager::eDLCType_Texture, packFileName, true, true))
-        return new BufferedImage(m_loadedPack, L"/" + fileName, bSingleImage);
-    return m_pParentPack->getImageResource(fileName, bSingleImage, bTitleUpdate, path);
+    {
+        auto* image = new BufferedImage(m_loadedPack, L"/" + fileName, bSingleImage);
+        if (image->getData() != NULL && image->getWidth() != 0 && image->getHeight() != 0)
+            return image;
+        delete image;
+    }
+    const std::wstring parentPath = path.empty() ? m_pParentPack->getPath(bTitleUpdate, NULL) : path;
+    return m_pParentPack->getImageResource(fileName, bSingleImage, bTitleUpdate, parentPath);
 }
 
 void DLCTexturePack::loadMaterialTable()

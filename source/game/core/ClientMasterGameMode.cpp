@@ -981,6 +981,17 @@ void ClientMasterGameMode::Tick()
 {
     CommonMasterGameMode::Tick();
 
+    if (mNextLevelGenOptions != NULL && mNewLevelDataPending && mNextLevelGenOptions->hasLoadedData()
+        && mNextLevelGenOptions->requiresBaseSave() && !mNextLevelGenOptions->hasBaseSaveData())
+    {
+        const int mapId = mNextLevelGenOptions->getUniqueId();
+        mNextLevelGenOptions = NULL;
+        mNewLevelDataPending = false;
+        Minecraft* minecraft = Minecraft::GetInstance();
+        if (ClientPacketListener* listener = minecraft->getConnection(gProfile->GetPrimaryPad()))
+            listener->disconnectForMissingMinigameMap(mapId);
+        return;
+    }
     if (mNextLevelGenOptions != NULL && mNewLevelDataPending && mNextLevelGenOptions->hasBaseSaveData())
     {
         Minecraft::GetInstance()->getLevel(0)->BlockUntilSafeToChangeSaveData(false);

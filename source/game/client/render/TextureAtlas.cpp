@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <cstring>
+#include <memory>
 #include "game/core/ClockAtlasSprite.hpp"
 #include "game/core/BufferedImage.hpp"
 #include "game/core/CompassAtlasSprite.hpp"
@@ -1129,6 +1132,61 @@ void TextureAtlas::makeTextureAnimated(TexturePack* pack, TextureAtlasSprite* sp
     }
 }
 
+static unsigned int AtlasCellSize(BufferedImage& image)
+{
+    const unsigned int width = image.getWidth();
+    if (image.getData() == NULL || width < 16 || width % 16 != 0)
+        return 0;
+    const unsigned int size = width / 16;
+    return image.getHeight() >= size && image.getHeight() % size == 0 ? size : 0;
+}
+
+static bool AtlasCellHasPixels(const int* pixels, unsigned int width, unsigned int size,
+                               unsigned int row, unsigned int column)
+{
+    const int* cell = pixels + row * size * width + column * size;
+    for (unsigned int y = 0; y < size; ++y)
+        for (unsigned int x = 0; x < size; ++x)
+            if ((cell[y * width + x] & 0xff000000u) != 0)
+                return true;
+    return false;
+}
+
+static std::unique_ptr<BufferedImage> FillMissingAtlasCells(BufferedImage& image, BufferedImage& fallback)
+{
+    const unsigned int size = AtlasCellSize(image);
+    const unsigned int fallbackSize = AtlasCellSize(fallback);
+    if (size == 0 || fallbackSize == 0)
+        return nullptr;
+
+    const unsigned int width = image.getWidth();
+    const unsigned int fallbackWidth = fallback.getWidth();
+    const unsigned int rows = image.getHeight() / size;
+    const unsigned int fallbackRows = fallback.getHeight() / fallbackSize;
+    std::unique_ptr<BufferedImage> combined;
+    for (unsigned int row = 0; row < fallbackRows; ++row)
+    {
+        for (unsigned int column = 0; column < 16; ++column)
+        {
+            if ((row < rows && AtlasCellHasPixels(image.getData(), width, size, row, column))
+                || !AtlasCellHasPixels(fallback.getData(), fallbackWidth, fallbackSize, row, column))
+                continue;
+            if (!combined)
+            {
+                // Upload will rebuild mipmaps from the combined base level.
+                combined.reset(new BufferedImage(width, std::max(rows, fallbackRows) * size, 1));
+                std::memcpy(combined->getData(), image.getData(), width * image.getHeight() * sizeof(int));
+            }
+            int* target = combined->getData() + row * size * width + column * size;
+            const int* source = fallback.getData() + row * fallbackSize * fallbackWidth + column * fallbackSize;
+            for (unsigned int y = 0; y < size; ++y)
+                for (unsigned int x = 0; x < size; ++x)
+                    target[y * width + x] = source[(y * fallbackSize / size) * fallbackWidth + x * fallbackSize / size];
+        }
+    }
+    return combined;
+}
+
 void TextureAtlas::stitch()
 {
     for (std::vector<TextureAtlasSprite*>::iterator it = mAnimatedSprites.begin(); it != mAnimatedSprites.end(); ++it)
@@ -1157,28 +1215,37 @@ void TextureAtlas::stitch()
     mAnimatedSprites.clear();
     const std::wstring resourceName = mName + mSpritePrefix;
     TexturePack* pack = Minecraft::GetInstance()->mTexturePackRepository->getSelected();
+    TexturePack* defaultPack = TexturePackRepository::defaultTexturePack;
     MemSect(32);
-    std::wstring path(L"");
-    BufferedImage* image;
-    int height;
-    int width;
-    if (pack->hasFile(L"res/" + resourceName, false))
+    if (!pack->hasFile(L"res/" + resourceName, false))
+        pack = defaultPack;
+    std::unique_ptr<BufferedImage> image(pack->getImageResource(resourceName, false, true, pack->getPath(true, NULL)));
+    if (image && pack->getDLCPack() != NULL)
     {
-        path = pack->getPath(true, 0);
-        image = pack->getImageResource(resourceName, false, true, path);
-        MemSect(0);
-        height = image->getHeight();
-        width = image->getWidth();
+        std::unique_ptr<BufferedImage> fallback;
+        if (pack != defaultPack)
+            fallback.reset(defaultPack->getImageResource(resourceName, false, true, defaultPack->getPath(true, NULL)));
+        if (defaultPack->getDLCPack() != NULL)
+        {
+            std::unique_ptr<BufferedImage> base(new BufferedImage(L"/" + resourceName + L".png", false, true, L""));
+            if (!fallback || AtlasCellSize(*fallback) == 0)
+                fallback = std::move(base);
+            else if (auto combined = FillMissingAtlasCells(*fallback, *base))
+                fallback = std::move(combined);
+        }
+        if (fallback && AtlasCellSize(*fallback) != 0)
+        {
+            if (AtlasCellSize(*image) == 0)
+                image = std::move(fallback);
+            else if (auto combined = FillMissingAtlasCells(*image, *fallback))
+                image = std::move(combined);
+        }
     }
-    else
-    {
-        path = Minecraft::GetInstance()->mTexturePackRepository->defaultTexturePack->getPath(true, 0);
-        pack = Minecraft::GetInstance()->mTexturePackRepository->defaultTexturePack;
-        image = pack->getImageResource(resourceName, false, true, path);
-        MemSect(0);
-        height = image->getHeight();
-        width = image->getWidth();
-    }
+    MemSect(0);
+    if (!image || AtlasCellSize(*image) == 0)
+        return;
+    const int height = image->getHeight();
+    const int width = image->getWidth();
     const int cellSize = width / 16;
     const bool extendedItems = mIconType == 1 && cellSize > 0 && height >= 18 * cellSize;
     if (mIconType == 1 && !extendedItems)
@@ -1221,8 +1288,8 @@ void TextureAtlas::stitch()
         delete mStitchedTexture;
     }
     mStitchedTexture = TextureManager::getInstance()->createTexture(mName, 1, width, height, 0, mSingleImage);
-    mStitchedTexture->transferFromImage(image);
-    delete image;
+    mStitchedTexture->transferFromImage(image.get());
+    image.reset();
     TextureManager::getInstance()->registerName(mName, mStitchedTexture);
     for (boost::unordered_map<std::wstring, TextureAtlasSprite*>::iterator it = mSprites.begin(); it != mSprites.end();
          ++it)

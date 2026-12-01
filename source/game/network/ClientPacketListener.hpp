@@ -234,6 +234,7 @@ public:
     virtual void handleVote(boost::shared_ptr<VotePacket> packet);
     const std::vector<ChatCommands::CommandUsage>& getCommands() const;
     void applyNextGameMode();
+    void disconnectForMissingMinigameMap(int mapId);
     static void staticCtor();
     static C4JCriticalSection s_deferredLinkMutex;
     std::unique_ptr<PendingEntityLinks> mPendingEntityLinks;

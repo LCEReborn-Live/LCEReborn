@@ -1905,6 +1905,9 @@ void CStorage::AddPack(const char* path, unsigned char source, const char* label
 {
     if (IsOriginalCandyPackPath(path))
         return;
+    if (source == EPackSource_BuiltIn && std::any_of(m_installedContent.begin(), m_installedContent.end(),
+        [path](const CONTENT_DATA& installed) { return strcasecmp(installed.path, path) == 0; }))
+        return;
 
     const char* slash = std::strrchr(path, '/');
     CONTENT_DATA content;
@@ -1921,7 +1924,7 @@ void CStorage::AddPack(const char* path, unsigned char source, const char* label
     AddInstalled(content);
 }
 
-void CStorage::EnumeratePacksFolder(const char* root)
+void CStorage::EnumeratePacksFolder(const char* root, unsigned char source)
 {
     if (root[0] == '\0' || !m_openDir(root, &m_dlcDirectory))
         return;
@@ -1937,7 +1940,7 @@ void CStorage::EnumeratePacksFolder(const char* root)
     m_closeDir(&m_dlcDirectory);
     std::sort(names.begin(), names.end());
     for (size_t index = 0; index < names.size(); ++index)
-        AddPack((std::string(root) + "/" + names[index]).c_str(), EPackSource_PacksFolder);
+        AddPack((std::string(root) + "/" + names[index]).c_str(), source);
 }
 
 unsigned int CStorage::EnumerateLocalDLCPackages()
@@ -1945,8 +1948,10 @@ unsigned int CStorage::EnumerateLocalDLCPackages()
     m_installedContent.clear();
     for (unsigned int index = 0; index < BUILT_IN_PACK_COUNT; ++index)
         AddPack(BUILT_IN_PACKS[index], EPackSource_BuiltIn);
-    EnumeratePacksFolder("/vol/content/packs");
-    EnumeratePacksFolder(WiiUPacksFolder());
+    EnumeratePacksFolder("/vol/content/WiiU/DLC", EPackSource_BuiltIn);
+    EnumeratePacksFolder("/vol/content/WiiU/CU/DLC", EPackSource_BuiltIn);
+    EnumeratePacksFolder("/vol/content/packs", EPackSource_PacksFolder);
+    EnumeratePacksFolder(WiiUPacksFolder(), EPackSource_PacksFolder);
     return 1;
 }
 int CStorage::GetInstalledDLC(int, InstalledDLCCallback callback, void* context)
@@ -1964,42 +1969,23 @@ int CStorage::GetInstalledDLC(int, InstalledDLCCallback callback, void* context)
 }
 int CStorage::GetDLC(unsigned int index)
 {
-    return (int)(uintptr_t)(&m_installedContent[0] + index);
-}
-void CStorage::MountInstalledDLC_thread()
-{
-    CONTENT_DATA& content = m_installedContent[m_mountedDLCIndex];
-    DebugPrintf("m_mountedDrives.push_back %s\n", content.path);
-    m_mountedDrives.push_back(DriveMapping(m_dlcMountName, content.path));
-    m_dlcMountState = 1;
-}
-int CStorage::MountInstalledDLC_threadEntry(int, void* storage)
-{
-    CStorage* self = (CStorage*)storage;
-    self->MountInstalledDLC_thread();
-    OSExitThread(0);
-    return 0;
+    return index < m_installedContent.size() ? (int)(uintptr_t)&m_installedContent[index] : 0;
 }
 int CStorage::MountInstalledDLC(int, unsigned int index, DLCMountCallback callback, void* context,
                                 const char* mountName)
 {
     if (m_dlcMountState != 0)
         return 0x3e5;
+    if (index >= m_installedContent.size())
+        return 0;
+    // Mounting only publishes a path. TickDLC still delivers the callback after the caller returns.
+    m_mountedDrives.emplace_back(mountName == NULL ? m_defaultDLCMountName : mountName,
+                                 m_installedContent[index].path);
     m_dlcMountCallback = callback;
     m_dlcMountContext = context;
-    m_dlcMountName = mountName == NULL ? m_defaultDLCMountName : mountName;
     m_mountedDLCIndex = index;
-    unsigned char* stackTop = static_cast<unsigned char*>(MEMAllocFromDefaultHeap(STORAGE_THREAD_STACK_SIZE))
-                              + STORAGE_THREAD_STACK_SIZE;
-    bool created = C4JThreadImpl::OSCreateThread4J(&m_dlcThread, MountInstalledDLC_threadEntry, 0, this, stackTop,
-                                                   STORAGE_THREAD_STACK_SIZE, STORAGE_THREAD_PRIORITY,
-                                                   OS_THREAD_ATTRIB_AFFINITY_ANY);
-    if (created)
-    {
-        OSResumeThread(&m_dlcThread);
-        return 0x3e5;
-    }
-    return 0;
+    m_dlcMountState = 1;
+    return 0x3e5;
 }
 int CStorage::UnmountInstalledDLC(const char* drive)
 {
@@ -2018,8 +2004,10 @@ int CStorage::UnmountInstalledDLC(const char* drive)
 }
 int CStorage::GetMountedDLCFileList(const char*, std::vector<std::string>& files)
 {
+    if (m_mountedDLCIndex >= m_installedContent.size())
+        return 0;
     CONTENT_DATA& content = m_installedContent[m_mountedDLCIndex];
-    if (IsPackFile(content.path) && content.source != EPackSource_BuiltIn)
+    if (IsPackFile(content.path))
     {
         files.push_back(content.path);
         return 0;
@@ -2115,7 +2103,7 @@ void CStorage::DLCOnCreate()
     m_dlcState = 0;
     m_dlcResult = 0;
     m_dlcMountState = 0;
-    m_dlcMountNameData = 0;
+    m_mountedDLCIndex = static_cast<unsigned int>(-1);
 }
 void CStorage::TickDLC()
 {
@@ -2123,13 +2111,14 @@ void CStorage::TickDLC()
     {
         m_dlcState = 0;
         int count = m_installedContent.empty() ? 0 : (int)m_installedContent.size();
-        m_installedCallback(m_installedContext, count, 0);
+        if (m_installedCallback != NULL)
+            m_installedCallback(m_installedContext, count, 0);
     }
     if (m_dlcMountState == 1)
     {
         m_dlcMountState = 0;
-        OSJoinThread(&m_dlcThread, NULL);
-        m_dlcMountCallback(m_dlcMountContext, 0, 0, m_dlcMountResult);
+        if (m_dlcMountCallback != NULL)
+            m_dlcMountCallback(m_dlcMountContext, 0, 0, 0);
     }
 }
 void CStorage::InitialiseGenericData()

@@ -274,6 +274,7 @@
 #include "game/world/chunk/LevelChunk.hpp"
 #include "game/core/Team.hpp"
 #include "game/core/File.hpp"
+#include "net/NetLog.hpp"
 #include "platform/CProfile.hpp"
 #include "platform/Runtime.hpp"
 #include <cfloat>
@@ -3683,22 +3684,36 @@ void ClientPacketListener::handleItemCooldown(boost::shared_ptr<ClientboundCoold
         m_minecraft->mLocalPlayers[m_playerId]->getCooldowns()->addCooldown(packet->getItem(), packet->getDuration());
 }
 
+static LevelGenerationOptions* FindMinigameMap(int gameMode, int mapId)
+{
+    std::vector<LevelRuleset*> rules;
+    gApp.getLevelRules()->getRulesByType(static_cast<LevelRules::ELevelRuleType>(gameMode), &rules);
+    for (LevelRuleset* rule : rules)
+    {
+        LevelGenerationOptions* options = rule->getGenerationOptions();
+        if (options != NULL && options->getUniqueId() == mapId && options->getRequiredGameRules() != NULL)
+            return options;
+    }
+    return NULL;
+}
+
 void ClientPacketListener::applyNextGameMode()
 {
     if (m_nextGameMode < 0 || !IsPrimaryPlayer())
         return;
-    std::vector<LevelRuleset*> rules;
-    gApp.getLevelRules()->getRulesByType(static_cast<LevelRules::ELevelRuleType>(m_nextGameMode), &rules);
-    for (std::vector<LevelRuleset*>::iterator it = rules.begin(); it != rules.end(); ++it)
+    if (LevelGenerationOptions* options = FindMinigameMap(m_nextGameMode, m_nextMap))
     {
-        LevelGenerationOptions* options = (*it)->getGenerationOptions();
-        if (options->getUniqueId() == m_nextMap)
-        {
-            m_minecraft->GetClientMasterGameMode()->SetNextLevelGenerationOptions(options, false);
-            m_nextGameMode = -1;
-            return;
-        }
+        m_minecraft->GetClientMasterGameMode()->SetNextLevelGenerationOptions(options, false);
+        m_nextGameMode = -1;
     }
+}
+
+void ClientPacketListener::disconnectForMissingMinigameMap(int mapId)
+{
+    NET_LOG_WARN("Cannot start minigame round: map %d is unavailable", mapId);
+    const auto reason = DisconnectPacket::eDisconnectReason_LevelLoadFailed;
+    m_connection->close(reason);
+    onDisconnect(reason, NULL);
 }
 
 const std::vector<ChatCommands::CommandUsage>& ClientPacketListener::getCommands() const
@@ -4090,6 +4105,8 @@ void ClientPacketListener::updateTutorialOnGameMode(eTutorial_GameMode gameMode)
 }
 void ClientPacketListener::handleGameMode(boost::shared_ptr<GameModePacket> packet)
 {
+    if (isClosed())
+        return;
     switch (packet->GetMessage())
     {
     case GameModePacket::eMessage_SetCamera:
@@ -4119,28 +4136,33 @@ void ClientPacketListener::handleGameMode(boost::shared_ptr<GameModePacket> pack
         {
             GameModePacket::TransitionToRoundData data;
             packet->ReadPacket(data);
+            const bool glide = Minecraft::InMiniGame(eMiniGameId_Glide, true);
+            LevelGenerationOptions* options = gApp.getLevelGenerationOptions();
+            ClientMasterGameMode* master = m_minecraft->GetClientMasterGameMode();
+            if (glide && options == NULL && !CGameNetworkManager::sInstance.IsHost())
+            {
+                disconnectForMissingMinigameMap(static_cast<int>(master->GetCurrentUniqueId()));
+                return;
+            }
             GameModeTransitionParams* params = new GameModeTransitionParams(data.round, false, true, data.transition,
                                                                             data.level, data.x, data.y, data.seed);
-            ClientMasterGameMode* master = Minecraft::GetInstance()->GetClientMasterGameMode();
             master->queueTransition(params);
             master->SetCurrentTheme(data.seed, data.mapSize);
             gConsoleUIController.HidePressStart();
-            if (Minecraft::InMiniGame(eMiniGameId_Glide, true))
+            if (glide && options != NULL)
             {
                 const MiniGameDef* miniGame = CommonMasterGameMode::GetMiniGame();
                 if (Minecraft::GetInstance()->GetGhostController() == NULL)
                 {
-                    LevelGenerationOptions* options = gApp.getLevelGenerationOptions();
                     GhostController* ghostController = new GhostController(
-                        gApp.getLevelGenerationOptions()->getUniqueId(), options->getWorldNameKey(),
+                        options->getUniqueId(), options->getWorldNameKey(),
                         !miniGame->ArePointsActive());
                     Minecraft::GetInstance()->SetGhostController(ghostController);
                 }
                 else
                 {
-                    LevelGenerationOptions* options = gApp.getLevelGenerationOptions();
                     Minecraft::GetInstance()->GetGhostController()->reset(
-                        gApp.getLevelGenerationOptions()->getUniqueId(), options->getWorldNameKey(),
+                        options->getUniqueId(), options->getWorldNameKey(),
                         !miniGame->ArePointsActive());
                 }
             }
@@ -4225,11 +4247,21 @@ void ClientPacketListener::handleGameMode(boost::shared_ptr<GameModePacket> pack
         {
             GameModePacket::ChangeCustomGameMode data;
             packet->ReadPacket(data);
-            int previousUniqueId = master->GetCurrentUniqueId();
+            const bool mapChanged = static_cast<int>(master->GetCurrentUniqueId()) != data.customGameMode;
+            LevelGenerationOptions* options = NULL;
+            if (mapChanged && data.customGameMode != -1)
+            {
+                options = FindMinigameMap(data.gameMode, data.customGameMode);
+                if (options == NULL)
+                {
+                    disconnectForMissingMinigameMap(data.customGameMode);
+                    return;
+                }
+            }
             master->SetCurrentUniqueId(data.customGameMode);
             m_minecraft->SetupMiniGameInstance(
                 *MiniGameDef::GetCustomGameModeById(static_cast<EMiniGameId>(data.gameMode), true), 0);
-            if (previousUniqueId != data.customGameMode)
+            if (mapChanged)
             {
                 if (data.customGameMode == -1)
                 {
@@ -4252,19 +4284,9 @@ void ClientPacketListener::handleGameMode(boost::shared_ptr<GameModePacket> pack
                 }
                 else
                 {
-                    std::vector<LevelRuleset*> rules;
-                    gApp.getLevelRules()->getRulesByType(static_cast<LevelRules::ELevelRuleType>(data.gameMode), &rules);
-                    for (std::vector<LevelRuleset*>::iterator it = rules.begin(); it != rules.end(); ++it)
-                    {
-                        LevelGenerationOptions* options = (*it)->getGenerationOptions();
-                        if (options->getUniqueId() == data.customGameMode)
-                        {
-                            m_minecraft->getLevel(0)->BlockUntilSafeToChangeSaveData(true);
-                            gApp.setLevelGenerationOptions(options);
-                            master->SetNextLevelGenerationOptions(options, true);
-                            break;
-                        }
-                    }
+                    m_minecraft->getLevel(0)->BlockUntilSafeToChangeSaveData(true);
+                    gApp.setLevelGenerationOptions(options);
+                    master->SetNextLevelGenerationOptions(options, true);
                 }
                 if (m_minecraft->IsJoiningFromFriendsTabOrInvite())
                 {

@@ -177,10 +177,8 @@ public:
     void JoinWorldSaveThread();
     void AddInstalled(CONTENT_DATA&);
     void AddPack(const char*, unsigned char, const char* label = NULL);
-    void EnumeratePacksFolder(const char* root);
+    void EnumeratePacksFolder(const char* root, unsigned char source);
     unsigned int EnumerateLocalDLCPackages();
-    void MountInstalledDLC_thread();
-    static int MountInstalledDLC_threadEntry(int, void*);
     void DLCOnCreate();
     void TickDLC();
     static char* wstringtochararray(const std::wstring&);
@@ -340,14 +338,10 @@ private:
     int m_dlcMountState;
     DLCMountCallback m_dlcMountCallback;
     void* m_dlcMountContext;
-    std::string m_dlcMountName;
     unsigned int m_mountedDLCIndex;
-    unsigned int m_dlcMountResult;
     char m_defaultDLCMountName[40];
-    unsigned int m_dlcMountNameData;
     std::vector<DriveMapping> m_mountedDrives;
     unsigned int m_dlcReserved3[2];
-    OSThread m_dlcThread;
     DirectoryOpenCallback m_openDir;
     DirectoryReadCallback m_readDir;
     DirectoryCloseCallback m_closeDir;

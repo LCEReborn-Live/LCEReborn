@@ -433,11 +433,10 @@ int LevelGenerationOptions::packMounted(void* data, int mountIndex, unsigned int
 
 void LevelGenerationOptions::loadBaseSaveData()
 {
-    if (mPack == NULL)
-    {
-        loadGameRulesHeaders(NULL, mStringTable, this);
-    }
-    else
+    if (mPackMountPending)
+        return;
+    mLoadedData = false;
+    if (mPack != NULL)
     {
         int mountIndex = static_cast<int>(mPack->GetDLCMountIndex());
         if (mountIndex >= 0)
@@ -453,9 +452,12 @@ void LevelGenerationOptions::loadBaseSaveData()
         loadGameRulesHeaders(mPack, mStringTable, this);
     }
 
-    if (requiresBaseSave() && !getBaseSavePath().empty())
+    if (requiresBaseSave() && !getBaseSavePath().empty() && !hasBaseSaveData())
     {
-        setBaseSaveData(File(gApp.getFilePath(mPack->GetPackId(), getBaseSavePath(), true, L"WPACK:")));
+        const std::wstring path = mPack != NULL
+            ? gApp.getFilePath(mPack->GetPackId(), getBaseSavePath(), true, L"WPACK:")
+            : getBaseSaveRoot() + getBaseSavePath();
+        setBaseSaveData(File(path));
     }
     setLoadedData();
 }
@@ -464,7 +466,7 @@ void LevelGenerationOptions::deleteBaseSaveData()
 {
     if (mBaseSaveData != NULL)
     {
-        delete mBaseSaveData;
+        delete[] mBaseSaveData;
     }
     mBaseSaveData = NULL;
     mBaseSaveDataSize = 0;
@@ -494,14 +496,20 @@ void LevelGenerationOptions::setBaseSaveData(File file)
     if (handle != -1)
     {
         unsigned int size = GetFileSize(handle, NULL);
-        unsigned char* data = new unsigned char[size];
-        unsigned int bytesRead;
-        if (ReadFile(handle, data, size, &bytesRead, NULL) == 0)
+        if (size == 0 || size == static_cast<unsigned int>(-1))
         {
-            gApp.FatalLoadError(L"<LevelGenerationOptions@%d> Failed to read %ls", 1193,
-                                convStringToWstring(path).c_str());
+            CloseHandle(handle);
+            return;
         }
+        unsigned char* data = new unsigned char[size];
+        unsigned int bytesRead = 0;
+        const bool read = ReadFile(handle, data, size, &bytesRead, NULL) != 0;
         CloseHandle(handle);
+        if (!read || bytesRead != size)
+        {
+            delete[] data;
+            return;
+        }
         setBaseSaveData(data, size);
     }
 }

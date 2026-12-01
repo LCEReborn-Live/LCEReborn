@@ -12,7 +12,7 @@ extern char* wstringtofilename(const std::wstring& value, char (&result)[256]);
 BufferedImage::BufferedImage(int width, int height, int mipLevels)
 {
     m_data[0] = (int*)std::malloc(height * width * sizeof(int));
-    std::memset(m_data[0], 0, height * width);
+    std::memset(m_data[0], 0, height * width * sizeof(int));
     int i;
     for (i = 1; i < 10; ++i)
         m_data[i] = NULL;
@@ -23,10 +23,10 @@ BufferedImage::BufferedImage(int width, int height, int mipLevels)
 
 BufferedImage::BufferedImage(const std::wstring& name, bool mipmapDisabled, bool useTitleUpdate,
                              const std::wstring& path)
+    : m_width(0), m_height(0), m_mipmapDisabled(0)
 {
     std::wstring base;
     std::wstring baseName = name;
-    m_mipmapDisabled = 0;
     base = path;
     if (base.empty())
     {
@@ -82,10 +82,18 @@ BufferedImage::BufferedImage(const std::wstring& name, bool mipmapDisabled, bool
             m_width = (unsigned int)width;
             m_height = (unsigned int)height;
         }
+        else if (static_cast<unsigned int>(width) != (m_width >> level)
+                 || static_cast<unsigned int>(height) != (m_height >> level))
+        {
+            std::free(m_data[level]);
+            m_data[level] = NULL;
+            return;
+        }
     }
 }
 
 BufferedImage::BufferedImage(DLCPack* pack, const std::wstring& name, bool mipmapDisabled)
+    : m_width(0), m_height(0), m_mipmapDisabled(0)
 {
     std::wstring baseName = name;
     int i;
@@ -144,14 +152,21 @@ BufferedImage::BufferedImage(DLCPack* pack, const std::wstring& name, bool mipma
             m_width = static_cast<unsigned int>(width);
             m_height = static_cast<unsigned int>(height);
         }
+        else if (static_cast<unsigned int>(width) != (m_width >> level)
+                 || static_cast<unsigned int>(height) != (m_height >> level))
+        {
+            std::free(m_data[level]);
+            m_data[level] = NULL;
+            return;
+        }
     }
 }
 
 BufferedImage::BufferedImage(unsigned char* data, unsigned int length)
+    : m_width(0), m_height(0), m_mipmapDisabled(0)
 {
     int width = 0;
     int height = 0;
-    m_mipmapDisabled = 0;
     int i;
     for (i = 0; i < 10; ++i)
         m_data[i] = NULL;

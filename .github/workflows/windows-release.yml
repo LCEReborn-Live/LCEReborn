@@ -62,9 +62,6 @@ jobs:
       - name: Check game data downloader
         run: node --test tools/tests/game_download_test.mjs
 
-      - name: Check P2P stream and connection reports
-        run: node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
-
       - name: Verify bundled game assets
         run: python tools/bundled_assets.py
 
@@ -82,6 +79,16 @@ jobs:
           python tools/build/node_runtime.py --version $version --platform win-x64 --output build/pc/live-runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/build/prepare_p2p.py --platform win-x64 --output build/pc/live-p2p --node build/pc/live-runtime/node.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check native P2P stream and connection reports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $modules = (Resolve-Path build/pc/live-p2p/node_modules).Path
+          New-Item -ItemType Junction -Path live/node_modules -Target $modules | Out-Null
+          $env:LCE_RTC_NATIVE_TEST = '1'
+          & ./build/pc/live-runtime/node.exe --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check P2P runtime packaging
@@ -238,9 +245,6 @@ jobs:
       - name: Check game data downloader
         run: node --test tools/tests/game_download_test.mjs
 
-      - name: Check P2P stream and connection reports
-        run: node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
-
       - name: Verify bundled game assets
         run: python tools/bundled_assets.py
 
@@ -268,6 +272,11 @@ jobs:
           mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage"
           mv build/LCEReborn-linux-*.tar.gz "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz"
           mv build/LCEReborn-server-linux-*.tar.gz "build/LCEReborn-Live-Server-Linux${{ matrix.suffix }}-$version.tar.gz"
+
+      - name: Check native P2P stream and connection reports
+        run: |
+          ln -s ../build/live-p2p/node_modules live/node_modules
+          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
 
       - name: Save Linux compiler cache
         if: github.event_name == 'push'

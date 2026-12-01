@@ -107,8 +107,12 @@ set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(OPUS_DISABLE_INTRINSICS ON CACHE BOOL "" FORCE)
 set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(opus_release_urls https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT NINTENDO_SWITCH)
+  list(PREPEND opus_release_urls https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz)
+endif()
 FetchContent_Declare(opus
-  URL https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz
+  URL ${opus_release_urls}
   URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(opus)

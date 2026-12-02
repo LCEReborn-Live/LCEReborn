@@ -233,7 +233,8 @@ void PcWindowGetDrawableSize(int* width, int* height)
     int drawableWidth = 0;
     int drawableHeight = 0;
 
-    if (sWindow != NULL)
+    // SDL can report the last drawable size while the window is minimized.
+    if (sWindow != NULL && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_MINIMIZED) == 0)
     {
         SDL_GetWindowSizeInPixels(sWindow, &drawableWidth, &drawableHeight);
     }

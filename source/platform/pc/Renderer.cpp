@@ -2898,17 +2898,20 @@ void Renderer::Present()
         int drawableWidth = 0;
         int drawableHeight = 0;
         PcWindowGetDrawableSize(&drawableWidth, &drawableHeight);
-#if LCE_DEBUG_BUILD
-        PcFrameCaptureFrame(drawableWidth, drawableHeight);
-#endif
-        PcKeyboardOverlayDraw(drawableWidth, drawableHeight);
-        PcWindowSwap();
-        mDevice->Invalidate();
-
-        if (!mDisplayEnabled)
+        if (drawableWidth > 0 && drawableHeight > 0)
         {
-            PcWindowShow();
-            mDisplayEnabled = true;
+#if LCE_DEBUG_BUILD
+            PcFrameCaptureFrame(drawableWidth, drawableHeight);
+#endif
+            PcKeyboardOverlayDraw(drawableWidth, drawableHeight);
+            PcWindowSwap();
+            mDevice->Invalidate();
+
+            if (!mDisplayEnabled)
+            {
+                PcWindowShow();
+                mDisplayEnabled = true;
+            }
         }
     }
 

@@ -396,6 +396,10 @@ jobs:
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"
+          release_flags=()
+          if [[ "$RELEASE_TAG" =~ ^v?[0-9]+(\.[0-9]+)*-(alpha|beta|rc|preview|pre|dev|nightly)([.-].*|[0-9].*)?$ ]]; then
+            release_flags+=(--prerelease --latest=false)
+          fi
           if [[ -f "$notes" ]]; then
             heading="$(head -n 1 "$notes")"
             if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
@@ -403,10 +407,12 @@ jobs:
           if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
             if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
+              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes" "${release_flags[@]}"
+            elif (( ${#release_flags[@]} > 0 )); then
+              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" "${release_flags[@]}"
             fi
           elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --verify-tag --title "$title" --notes-file "$notes"
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --verify-tag --title "$title" --notes-file "$notes" "${release_flags[@]}"
           else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --verify-tag --title "$title" --generate-notes
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --verify-tag --title "$title" --generate-notes "${release_flags[@]}"
           fi

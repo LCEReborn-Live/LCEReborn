@@ -18,6 +18,11 @@ Packs you own don't load from the game files. Copy their folders from `content/W
 
 ## Profiles
 
+On Linux, the launcher remembers Live sign-ins through the desktop keyring. Install
+`libsecret-tools` on Debian or Ubuntu to provide `secret-tool`, and unlock the
+keyring for your desktop session. If the keyring is unavailable, the login lasts
+until the launcher closes.
+
 Each profile has its own name, game folder and language, and can turn split screen and the join prompt on or off. Game Log shows the game's output. News combines releases from LCEReborn Live and the original LCEReborn project. When a newer Live release is available, **Update** downloads and opens its Windows installer. Portable copies open the release page so you can download the new archive.
 
 To use a keyboard/mouse and a controller for the same player, edit the profile

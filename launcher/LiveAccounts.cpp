@@ -10,12 +10,37 @@
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#ifdef Q_OS_LINUX
+#include <QProcess>
+#include <QUuid>
+#endif
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <wincrypt.h>
 #endif
 
 namespace {
+#ifdef Q_OS_LINUX
+bool Keyring(const QString& operation, const QString& key, QByteArray& token)
+{
+    QProcess tool;
+    QStringList args{operation};
+    if (operation == "store") args << "--label=LCEReborn Live";
+    args << "application" << "LCEReborn" << "session" << key;
+    tool.start("secret-tool", args);
+    if (!tool.waitForStarted(2000)) return false;
+    if (operation == "store") tool.write(token);
+    tool.closeWriteChannel();
+    if (!tool.waitForFinished(5000)) {
+        tool.kill();
+        tool.waitForFinished();
+        return false;
+    }
+    if (tool.exitStatus() != QProcess::NormalExit || tool.exitCode() != 0) return false;
+    if (operation == "lookup") token = tool.readAllStandardOutput().trimmed();
+    return true;
+}
+#else
 QByteArray Protect(QByteArray bytes, bool decrypt)
 {
 #ifdef Q_OS_WIN
@@ -33,6 +58,7 @@ QByteArray Protect(QByteArray bytes, bool decrypt)
     return {}; // Explicitly session-only on platforms without a secure store.
 #endif
 }
+#endif
 QNetworkRequest Request(const QString& path, const QString& token = {})
 {
     QNetworkRequest request{QUrl("https://api.lcereborn.xyz/v1/" + path)};
@@ -52,7 +78,14 @@ LiveAccounts::LiveAccounts(const QString& path, QObject* parent)
         LiveAccountRecord record;
         record.id = id;
         record.name = settings.value(id + "/name").toString();
+#ifdef Q_OS_LINUX
+        const QString key = settings.value(id + "/keyring").toString();
+        QByteArray token;
+        if (!key.isEmpty() && Keyring("lookup", key, token))
+            record.token = QString::fromUtf8(token);
+#else
         record.token = QString::fromUtf8(Protect(QByteArray::fromBase64(settings.value(id + "/session").toByteArray()), true));
+#endif
         record.persisted = !record.token.isEmpty();
         mRecords.insert(id, record);
     }
@@ -75,12 +108,21 @@ quint32 LiveAccounts::CosmeticSkinId(qint64 userId)
 bool LiveAccounts::Save()
 {
     QSettings settings(mPath, QSettings::IniFormat);
-    settings.clear();
     for (auto& record : mRecords) {
         settings.setValue(record.id + "/name", record.name);
+#ifdef Q_OS_LINUX
+        if (record.token.isEmpty() || record.persisted) continue;
+        const QString field = record.id + "/keyring";
+        const QString key = settings.value(field, QUuid::createUuid().toString(QUuid::WithoutBraces)).toString();
+        QByteArray token = record.token.toUtf8();
+        record.persisted = Keyring("store", key, token);
+        if (record.persisted) settings.setValue(field, key);
+#else
         const QByteArray encrypted = record.token.isEmpty() ? QByteArray() : Protect(record.token.toUtf8(), false);
         record.persisted = !encrypted.isEmpty();
         if (record.persisted) settings.setValue(record.id + "/session", encrypted.toBase64());
+        else settings.remove(record.id + "/session");
+#endif
     }
     settings.sync();
     if (settings.status() != QSettings::NoError) {
@@ -101,7 +143,9 @@ void LiveAccounts::Verify(const QString& id, const QString& token, std::function
         const QString verifiedId = QString::number(user.value("id").toVariant().toLongLong());
         const QString name = user.value("username").toString();
         if (status == 200 && verifiedId.toLongLong() > 0 && !name.isEmpty() && (id.isEmpty() || verifiedId == id)) {
-            mRecords[verifiedId] = {verifiedId, name, token, "Signed in", true, false};
+            const auto* previous = Find(verifiedId);
+            const bool persisted = previous && previous->token == token && previous->persisted;
+            mRecords[verifiedId] = {verifiedId, name, token, "Signed in", true, persisted};
             Save();
             emit Changed();
             if (done) done(verifiedId);
@@ -109,7 +153,7 @@ void LiveAccounts::Verify(const QString& id, const QString& token, std::function
             auto& account = mRecords[id];
             account.ready = false;
             account.status = status == 401 || status == 403 ? "Sign in required" : "Cannot verify session; check connection";
-            if (status == 401 || status == 403) { account.token.clear(); Save(); }
+            if (status == 401 || status == 403) { Expire(id); return; }
             emit Changed();
         }
     });
@@ -183,10 +227,22 @@ void LiveAccounts::SignOut(const QString& id)
 void LiveAccounts::Expire(const QString& id)
 {
     if (!Find(id)) return;
+#ifdef Q_OS_LINUX
+    QSettings settings(mPath, QSettings::IniFormat);
+    const QString field = id + "/keyring";
+    const QString key = settings.value(field).toString();
+    settings.remove(field);
+    QByteArray unused;
+    if (!key.isEmpty()) Keyring("clear", key, unused);
+#endif
+    mRecords[id].persisted = false;
     mRecords[id].token.clear(); mRecords[id].ready = false; mRecords[id].status = "Sign in required";
     Save(); emit Changed();
 }
 void LiveAccounts::Remove(const QString& id)
 {
-    SignOut(id); mRecords.remove(id); Save(); emit Changed();
+    SignOut(id);
+    mRecords.remove(id);
+    QSettings(mPath, QSettings::IniFormat).remove(id);
+    emit Changed();
 }

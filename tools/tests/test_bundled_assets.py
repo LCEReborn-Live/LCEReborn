@@ -57,8 +57,8 @@ class BundledAssetsTest(unittest.TestCase):
                  patch.object(package_pc, 'game_components', return_value=[]), \
                  patch.object(package_pc, 'launcher_components', return_value=[]), \
                  patch.object(package_pc, 'glibc_requirement', return_value='2.35'), \
-                 patch.object(package_pc, 'readme_text', return_value='readme fixture'), \
-                 patch.object(package_pc, 'notices_text', return_value='notices fixture'), \
+                 patch.object(package_pc, 'readme_text', return_value='readme\nfixture\n'), \
+                 patch.object(package_pc, 'notices_text', return_value='notices\r\nfixture\n'), \
                  patch.object(package_pc, 'license_files', return_value=[]):
                 outputs, _ = package_pc.package(str(self.root / 'build'), False, appimage=False)
                 if linux:
@@ -68,6 +68,8 @@ class BundledAssetsTest(unittest.TestCase):
                             self.assertEqual(archive.extractfile(package_pc.TOP + '/' + name).read(), Path(path).read_bytes())
                 else:
                     with zipfile.ZipFile(outputs[0]) as archive:
+                        self.assertEqual(archive.read('README.txt'), b'readme\r\nfixture\r\n')
+                        self.assertEqual(archive.read('third_party/NOTICES.txt'), b'notices\r\nfixture\r\n')
                         for path, name in files:
                             self.assertEqual(archive.read(name), Path(path).read_bytes())
                         manifest = partial_update.parse(archive.read(partial_update.LOCAL_MANIFEST))

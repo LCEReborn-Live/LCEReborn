@@ -625,6 +625,12 @@ def check_names(entries, verified_assets=(), verified_runtime=()):
             raise PackageError("Refusing to package %s: not a program, library, image or text file" % arcname)
 
 
+def windows_zip_payload(content):
+    if isinstance(content, str):
+        return content.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    return content
+
+
 def write_zip(path, entries, date):
     stamp = date.timetuple()[:6]
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -634,9 +640,7 @@ def write_zip(path, entries, date):
             info = zipfile.ZipInfo(arcname, stamp)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
-            if isinstance(content, str):
-                content = content.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
-            archive.writestr(info, content)
+            archive.writestr(info, windows_zip_payload(content))
 
 
 def write_tar(path, entries, date):
@@ -742,6 +746,7 @@ def package(build, allow_dirty, appimage=True):
         tag = os.environ.get("LCE_RELEASE_TAG")
         if tag:
             from partial_update import LOCAL_MANIFEST, from_entries
+            entries = [(name, windows_zip_payload(content)) for name, content in entries]
             entries.append((LOCAL_MANIFEST, from_entries(entries, tag, source["commit"])))
         write_zip(outputs[-1], entries, source["date"])
     print("Wrote %s (%d files)" % (os.path.relpath(outputs[-1], ROOT), len(entries)))

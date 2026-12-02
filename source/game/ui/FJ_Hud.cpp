@@ -839,10 +839,10 @@ void FJ_Hud::InitHud(FJ_Event* event)
         m_resetOnInit = false;
     }
     m_hudY = (int)m_hud->getY();
+    PositionHotbar();
 
     if (m_viewportWidth != -1 && m_viewportHeight != -1)
         getChildByName("Jukebox")->setY(m_safeZoneTop + (getStage()->getStageHeight() - m_viewportHeight));
-    m_hud->setY(m_hudY - m_safeZoneHudBottom);
     SetPlayerLevel(m_playerLevel);
     SetSelectedLabel(L"", false);
     if (m_alphaSet)
@@ -1060,18 +1060,31 @@ bool FJ_Hud::GetHudLoading()
     return m_hudLoading;
 }
 
+void FJ_Hud::PositionHotbar()
+{
+    m_safeZoneHudBottom = m_safeZoneBottom;
+    if (!m_tooltipsEnabled && m_hotBar)
+    {
+        // The selection frame has one transparent texel (three movie units) along its bottom.
+        const float visibleBottom = m_hotBar->getRect(m_hotBar).yMax - 3.0f;
+        const float barBottom = m_hotBar->getY() + visibleBottom * m_hotBar->getScaleY();
+        m_safeZoneHudBottom = Math::round(m_hudY + barBottom * m_hud->getScaleY() - getStage()->getStageHeight());
+    }
+    m_hud->setY(m_hudY - m_safeZoneHudBottom);
+}
+
 void FJ_Hud::SetSafeZone(int top, int bottom, int left, int right)
 {
     m_safeZoneTop = top;
     m_safeZoneBottom = bottom;
     m_safeZoneLeft = left;
     m_safeZoneRight = right;
-    m_safeZoneHudBottom = m_tooltipsEnabled ? bottom : bottom - m_tooltipHeight;
+    m_safeZoneHudBottom = bottom;
     if (!m_hudLoading)
     {
+        PositionHotbar();
         if (m_viewportWidth != -1 && m_viewportHeight != -1)
             getChildByName("Jukebox")->setY(m_safeZoneTop + (getStage()->getStageHeight() - m_viewportHeight));
-        m_hud->setY(m_hudY - m_safeZoneHudBottom);
         SetupOffhandSlot();
     }
 

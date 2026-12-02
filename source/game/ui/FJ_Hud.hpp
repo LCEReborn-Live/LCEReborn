@@ -58,6 +58,7 @@ public:
     void ShowAnimatedSplash(const std::wstring& label, bool visible);
     void UpdateOffsets(FJ_Event* event);
     static void _UpdateOffsets(FJ_FuiNode* node, FJ_Event* event);
+    void PositionHotbar();
     void InitHud(FJ_Event* event);
     static void _InitHud(FJ_FuiNode* node, FJ_Event* event);
     void LoadHud(int hudSize);

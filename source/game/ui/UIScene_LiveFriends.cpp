@@ -137,6 +137,20 @@ bool Contains(const fuiRect& bounds, float x, float y)
     return x >= bounds.xMin && x < bounds.xMax && y >= bounds.yMin && y < bounds.yMax;
 }
 
+struct FriendsStageFit
+{
+    float scale;
+    float x;
+    float y;
+};
+
+FriendsStageFit FitFriendsStage(int stageWidth, int stageHeight, int width, int height)
+{
+    const float scale = std::min(1.0f, std::min(static_cast<float>(width) / stageWidth,
+                                               static_cast<float>(height) / stageHeight));
+    return {scale, (width - stageWidth * scale) * 0.5f, (height - stageHeight * scale) * 0.5f};
+}
+
 std::string ReadLiveText(const wchar_t* name)
 {
     std::vector<unsigned char> bytes;
@@ -241,6 +255,29 @@ void UIScene_LiveFriends::tick()
     PollLive();
 }
 
+void UIScene_LiveFriends::render(int width, int height, C4JRender::eViewportType viewport)
+{
+    if (viewport == C4JRender::eViewportType_FullScreen)
+    {
+        UIScene::render(width, height, viewport);
+        return;
+    }
+    if (!m_movie || m_reloading || !m_hasTicked || width <= 0 || height <= 0 ||
+        m_stageWidth <= 0 || m_stageHeight <= 0)
+        return;
+
+    const auto fit = FitFriendsStage(m_stageWidth, m_stageHeight, width, height);
+    fuiRenderNode* root = m_movie->getRootNode();
+    const fuiMatrix original = root->getLocalMatrix();
+    // Apply the fit inside FUI so the list's scroll scissor uses the same transform.
+    const fuiMatrix transform = {fit.scale, 0.0f, 0.0f, fit.scale, fit.x, fit.y};
+    fuiMatrix fitted;
+    fuiMatrix::mul(original, transform, fitted);
+    root->setLocalMatrix(fitted);
+    UIScene::render(width, height, viewport);
+    root->setLocalMatrix(original);
+}
+
 bool UIScene_LiveFriends::handlesPointer()
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
@@ -260,14 +297,26 @@ bool UIScene_LiveFriends::HandleMouseInput()
     if (!g_pInput->GetMenuPointer(m_playerId, &pointerX, &pointerY))
         return false;
 
+    const unsigned int clicks = g_pInput->ConsumeMenuClicks(m_playerId);
+    const auto viewport = m_layer->getViewport();
     int offsetX = 0, offsetY = 0;
-    gConsoleUIController.GetViewportTouchOffset(m_layer->getViewport(), &offsetX, &offsetY);
-    const float x = pointerX * gConsoleUIController.getScreenWidth() / 1280.0f - offsetX;
-    const float y = pointerY * gConsoleUIController.getScreenHeight() / 720.0f - offsetY;
+    gConsoleUIController.GetViewportTouchOffset(viewport, &offsetX, &offsetY);
+    float x = pointerX * gConsoleUIController.getScreenWidth() / 1280.0f - offsetX;
+    float y = pointerY * gConsoleUIController.getScreenHeight() / 720.0f - offsetY;
+    if (viewport != C4JRender::eViewportType_FullScreen)
+    {
+        int width = 0, height = 0;
+        m_layer->getRenderDimensions(width, height);
+        if (width <= 0 || height <= 0 || m_stageWidth <= 0 || m_stageHeight <= 0 ||
+            x < 0.0f || y < 0.0f || x >= width || y >= height)
+            return false;
+        const auto fit = FitFriendsStage(m_stageWidth, m_stageHeight, width, height);
+        x = (x - fit.x) / fit.scale;
+        y = (y - fit.y) / fit.scale;
+    }
     const bool moved = x != m_lastPointerX || y != m_lastPointerY;
     m_lastPointerX = x;
     m_lastPointerY = y;
-    const unsigned int clicks = g_pInput->ConsumeMenuClicks(m_playerId);
     if ((clicks & C_4JInput::EPcMenuClick_Secondary) != 0)
     {
         navigateBack();
@@ -708,6 +757,7 @@ bool UIScene_LiveFriends::ReadSocial()
     const bool avatarsChanged = false;
 #endif
     if (!avatarsChanged && m_haveSnapshot && snapshot == m_snapshot) return false;
+    std::vector<Entry> previousFriends;
     for (int tab = 0; tab < eTab_Count; ++tab)
     {
         const unsigned int selected = m_lists[tab].getCurrentSelection();
@@ -715,7 +765,10 @@ bool UIScene_LiveFriends::ReadSocial()
         const unsigned int entryIndex = hasAddRow && selected > 0 ? selected - 1 : selected;
         m_selectedIds[tab] = !(hasAddRow && selected == 0) && entryIndex < m_entries[tab].size()
             ? m_entries[tab][entryIndex].id : 0;
-        m_entries[tab].clear();
+        if (m_inviteMode && tab == eTab_Friends)
+            previousFriends.swap(m_entries[tab]);
+        else
+            m_entries[tab].clear();
     }
     m_haveSnapshot = true;
     m_snapshot = snapshot;
@@ -742,7 +795,19 @@ bool UIScene_LiveFriends::ReadSocial()
         else if (entry.kind == 'R' || entry.kind == 'S') m_entries[eTab_Requests].push_back(entry);
         else if (entry.kind == 'I') m_entries[eTab_Invites].push_back(entry);
     }
-    return true;
+    if (!m_inviteMode || avatarsChanged) return true;
+
+    // Presence and invitation updates can leave every visible row unchanged.
+    const auto& friends = m_entries[eTab_Friends];
+    if (friends.size() != previousFriends.size()) return true;
+    for (size_t i = 0; i < friends.size(); ++i)
+    {
+        const Entry& before = previousFriends[i];
+        const Entry& after = friends[i];
+        if (before.id != after.id || before.revision != after.revision || EntryLabel(before) != EntryLabel(after))
+            return true;
+    }
+    return false;
 }
 
 void UIScene_LiveFriends::PollLive()
@@ -892,6 +957,7 @@ void UIScene_LiveFriends::PopulateLists()
     if (m_movie == NULL) return;
     for (int tab = 0; tab < eTab_Count; ++tab)
     {
+        if (m_inviteMode && tab != eTab_Friends) continue;
         m_lists[tab].clearList();
         if (tab == eTab_Friends && !m_inviteMode)
             m_lists[tab].AddNewItem(L"+  Add Friend", 0, std::wstring());
@@ -1154,8 +1220,7 @@ void UIScene_LiveFriends::handleInput(int playerId, int action, bool repeat, boo
     }
     else if (action == EControllerActions_MenuStart)
     {
-        ReadSocial();
-        PopulateLists();
+        if (ReadSocial()) PopulateLists();
         handled = true;
     }
     else if (action == EControllerActions_MenuX && (m_tab == eTab_Requests || m_tab == eTab_Invites))

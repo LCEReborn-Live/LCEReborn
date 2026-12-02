@@ -23,6 +23,7 @@ public:
     virtual unsigned int mapElementsAndNames();
     virtual int getSceneType();
     virtual void tick();
+    void render(int width, int height, C4JRender::eViewportType viewport) override;
     virtual bool handlesPointer();
     virtual void customDraw(const char* name, fuiRect* rect);
     virtual void handleInput(int playerId, int action, bool repeat, bool pressed, bool released, bool& handled);

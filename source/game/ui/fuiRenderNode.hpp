@@ -69,6 +69,12 @@ public:
     virtual float getHeight();
     virtual void getParentSpaceBounds(fuiRect*);
     virtual void generateGlobalMatrix();
+    const fuiMatrix& getLocalMatrix() const { return m_localMatrix; }
+    void setLocalMatrix(const fuiMatrix& matrix)
+    {
+        m_localMatrix = matrix;
+        generateGlobalMatrix();
+    }
     void disableCtor();
     void pushMatrix(fuiMatrix&);
     void setScrollRectViewport();

@@ -100,6 +100,10 @@ def build_bundle(rpx, update, files):
     meta.add(wuhb.file_bytes("meta.ini", wuhb.meta_ini(LONG_NAME, SHORT_NAME, AUTHOR)))
     content = root.add(wuhb.Dir("content"))
     files = dict(files)
+    for name in ("TexturePack.pck", "Data/x16Data.pck"):
+        relative = "WiiU/DLC/Old_Textures/" + name
+        if relative not in files:
+            files["packs/Old_Textures/" + name] = os.path.join(ROOT, "assets", relative)
     for relative in ("resources/pc/experimental/shield_base_1_14.png",
                      "resources/pc/experimental/shield_icon.png"):
         files[relative.replace("resources/pc/", "resources/", 1)] = os.path.join(ROOT, relative)

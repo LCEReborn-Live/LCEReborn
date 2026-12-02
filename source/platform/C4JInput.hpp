@@ -150,7 +150,7 @@ public:
     virtual bool MenuPointerHeld(int pad) = 0;
     virtual bool ConsumeCreativeCraftingPress(int pad) = 0;
     virtual bool DropIncludesStack(int pad) = 0;
-    virtual bool PickBlockIncludesData(int pad) = 0;
+    virtual bool ConsumePickBlock(int pad, bool& includeData) = 0;
     virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll, ContainerPointerEvent::Phase* preset) = 0;
     virtual bool GetMenuPointer(int pad, float* x, float* y) = 0;
     virtual int ConsumeMenuWheel(int pad) = 0;

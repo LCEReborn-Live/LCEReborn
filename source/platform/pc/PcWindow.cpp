@@ -228,15 +228,22 @@ void PcWindowSwap()
     }
 }
 
+bool PcWindowIsMinimized()
+{
+#if LCE_PLATFORM_SWITCH
+    return false;
+#else
+    return sWindow != NULL && (SDL_GetWindowFlags(sWindow) & SDL_WINDOW_MINIMIZED) != 0;
+#endif
+}
+
 void PcWindowGetDrawableSize(int* width, int* height)
 {
     int drawableWidth = 0;
     int drawableHeight = 0;
 
-    if (sWindow != NULL)
-    {
+    if (sWindow != NULL && !PcWindowIsMinimized())
         SDL_GetWindowSizeInPixels(sWindow, &drawableWidth, &drawableHeight);
-    }
 
     *width = drawableWidth;
     *height = drawableHeight;

@@ -3,9 +3,11 @@ function(lce_switch_romfs target)
   set(resources "${PROJECT_SOURCE_DIR}/resources/pc")
   set(platform_skin "${PROJECT_SOURCE_DIR}/resources/switch/skinSwitch.fui")
   set(packs "${PROJECT_SOURCE_DIR}/packs")
+  set(old_textures "${PROJECT_SOURCE_DIR}/assets/WiiU/DLC/Old_Textures")
   set(license "${PROJECT_SOURCE_DIR}/tools/build/third_party/bearssl-LICENSE.txt")
   set(copy_game_assets "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/copy-game-assets.cmake")
   set(sources "${resources}/*" "${packs}/*" "${license}" "${platform_skin}")
+  list(APPEND sources "${old_textures}/TexturePack.pck" "${old_textures}/Data/x16Data.pck")
   if(IS_DIRECTORY "${packs}")
     set(copy_packs COMMAND "${CMAKE_COMMAND}" -E copy_directory "${packs}" "${folder}/packs")
   endif()
@@ -35,6 +37,7 @@ function(lce_switch_romfs target)
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${resources}" "${folder}/resources"
     COMMAND "${CMAKE_COMMAND}" -E copy "${platform_skin}" "${folder}/resources/ui/skinSwitch.fui"
     ${copy_packs}
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${old_textures}" "${folder}/packs/Old_Textures"
     COMMAND "${CMAKE_COMMAND}" -E copy "${license}" "${folder}/"
     ${copy_assets}
     COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"

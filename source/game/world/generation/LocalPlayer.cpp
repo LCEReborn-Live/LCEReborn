@@ -808,11 +808,13 @@ void LocalPlayer::aiStep()
         }
     }
 
-    bool stopForDirection = true;
-    if (mInput->mMoveForward >= 0.8f && std::fabs(mInput->getMoveVector()->x) <= 0.8f && foodAllowsSprinting)
-        stopForDirection = false;
-
-    bool keepSprintForInput = mInput->mMoveForward >= 0.8f && foodAllowsSprinting;
+    const bool keepSprintForInput = mInput->mMoveForward >= 0.8f && foodAllowsSprinting;
+    bool allowsSprintWhileStrafing = std::fabs(mInput->mMoveStrafe) <= 0.8f;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    // Keyboard movement uses full axis values even when moving diagonally.
+    allowsSprintWhileStrafing = g_pInput->UsesKeyboard(mUserIndex) || allowsSprintWhileStrafing;
+#endif
+    const bool stopForDirection = !keepSprintForInput || !allowsSprintWhileStrafing;
     if (isSprinting() && mOnGround && stopForDirection)
         setSprinting(false);
 

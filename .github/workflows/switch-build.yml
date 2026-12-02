@@ -2,6 +2,19 @@ name: Nintendo Switch build
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to receive the Switch builds (optional)
+        type: string
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Published release tag to receive the Switch builds
+        required: true
+        type: string
+    secrets:
+      SWITCH_ASSETS_URL:
+        required: false
   push:
     branches: [nintendo-switch-port]
   pull_request:
@@ -24,9 +37,12 @@ jobs:
     runs-on: ubuntu-24.04
     container: devkitpro/devkita64:20251231
     timeout-minutes: 60
+    outputs:
+      full_ready: ${{ steps.full-nro.outputs.ready }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
           persist-credentials: false
       - name: Install build tools
         run: |
@@ -99,6 +115,7 @@ jobs:
           path: build/switch-package/LCEReborn/LCEReborn.nro
           archive: false
           if-no-files-found: error
+
       - name: Build the complete single-file Switch client
         id: full-nro
         if: github.event_name != 'pull_request'
@@ -149,3 +166,36 @@ jobs:
           path: build/switch/LCEReborn-Full.nro
           archive: false
           if-no-files-found: error
+
+  publish:
+    if: inputs.release_tag != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the standalone Switch NRO
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn.nro
+          path: switch-standalone
+      - name: Download the full Switch NRO
+        if: needs.build.outputs.full_ready == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Full.nro
+          path: switch-full
+      - name: Attach Switch builds to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --json tagName >/dev/null
+          assets=("switch-standalone/LCEReborn.nro#Nintendo Switch NRO (requires prepared game content)")
+          if [[ -f switch-full/LCEReborn-Full.nro ]]; then
+            assets+=("switch-full/LCEReborn-Full.nro#Nintendo Switch NRO with game assets")
+          fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber

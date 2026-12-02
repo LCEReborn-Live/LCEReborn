@@ -9,6 +9,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -35,7 +36,8 @@ def main():
     out.mkdir(exist_ok=True)
     ninja = (build / "build.ninja").read_text()
     cache = (build / "CMakeCache.txt").read_text()
-    compiler = Path(re.search(r"^CMAKE_CXX_COMPILER:[^=]+=(.+)$", cache, re.M).group(1))
+    configured = re.search(r"^CMAKE_CXX_COMPILER:[^=]+=(.+)$", cache, re.M).group(1)
+    compiler = Path(shutil.which(configured) or configured)
 
     def run(command, log):
         result = subprocess.run(command, cwd=build, capture_output=True, text=True)
@@ -68,8 +70,12 @@ def main():
     objects = block.splitlines()[0].split("Release ", 1)[1].split(" |", 1)[0]
     libraries = re.search(r"^  LINK_LIBRARIES = (.+)$", block, re.M).group(1)
     link_flags = re.search(r"^  LINK_FLAGS = (.+)$", block, re.M).group(1)
-    tools = next(parent for parent in compiler.parents if parent.name == "Tools")
-    msvc = sorted((tools / "MSVC").iterdir())[-1] / "lib/x64"
+    vc_tools = os.environ.get("VCToolsInstallDir")
+    if vc_tools:
+        msvc = Path(vc_tools) / "lib/x64"
+    else:
+        tools = next(parent for parent in compiler.parents if parent.name.lower() == "tools")
+        msvc = sorted((tools / "MSVC").iterdir())[-1] / "lib/x64"
     sdk_root = Path(os.environ.get("WindowsSdkDir", str(Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10")))
     sdk = sorted((sdk_root / "Lib").iterdir())[-1]
     response = objects.replace(key, '"' + str(obj) + '"') + " " + libraries + " " + link_flags

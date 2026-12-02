@@ -425,3 +425,19 @@ jobs:
     uses: ./.github/workflows/release-banner.yml
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
+
+  wiiu-release-candidate:
+    if: contains(inputs.release_tag || github.ref_name, '-rc.')
+    needs: release
+    uses: ./.github/workflows/wiiu-build.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
+
+  switch-release-candidate:
+    if: contains(inputs.release_tag || github.ref_name, '-rc.')
+    needs: release
+    uses: ./.github/workflows/switch-build.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
+    secrets:
+      SWITCH_ASSETS_URL: ${{ secrets.SWITCH_ASSETS_URL }}

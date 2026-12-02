@@ -489,6 +489,24 @@ void PcKeyboardMouse::ReleaseInput(int input)
     mInputDown[input] = false;
 }
 
+void PcKeyboardMouse::QueuePickBlock(int input, bool includeData)
+{
+    if (GameBindingMatches(EControllerActions_PickBlock, input) && !mInputDown[input])
+    {
+        mPickBlockPending = true;
+        mPickBlockData = includeData;
+    }
+}
+
+bool PcKeyboardMouse::ConsumePickBlock(bool& includeData)
+{
+    if (!mPickBlockPending)
+        return false;
+    mPickBlockPending = false;
+    includeData = mPickBlockData;
+    return true;
+}
+
 void PcKeyboardMouse::BeginCapture()
 {
     mCapturing = true;
@@ -683,8 +701,7 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
         {
             const bool control = (event.key.mod & SDL_KMOD_CTRL) != 0
                                  || mInputDown[SDL_SCANCODE_LCTRL] || mInputDown[SDL_SCANCODE_RCTRL];
-            if (GameBindingMatches(EControllerActions_PickBlock, event.key.scancode))
-                mPickBlockData = control;
+            QueuePickBlock(event.key.scancode, control);
             if (GameBindingMatches(EControllerActions_Drop, event.key.scancode))
                 mDropStack = control;
         }
@@ -747,8 +764,7 @@ void PcKeyboardMouse::HandleEvent(const SDL_Event& event, EPcInputContext contex
             if (context == EPcInputContext_Game)
             {
                 const bool control = mInputDown[SDL_SCANCODE_LCTRL] || mInputDown[SDL_SCANCODE_RCTRL];
-                if (GameBindingMatches(EControllerActions_PickBlock, input))
-                    mPickBlockData = control;
+                QueuePickBlock(input, control);
                 if (GameBindingMatches(EControllerActions_Drop, input))
                     mDropStack = control;
             }
@@ -863,6 +879,7 @@ void PcKeyboardMouse::Update(EPcInputContext context, float initialRepeatDelay, 
                   - (mActions[EControllerActions_MoveLeft].down ? 1.0f : 0.0f);
     if (context != EPcInputContext_Game)
     {
+        mPickBlockPending = false;
         forward = 0.0f;
         right = 0.0f;
     }
@@ -903,6 +920,7 @@ void PcKeyboardMouse::ReleaseAll()
         mInputDown[input] = false;
         mInputPressed[input] = false;
     }
+    mPickBlockPending = false;
     DiscardRelativeInput();
 }
 
@@ -1023,7 +1041,6 @@ void PcKeyboardMouse::DiscardRelativeInput()
     mDeferredCreativeCrafting = -1;
     mUsedCreativeHotbarModifier = false;
     mCreativeCraftingPressed = false;
-    mPickBlockData = false;
     mDropStack = false;
     mLookX = 0.0f;
     mLookY = 0.0f;

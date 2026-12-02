@@ -88,7 +88,7 @@ public:
     virtual bool MenuPointerHeld(int pad);
     virtual bool ConsumeCreativeCraftingPress(int pad);
     virtual bool DropIncludesStack(int pad);
-    virtual bool PickBlockIncludesData(int pad);
+    virtual bool ConsumePickBlock(int pad, bool& includeData);
     virtual bool ConsumeHotbarInput(int pad, int* slot, int* scroll, ContainerPointerEvent::Phase* preset);
     virtual bool GetMenuPointer(int pad, float* x, float* y);
     virtual int ConsumeMenuWheel(int pad);

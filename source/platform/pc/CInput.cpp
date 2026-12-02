@@ -2060,9 +2060,11 @@ bool CInput::DropIncludesStack(int pad)
     return pad == KeyboardPlayer() && keyboardMouse.DropIncludesStack();
 }
 
-bool CInput::PickBlockIncludesData(int pad)
+bool CInput::ConsumePickBlock(int pad, bool& includeData)
 {
-    return pad == KeyboardPlayer() && keyboardMouse.PickBlockIncludesData();
+    return pad == KeyboardPlayer() && keyboardMouse.ConsumePickBlock(includeData)
+           && windowFocused && !textCapture && keyboardState == EKeyboardState_Idle
+           && errorViewerState == EErrorViewerState_None && !IsKeyboardInMenu();
 }
 
 bool CInput::ConsumeHotbarInput(int pad, int* slot, int* scroll, ContainerPointerEvent::Phase* preset)

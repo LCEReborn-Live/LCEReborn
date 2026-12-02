@@ -21,6 +21,7 @@ class BundledAssetsTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.assets = self.root / 'assets'
         for name in ('Common/Media/MediaWiiU.arc', 'Common/Media/MediaOrbis.arc', 'music/song.binka',
+                     'WiiU/DLC/Old_Textures/TexturePack.pck', 'WiiU/DLC/Old_Textures/Data/x16Data.pck',
                      'WiiU/Sound/Minecraft.msscmp', 'custom-villages/outpost/watchtower.nbt'):
             path = self.assets / name
             path.parent.mkdir(parents=True, exist_ok=True)

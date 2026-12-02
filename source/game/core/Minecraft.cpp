@@ -57,6 +57,7 @@
 #include "game/network/ServerboundPlayerActionPacket.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include "platform/pc/PcCreativeHotbars.hpp"
+#include "platform/pc/PcWindow.hpp"
 #endif
 #include "game/core/DefaultVertexFormat.hpp"
 #include "game/core/DispenserBootstrap.hpp"
@@ -1774,10 +1775,11 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 const bool worldInput = !gConsoleUIController.GetMenuDisplayed(playerIdx) && !mPlayer->isSpectator();
                 if (keyboard)
                 {
-                    pickBlock = worldInput && !mPlayer->isUsingItem()
-                                && g_pInput->ButtonPressed(playerIdx, EControllerActions_PickBlock, 0);
+                    bool includeData = false;
+                    pickBlock = g_pInput->ConsumePickBlock(playerIdx, includeData)
+                                && worldInput && !mPlayer->isUsingItem();
                     if (pickBlock)
-                        mPlayer->pickBlock(false, g_pInput->PickBlockIncludesData(playerIdx));
+                        mPlayer->pickBlock(false, includeData);
                 }
                 else
 #endif
@@ -2732,9 +2734,17 @@ void Minecraft::run_middle()
     mSoundEngine->tick(reinterpret_cast<boost::shared_ptr<Mob>*>(mLocalPlayers), mTimer->renderPartialTicks);
     PIXEndNamedEvent();
 
-    PIXBeginNamedEvent(0.0f, "Light update");
-    GlStateManager::enableTexture();
-    PIXEndNamedEvent();
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const bool renderFrame = !PcWindowIsMinimized();
+#else
+    const bool renderFrame = true;
+#endif
+    if (renderFrame)
+    {
+        PIXBeginNamedEvent(0.0f, "Light update");
+        GlStateManager::enableTexture();
+        PIXEndNamedEvent();
+    }
 
     for (int i = 0; i < 4; ++i)
     {
@@ -2747,7 +2757,7 @@ void Minecraft::run_middle()
             cameraController->update((float)mTimer->elapsedTicks + mTimer->renderPartialTicks);
     }
 
-    if (!mNoRender)
+    if (renderFrame && !mNoRender)
     {
         int primary = gProfile->GetPrimaryPad();
         bool clearScreen = true;
@@ -2783,16 +2793,17 @@ void Minecraft::run_middle()
         gRenderer->StateSetViewport(C4JRender::eViewportType_FullScreen);
     }
 
-    GlStateManager::flush();
-
-    if (mOptions->mShowInfoBars)
-        renderInfoBars();
-    if (mOptions->mShowChunkInfoMap)
-        renderChunkInfoMap();
-
-    if (mOptions->mRenderDebug != 0)
-        CGameNetworkManager::sInstance.renderQueueMeter();
-    else
+    if (renderFrame)
+    {
+        GlStateManager::flush();
+        if (mOptions->mShowInfoBars)
+            renderInfoBars();
+        if (mOptions->mShowChunkInfoMap)
+            renderChunkInfoMap();
+        if (mOptions->mRenderDebug != 0)
+            CGameNetworkManager::sInstance.renderQueueMeter();
+    }
+    if (!renderFrame || mOptions->mRenderDebug == 0)
         mLastRenderTime = System::processTimeInNanoSecs();
 
     PIXBeginNamedEvent(0.0f, "Sleeping");

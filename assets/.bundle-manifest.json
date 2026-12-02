@@ -4617,6 +4617,14 @@
       "bytes": 852777,
       "sha256": "c536ed8abf9fade70d9b50d6972c170d12de456fe420825973a3192bf8c8ce45"
     },
+    "WiiU/DLC/Old_Textures/Data/x16Data.pck": {
+      "bytes": 896644,
+      "sha256": "fab34fa1647f95172f02386cc8318152b01a0bfc557ab8e2e2277dce7bae4548"
+    },
+    "WiiU/DLC/Old_Textures/TexturePack.pck": {
+      "bytes": 21063,
+      "sha256": "0efaaccf1283039f4a8193711026496e6e85248d0e97470b48fecd00d462f894"
+    },
     "WiiU/DLC/Pattern Texture Pack/Data/media.arc": {
       "bytes": 2012081,
       "sha256": "f9764f914bc69af454420f325f65e74188afbe05caeb4222a1f5e68cf4c34126"

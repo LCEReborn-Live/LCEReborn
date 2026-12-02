@@ -6,6 +6,12 @@ on:
       release_tag:
         description: Existing release tag to receive the experimental Wii U builds (optional)
         type: string
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Published release tag to receive the Wii U builds
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -22,6 +28,7 @@ jobs:
       - name: Check out source and FFL
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
           submodules: recursive
           persist-credentials: false
 

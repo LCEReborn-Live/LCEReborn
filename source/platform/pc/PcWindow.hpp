@@ -9,6 +9,7 @@ bool PcWindowCreate(int width, int height);
 void PcWindowDestroy();
 void PcWindowShow();
 void PcWindowSwap();
+bool PcWindowIsMinimized();
 void PcWindowGetDrawableSize(int* width, int* height);
 void* PcWindowGetProcAddress(const char* name);
 void PcPumpEvents();

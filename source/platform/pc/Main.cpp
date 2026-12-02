@@ -234,7 +234,9 @@ int main(int argc, char** argv)
         C4JThreadImpl::ReapFinishedThreads();
 #endif
         PcPumpEvents();
+        const bool renderFrame = !PcWindowIsMinimized();
         InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_Frame);
+        // Drain pending resource operations while the window is minimized too.
         gRenderer->StartFrame();
         gApp.UpdateTime();
         PIXBeginNamedEvent(timingColour, "Input manager tick");
@@ -281,12 +283,15 @@ int main(int argc, char** argv)
         InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_UITick);
         gConsoleUIController.tick();
         InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_UITick);
-        gRenderer->ResetRenderState();
-        InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_UIRender);
-        gRenderer->SetLayout(Renderer::ELayout_Interface);
-        gConsoleUIController.render();
-        gRenderer->SetLayout(Renderer::ELayout_Screen);
-        InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_UIRender);
+        if (renderFrame)
+        {
+            gRenderer->ResetRenderState();
+            InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_UIRender);
+            gRenderer->SetLayout(Renderer::ELayout_Interface);
+            gConsoleUIController.render();
+            gRenderer->SetLayout(Renderer::ELayout_Screen);
+            InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_UIRender);
+        }
         InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_Frame);
         PIXBeginNamedEvent(timingColour, "Frame present");
 #if LCE_PLATFORM_SWITCH
@@ -330,6 +335,8 @@ int main(int argc, char** argv)
         PcFrameCaptureTick();
 #endif
         Vec3::resetPool();
+        if (!renderFrame)
+            SDL_Delay(10);
 #if LCE_PLATFORM_SWITCH
         if (playing)
             SwitchRecordFrame(System::processTimeInNanoSecs() - frameStart, presentNs);

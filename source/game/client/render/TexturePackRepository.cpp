@@ -195,6 +195,13 @@ TexturePack* TexturePackRepository::addTexturePackFromDLC(DLCPack* dlcPack, unsi
             m_allTexturePacks->push_back(texturePack);
             m_texturePacksById[id] = texturePack;
         }
+        const auto second = m_allTexturePacks->begin() + 1;
+        const auto end = m_allTexturePacks->end();
+        const auto oldTextures = std::find_if(second, end, [](TexturePack* pack) {
+            return pack->getName() == L"Old Textures";
+        });
+        if (oldTextures != end)
+            std::rotate(second, oldTextures, oldTextures + 1);
     }
     return texturePack;
 }

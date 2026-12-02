@@ -41,6 +41,7 @@ qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   ProfilePopup.cpp
   Profiles.cpp
   ProfilesTab.cpp
+  ReleaseNotes.cpp
   SetupPage.cpp
   Skins.cpp
   Theme.cpp
@@ -79,6 +80,13 @@ endif()
 option(LCE_BUILD_GAME_DOWNLOAD_TESTS "Build the isolated game download/import integration check" OFF)
 option(LCE_BUILD_LIVE_UI_TESTS "Build isolated Live profile card rendering checks" OFF)
 option(LCE_BUILD_PROFILE_TESTS "Build launcher profile/account regression checks" OFF)
+option(LCE_BUILD_RELEASE_NOTES_TESTS "Build launcher release notes rendering checks" OFF)
+if(LCE_BUILD_RELEASE_NOTES_TESTS)
+  add_executable(LCERebornReleaseNotesTest "${CMAKE_SOURCE_DIR}/tools/tests/release_notes_test.cpp" ReleaseNotes.cpp)
+  target_link_libraries(LCERebornReleaseNotesTest PRIVATE Qt6::Gui)
+  set_target_properties(LCERebornReleaseNotesTest PROPERTIES
+    CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
 if(LCE_BUILD_PROFILE_TESTS)
   add_executable(LCERebornProfileAccountsTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_accounts_test.cpp"
     Profiles.cpp LiveAccounts.cpp ProfileDialog.cpp Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)

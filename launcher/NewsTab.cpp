@@ -18,11 +18,10 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QDir>
-#include <QTextBlock>
 #include <QTextBrowser>
-#include <QTextCursor>
 #include <QXmlStreamReader>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -30,6 +29,7 @@
 #include "BlockIcons.hpp"
 #include "BuildVersion.hpp"
 #include "LauncherPaths.hpp"
+#include "ReleaseNotes.hpp"
 #include "UpdateCheck.hpp"
 #include "Widgets.hpp"
 
@@ -39,16 +39,18 @@ const char* const kLiveReleasesUrl = "https://github.com/LCEReborn-Live/LCERebor
 const char* const kUpstreamReleasesUrl = "https://github.com/LCEReborn/LCEReborn/releases.atom";
 const char* const kLiveRepositoryUrl = "https://github.com/LCEReborn-Live/LCEReborn";
 const char* const kUpstreamRepositoryUrl = "https://github.com/LCEReborn/LCEReborn";
-const int kTagRole = Qt::UserRole + 1;
 const int kTitleRole = Qt::UserRole + 2;
 const int kUrlRole = Qt::UserRole + 3;
 const int kPublishedRole = Qt::UserRole + 4;
 const int kBodyRole = Qt::UserRole + 5;
 const int kPrereleaseRole = Qt::UserRole + 6;
 const int kRepositoryRole = Qt::UserRole + 7;
+const int kHtmlBodyRole = Qt::UserRole + 8;
+const int kCoverRole = Qt::UserRole + 9;
 const int kLiveFeed = 1;
 const int kUpstreamFeed = 2;
 const int kBlockSize = 40;
+const int kMaxVisibleImages = 12;
 
 QString NewsCachePath(const QString& fileName)
 {
@@ -80,25 +82,11 @@ QString HowLongAgo(const QDateTime& published)
     return QLocale().toString(published.toLocalTime().date(), "d MMMM yyyy");
 }
 
-void UseGameText(QTextDocument* document)
+QImage ReleaseThumbnail(const QImage& image)
 {
-    for (QTextBlock block = document->begin(); block.isValid(); block = block.next())
-    {
-        QTextCursor cursor(block);
-        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        QTextCharFormat format;
-        format.setFontWeight(QFont::Normal);
-        format.setProperty(QTextFormat::FontSizeAdjustment, 0);
-        format.setProperty(QTextFormat::FontPixelSize, block.blockFormat().headingLevel() > 0 ? 20 : 18);
-        cursor.mergeCharFormat(format);
-        if (block.blockFormat().headingLevel() > 0)
-        {
-            QTextBlockFormat spacing = block.blockFormat();
-            spacing.setTopMargin(10);
-            spacing.setBottomMargin(4);
-            cursor.setBlockFormat(spacing);
-        }
-    }
+    const int side = qMin(image.width(), image.height());
+    return image.copy((image.width() - side) / 2, (image.height() - side) / 2, side, side)
+        .scaled(kBlockSize, kBlockSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 }
 
@@ -161,9 +149,21 @@ NewsTab::NewsTab(QWidget* parent)
     mTitle->setWordWrap(true);
     mDate->setObjectName("NewsDate");
     mBody->setObjectName("NewsBody");
-    mBody->setOpenExternalLinks(true);
+    mBody->setOpenLinks(false);
     mBody->setFrameShape(QFrame::NoFrame);
-    mBody->document()->setDocumentMargin(0);
+    connect(mBody, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) {
+        const QUrl base = mBody->document()->baseUrl();
+        const QUrl url = base.resolved(link);
+        if (url.hasFragment() && url.adjusted(QUrl::RemoveFragment) == base.adjusted(QUrl::RemoveFragment))
+        {
+            const QString fragment = url.fragment();
+            mBody->scrollToAnchor(fragment);
+            if (!fragment.startsWith("user-content-"))
+                mBody->scrollToAnchor("user-content-" + fragment);
+        }
+        else if (url.scheme() == "https" || url.scheme() == "http" || url.scheme() == "mailto")
+            QDesktopServices::openUrl(url);
+    });
 
     auto* notesWell = new GameWell(this);
     auto* notesLayout = new QVBoxLayout(notesWell);
@@ -181,13 +181,13 @@ NewsTab::NewsTab(QWidget* parent)
     layout->addWidget(notesWell, 1);
 
     connect(mReleases, &QListWidget::currentRowChanged, this, &NewsTab::ShowSelected);
-    connect(mNetwork, &QNetworkAccessManager::finished, this, &NewsTab::OnReply);
     QMetaObject::invokeMethod(this, &NewsTab::Refresh, Qt::QueuedConnection);
 }
 
 void NewsTab::Refresh()
 {
     mWarnings.clear();
+    mFailedImages.clear();
     QFile liveCache(NewsCachePath("launcher_news_live.json"));
     if (liveCache.open(QIODevice::ReadOnly)) ParseReleases(liveCache.readAll(), &mLiveReleases, true);
     QFile upstreamCache(NewsCachePath("launcher_news_upstream.json"));
@@ -200,7 +200,8 @@ void NewsTab::Refresh()
         request.setRawHeader("User-Agent", "LCEReborn-Launcher");
         request.setTransferTimeout(10000);
         request.setAttribute(QNetworkRequest::User, feed);
-        mNetwork->get(request);
+        auto* reply = mNetwork->get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply] { OnReply(reply); });
     };
     requestFeed(kLiveReleasesUrl, kLiveFeed);
     requestFeed(kUpstreamReleasesUrl, kUpstreamFeed);
@@ -236,6 +237,56 @@ void NewsTab::OnReply(QNetworkReply* reply)
     RenderReleases();
 }
 
+void NewsTab::RequestImage(const QUrl& url)
+{
+    if (!IsReleaseImageUrl(url) || mImages.contains(url) || mPendingImages.contains(url)
+        || mFailedImages.contains(url))
+        return;
+
+    mPendingImages.insert(url);
+    QNetworkRequest request(url);
+    request.setRawHeader("User-Agent", "LCEReborn-Launcher");
+    request.setTransferTimeout(10000);
+    request.setMaximumRedirectsAllowed(4);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
+    auto* reply = mNetwork->get(request);
+    reply->setReadBufferSize(kMaxReleaseImageBytes + 1);
+    connect(reply, &QNetworkReply::readyRead, this, [reply] {
+        if (reply->bytesAvailable() > kMaxReleaseImageBytes)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::redirected, this, [reply](const QUrl& target) {
+        if (IsReleaseImageUrl(reply->url().resolved(target)))
+            reply->redirectAllowed();
+        else
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url] { OnImageReply(reply, url); });
+}
+
+void NewsTab::OnImageReply(QNetworkReply* reply, const QUrl& url)
+{
+    mPendingImages.remove(url);
+    reply->deleteLater();
+    const QImage image = reply->error() == QNetworkReply::NoError ? DecodeReleaseImage(reply->readAll()) : QImage();
+    if (image.isNull())
+    {
+        mFailedImages.insert(url);
+        return;
+    }
+
+    mImages.insert(url, new QImage(image), qMax(1, int(image.sizeInBytes() / 1024)));
+    if (mVisibleImages.contains(url))
+        static_cast<ReleaseNotesDocument*>(mBody->document())->SetImage(url, image);
+    const QImage thumbnail = ReleaseThumbnail(image);
+    for (int row = 0; row < mReleases->count(); ++row)
+    {
+        auto* item = mReleases->item(row);
+        if (item->data(kCoverRole).toUrl() == url)
+            item->setData(Qt::DecorationRole, thumbnail);
+    }
+}
+
 bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool liveFeed) const
 {
     QJsonParseError jsonError;
@@ -259,6 +310,7 @@ bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool l
         QString updated;
         QString url;
         QString body;
+        bool htmlBody = false;
         while (!(xml.isEndElement() && xml.name() == QLatin1String("entry")) && !xml.atEnd())
         {
             xml.readNext();
@@ -275,7 +327,10 @@ bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool l
                      && xml.attributes().value(QLatin1String("rel")) == QLatin1String("alternate"))
                 url = xml.attributes().value(QLatin1String("href")).toString();
             else if (name == QLatin1String("content"))
+            {
+                htmlBody = xml.attributes().value(QLatin1String("type")) == QLatin1String("html");
                 body = xml.readElementText();
+            }
         }
 
         const QString tag = id.section('/', -1);
@@ -287,6 +342,7 @@ bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool l
         release.insert("html_url", url);
         release.insert("published_at", updated);
         release.insert("body", body);
+        release.insert("body_is_html", htmlBody);
         release.insert("draft", false);
         release.insert("prerelease", tag.contains('-'));
         if (liveFeed && QRegularExpression("^v\\d+\\.\\d+\\.\\d+$").match(tag).hasMatch())
@@ -314,8 +370,8 @@ void NewsTab::RenderReleases()
         return;
     }
 
-    const QString selectedTag = mReleases->currentItem() != nullptr
-                                    ? mReleases->currentItem()->data(kTagRole).toString()
+    const QString selectedRelease = mReleases->currentItem() != nullptr
+                                    ? mReleases->currentItem()->data(kUrlRole).toString()
                                     : QString();
     const QString installed = BuildCommit().left(8).toLower();
     mReleases->blockSignals(true);
@@ -343,6 +399,9 @@ void NewsTab::RenderReleases()
         const bool prerelease = release.value("prerelease").toBool();
 
         const QString source = isLive ? "Live" : "Original";
+        const QString url = release.value("html_url").toString();
+        const QString body = release.value("body").toString();
+        const bool htmlBody = release.value("body_is_html").toBool(body.trimmed().startsWith('<'));
         const QString label = QString("%1  |  %2%3")
                                   .arg(source, title,
                                        published.isValid()
@@ -350,27 +409,46 @@ void NewsTab::RenderReleases()
                                            : QString());
         auto* item = new QListWidgetItem(label, mReleases);
         item->setData(Qt::DecorationRole, BlockIcons::Render(commit.isEmpty() ? tag : commit, kBlockSize));
+        if (body.contains("<img", Qt::CaseInsensitive) || body.contains("!["))
+        {
+            ReleaseNotesDocument notes;
+            notes.SetNotes(body, htmlBody, QUrl(url));
+            const QUrl cover = notes.Images(false).value(0);
+            if (!cover.isEmpty())
+            {
+                item->setData(kCoverRole, cover);
+                if (const auto* image = mImages.object(cover))
+                    item->setData(Qt::DecorationRole, ReleaseThumbnail(*image));
+                else
+                    RequestImage(cover);
+            }
+        }
         QStringList notes;
+        if (!tag.isEmpty() && title != tag)
+            notes.append(tag);
         if (prerelease)
             notes.append("Pre-release");
         if (isLive && !commit.isEmpty() && commit == installed)
             notes.append("This build");
         item->setData(GameRowDelegate::kSubtitleRole, notes.join(", "));
-        item->setData(kTagRole, tag);
         item->setData(kTitleRole, title);
-        item->setData(kUrlRole, release.value("html_url").toString());
+        item->setData(kUrlRole, url);
         item->setData(kPublishedRole, published);
-        item->setData(kBodyRole, release.value("body").toString());
+        item->setData(kBodyRole, body);
+        item->setData(kHtmlBodyRole, htmlBody);
         item->setData(kPrereleaseRole, prerelease);
         item->setData(kRepositoryRole, isLive ? kLiveRepositoryUrl : kUpstreamRepositoryUrl);
         item->setToolTip(title);
-        if (tag == selectedTag)
+        if (url == selectedRelease)
             selectRow = mReleases->count() - 1;
     }
+    mReleases->setCurrentRow(selectRow);
     mReleases->blockSignals(false);
     if (mReleases->count() == 0)
+    {
+        ShowOffline(mWarnings.join(" "));
         return;
-    mReleases->setCurrentRow(selectRow);
+    }
     ShowSelected();
 
     mNote->setText(mWarnings.join(" "));
@@ -390,7 +468,6 @@ void NewsTab::ShowSelected()
     const QListWidgetItem* item = mReleases->currentItem();
     if (item == nullptr)
         return;
-    static const QRegularExpression images("!\\[[^\\]]*\\]\\([^)]*\\)");
     const QString url = item->data(kUrlRole).toString();
     const QString title = item->data(kTitleRole).toString().toHtmlEscaped();
     mTitle->setText(url.isEmpty() ? title
@@ -407,16 +484,20 @@ void NewsTab::ShowSelected()
     mDate->setText(when.isEmpty() ? source : source + " - " + when);
     mDate->setVisible(true);
 
-    QString body = item->data(kBodyRole).toString();
-    body.remove(images);
-    body = body.trimmed();
-    if (body.isEmpty())
-        mBody->setPlainText("No notes for this release.");
-    else if (body.trimmed().startsWith('<'))
-        mBody->setHtml(body);
-    else
-        mBody->setMarkdown(body);
-    UseGameText(mBody->document());
+    auto* document = new ReleaseNotesDocument(mBody);
+    document->setDefaultFont(mBody->font());
+    document->SetNotes(item->data(kBodyRole).toString(), item->data(kHtmlBodyRole).toBool(), QUrl(url));
+    const auto images = document->Images().mid(0, kMaxVisibleImages);
+    mVisibleImages = QSet<QUrl>(images.begin(), images.end());
+    mBody->setDocument(document);
+    mBody->verticalScrollBar()->setValue(0);
+    for (const QUrl& imageUrl : images)
+    {
+        if (const auto* image = mImages.object(imageUrl))
+            document->SetImage(imageUrl, *image);
+        else
+            RequestImage(imageUrl);
+    }
 }
 
 void NewsTab::ShowOffline(const QString& note)
@@ -425,6 +506,7 @@ void NewsTab::ShowOffline(const QString& note)
     mTitle->setText("No news yet");
     mDate->setText("LCEReborn Live and original LCEReborn releases will appear here.");
     mDate->show();
+    mVisibleImages.clear();
     mBody->clear();
     mNote->setText(note);
     mNote->setVisible(!note.isEmpty());

@@ -55,6 +55,8 @@ NOTICE_TEXTS = os.path.join(TOOLS, "package", "notices")
 APPIMAGE_RUNTIME_LICENSES = ("MIT", "LGPL-2.1-only", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0-only")
 TOP = "LCEReborn"
 CONTROLLER_SIGNIN_SKINS = frozenset(("resources/ui/ps3-signin.fui", "resources/ui/switch-signin.fui"))
+LINUX_PACKAGE_NAME = re.compile(r"(^[^.]+$|\.so(\.\d+)*$|\.(png|ico|txt|mp3|js|json|pck)$)", re.I)
+WINDOWS_PACKAGE_NAME = re.compile(r"\.(exe|dll|png|ico|txt|js|json|mp3|pck)$", re.I)
 
 LINUX = sys.platform.startswith("linux")
 if LINUX:
@@ -64,12 +66,12 @@ if LINUX:
                       "tls", "wayland-decoration-client", "wayland-graphics-integration-client",
                       "wayland-shell-integration", "xcbglintegrations")
     QT_PLATFORMS = ("libqxcb.so", "libqwayland.so")
-    ALLOWED_NAME = re.compile(r"(^[^.]+$|\.so(\.\d+)*$|\.(png|ico|txt|mp3|js|json|pck)$)", re.I)
+    ALLOWED_NAME = LINUX_PACKAGE_NAME
 else:
     SYSTEM = "pc"
     PROGRAMS = ("LCEReborn.exe", "LCERebornLauncher.exe", "LCERebornServer.exe", "LCERebornUpdateHelper.exe")
     QT_PLUGIN_DIRS = ("generic", "imageformats", "networkinformation", "platforms", "styles", "tls")
-    ALLOWED_NAME = re.compile(r"\.(exe|dll|png|ico|txt|js|json|mp3|pck)$", re.I)
+    ALLOWED_NAME = WINDOWS_PACKAGE_NAME
 REDIST_URL = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist"
 
 

@@ -125,6 +125,9 @@ jobs:
     if: inputs.release_tag != ''
     needs: build
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release-description-${{ inputs.release_tag }}
+      queue: max
     permissions:
       contents: write
     steps:
@@ -188,3 +191,11 @@ jobs:
           Path('release-notes.md').write_text((old + '\n\n' if old else '') + notes + '\n', encoding='utf-8')
           PY
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+
+  release-banner:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-banner.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}

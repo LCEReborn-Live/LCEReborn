@@ -48,6 +48,8 @@ class BundledAssetsTest(unittest.TestCase):
                  patch.object(package_pc, 'OUTPUT_DIR', str(self.root)), \
                  patch.object(package_pc, 'LINUX', linux), \
                  patch.object(package_pc, 'SYSTEM', 'linux' if linux else 'pc'), \
+                 patch.object(package_pc, 'ALLOWED_NAME',
+                              package_pc.LINUX_PACKAGE_NAME if linux else package_pc.WINDOWS_PACKAGE_NAME), \
                  patch.object(package_pc, 'source_info', return_value=source), \
                  patch.object(package_pc, 'program_files', return_value=(files if linux else files + windows_files, [])), \
                  patch.object(package_pc, 'qt_notices', return_value={}), \
@@ -58,22 +60,22 @@ class BundledAssetsTest(unittest.TestCase):
                  patch.object(package_pc, 'notices_text', return_value='notices fixture'), \
                  patch.object(package_pc, 'license_files', return_value=[]):
                 outputs, _ = package_pc.package(str(self.root / 'build'), False, appimage=False)
-            if linux:
-                with tarfile.open(outputs[0]) as archive:
-                    self.assertNotIn(package_pc.TOP + '/' + partial_update.LOCAL_MANIFEST, archive.getnames())
-                    for path, name in files:
-                        self.assertEqual(archive.extractfile(package_pc.TOP + '/' + name).read(), Path(path).read_bytes())
-            else:
-                with zipfile.ZipFile(outputs[0]) as archive:
-                    for path, name in files:
-                        self.assertEqual(archive.read(name), Path(path).read_bytes())
-                    manifest = partial_update.parse(archive.read(partial_update.LOCAL_MANIFEST))
-                    self.assertEqual(manifest['version'], 'v1.4.2')
-                    self.assertEqual(manifest['build'], source['commit'])
-                    self.assertEqual(set(manifest['files']), set(archive.namelist()) - {partial_update.LOCAL_MANIFEST})
-                    for name, fingerprint in manifest['files'].items():
-                        data = archive.read(name)
-                        self.assertEqual(fingerprint, {'bytes': len(data), 'sha256': partial_update.sha(data)})
+                if linux:
+                    with tarfile.open(outputs[0]) as archive:
+                        self.assertNotIn(package_pc.TOP + '/' + partial_update.LOCAL_MANIFEST, archive.getnames())
+                        for path, name in files:
+                            self.assertEqual(archive.extractfile(package_pc.TOP + '/' + name).read(), Path(path).read_bytes())
+                else:
+                    with zipfile.ZipFile(outputs[0]) as archive:
+                        for path, name in files:
+                            self.assertEqual(archive.read(name), Path(path).read_bytes())
+                        manifest = partial_update.parse(archive.read(partial_update.LOCAL_MANIFEST))
+                        self.assertEqual(manifest['version'], 'v1.4.2')
+                        self.assertEqual(manifest['build'], source['commit'])
+                        self.assertEqual(set(manifest['files']), set(archive.namelist()) - {partial_update.LOCAL_MANIFEST})
+                        for name, fingerprint in manifest['files'].items():
+                            data = archive.read(name)
+                            self.assertEqual(fingerprint, {'bytes': len(data), 'sha256': partial_update.sha(data)})
 
     def test_unverified_game_archive_is_still_rejected(self):
         for name in ('assets/unlisted.arc', 'outside/MediaOrbis.arc'):

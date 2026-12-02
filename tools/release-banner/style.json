@@ -1,0 +1,15 @@
+{
+  "font_file": "fonts/Silkscreen-Bold.ttf",
+  "font_grid_px": 16,
+  "font_size_as_fraction_of_height": 0.125,
+  "wrap_below_ink_height_fraction": 0.043,
+  "center_x": 0.81,
+  "center_y": 0.805,
+  "angle_degrees": 17,
+  "max_width_fraction": 0.40,
+  "max_height_fraction": 0.40,
+  "edge_padding_as_fraction_of_height": 0.025,
+  "text_color": "#FFFF00",
+  "shadow_color": "#3F3F00",
+  "shadow_offset_grid_px": [1, 1]
+}

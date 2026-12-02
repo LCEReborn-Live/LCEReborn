@@ -1,0 +1,41 @@
+name: Preview release banner
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to draw, such as v1.3.7-beta.1
+        required: true
+        type: string
+        default: v1.3.7-beta.1
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            docs/assets
+            scripts
+            tools/release-banner
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install banner dependencies
+        run: python -m pip install -r tools/release-banner/requirements.txt
+      - name: Test the generator and publication logic
+        run: python -m unittest discover -s tools/release-banner
+      - name: Render the preview
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python scripts/generate-release-banner.py --version="$VERSION" --output out/release-banner.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-banner-preview
+          path: out/release-banner.png
+          if-no-files-found: error

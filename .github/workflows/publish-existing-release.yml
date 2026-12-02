@@ -19,6 +19,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release-description-${{ inputs.tag }}
+      queue: max
     steps:
       - name: Check out release notes
         uses: actions/checkout@v7
@@ -67,3 +70,9 @@ jobs:
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
           fi
+
+  release-banner:
+    needs: publish
+    uses: ./.github/workflows/release-banner.yml
+    with:
+      release_tag: ${{ inputs.tag }}

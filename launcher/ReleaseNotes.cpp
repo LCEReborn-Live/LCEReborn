@@ -162,7 +162,7 @@ void ReleaseNotesDocument::SetNotes(const QString& body, bool html, const QUrl& 
     }
 }
 
-QList<QUrl> ReleaseNotesDocument::Images(bool includeInlineIcons) const
+QList<QUrl> ReleaseNotesDocument::Images() const
 {
     QList<QUrl> urls;
     for (QTextBlock block = begin(); block.isValid(); block = block.next())
@@ -170,7 +170,7 @@ QList<QUrl> ReleaseNotesDocument::Images(bool includeInlineIcons) const
         for (auto it = block.begin(); !it.atEnd(); ++it)
         {
             const QTextImageFormat format = it.fragment().charFormat().toImageFormat();
-            if (!format.isValid() || (!includeInlineIcons && format.width() > 0 && format.width() <= 32))
+            if (!format.isValid())
                 continue;
             const QUrl url = baseUrl().resolved(QUrl(format.name())).adjusted(QUrl::RemoveFragment);
             if (IsReleaseImageUrl(url) && !urls.contains(url))

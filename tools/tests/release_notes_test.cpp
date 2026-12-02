@@ -84,9 +84,8 @@ int main(int argc, char** argv)
         || plain.contains("secret comment") || !plain.contains("<ins>literal</ins>")
         || format("Warning").foreground().color() != QColor("#7d4e00"))
         return Fail("task markers, alert, color swatch, literal code, or hidden comment rendered incorrectly");
-    if (notes.Images() != QList<QUrl>({emoji, picture, relativePicture})
-        || notes.Images(false) != QList<QUrl>({picture, relativePicture}))
-        return Fail("cover selection, URL resolution, request deduplication, or image origin check");
+    if (notes.Images() != QList<QUrl>({emoji, picture, relativePicture}))
+        return Fail("image URL resolution, request deduplication, or image origin check");
 
     QImage source(1600, 900, QImage::Format_ARGB32);
     source.fill(Qt::magenta);
@@ -112,6 +111,6 @@ int main(int argc, char** argv)
         || !markdown.find("Removed").charFormat().fontStrikeOut() || markdown.Images() != QList<QUrl>({picture}))
         return Fail("cached Markdown fallback styling or image");
 
-    std::puts("PASS: release notes styles, headings, anchors, tasks, alerts, and covers");
+    std::puts("PASS: release notes styles, headings, anchors, tasks, alerts, and images");
     return 0;
 }

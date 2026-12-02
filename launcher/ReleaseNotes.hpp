@@ -11,7 +11,7 @@ public:
     using QTextDocument::QTextDocument;
 
     void SetNotes(const QString& body, bool html, const QUrl& releaseUrl);
-    QList<QUrl> Images(bool includeInlineIcons = true) const;
+    QList<QUrl> Images() const;
     void SetImage(const QUrl& url, const QImage& image);
 
 protected:

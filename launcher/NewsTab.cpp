@@ -46,7 +46,6 @@ const int kBodyRole = Qt::UserRole + 5;
 const int kPrereleaseRole = Qt::UserRole + 6;
 const int kRepositoryRole = Qt::UserRole + 7;
 const int kHtmlBodyRole = Qt::UserRole + 8;
-const int kCoverRole = Qt::UserRole + 9;
 const int kLiveFeed = 1;
 const int kUpstreamFeed = 2;
 const int kBlockSize = 40;
@@ -80,13 +79,6 @@ QString HowLongAgo(const QDateTime& published)
     if (days < 31)
         return QString("%1 days ago").arg(days);
     return QLocale().toString(published.toLocalTime().date(), "d MMMM yyyy");
-}
-
-QImage ReleaseThumbnail(const QImage& image)
-{
-    const int side = qMin(image.width(), image.height());
-    return image.copy((image.width() - side) / 2, (image.height() - side) / 2, side, side)
-        .scaled(kBlockSize, kBlockSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 }
 
@@ -278,13 +270,6 @@ void NewsTab::OnImageReply(QNetworkReply* reply, const QUrl& url)
     mImages.insert(url, new QImage(image), qMax(1, int(image.sizeInBytes() / 1024)));
     if (mVisibleImages.contains(url))
         static_cast<ReleaseNotesDocument*>(mBody->document())->SetImage(url, image);
-    const QImage thumbnail = ReleaseThumbnail(image);
-    for (int row = 0; row < mReleases->count(); ++row)
-    {
-        auto* item = mReleases->item(row);
-        if (item->data(kCoverRole).toUrl() == url)
-            item->setData(Qt::DecorationRole, thumbnail);
-    }
 }
 
 bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool liveFeed) const
@@ -409,20 +394,6 @@ void NewsTab::RenderReleases()
                                            : QString());
         auto* item = new QListWidgetItem(label, mReleases);
         item->setData(Qt::DecorationRole, BlockIcons::Render(commit.isEmpty() ? tag : commit, kBlockSize));
-        if (body.contains("<img", Qt::CaseInsensitive) || body.contains("!["))
-        {
-            ReleaseNotesDocument notes;
-            notes.SetNotes(body, htmlBody, QUrl(url));
-            const QUrl cover = notes.Images(false).value(0);
-            if (!cover.isEmpty())
-            {
-                item->setData(kCoverRole, cover);
-                if (const auto* image = mImages.object(cover))
-                    item->setData(Qt::DecorationRole, ReleaseThumbnail(*image));
-                else
-                    RequestImage(cover);
-            }
-        }
         QStringList notes;
         if (!tag.isEmpty() && title != tag)
             notes.append(tag);

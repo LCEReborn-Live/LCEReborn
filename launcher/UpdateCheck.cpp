@@ -3,6 +3,9 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QJsonValue>
+#ifdef Q_OS_WIN
+#include <QVersionNumber>
+#endif
 
 #include <algorithm>
 #include <vector>
@@ -37,6 +40,19 @@ NewerRelease FindNewerRelease(const QJsonArray& releases, const QString& tag, co
     }
     if (latest.isEmpty() || (!tag.isEmpty() && latest.value("tag_name").toString() == tag))
         return NewerRelease();
+
+#ifdef Q_OS_WIN
+    const auto numeric = [](QString version, qsizetype* suffix = nullptr) {
+        if (version.startsWith('v')) version.remove(0, 1);
+        return QVersionNumber::fromString(version, suffix);
+    };
+    qsizetype suffix = 0;
+    const auto installed = numeric(tag, &suffix);
+    const auto offered = numeric(latest.value("tag_name").toString());
+    const bool preview = (tag.startsWith('v') ? tag.mid(1) : tag).mid(suffix).startsWith('-');
+    if (!installed.isNull() && !offered.isNull() && (installed > offered || (installed == offered && !preview)))
+        return NewerRelease();
+#endif
 
     if (!ownIsRelease)
     {

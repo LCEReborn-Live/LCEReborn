@@ -15,6 +15,10 @@
 #include "MainWindow.hpp"
 #include "Profiles.hpp"
 #include "Theme.hpp"
+#ifdef Q_OS_WIN
+#include "PartialUpdate.hpp"
+#include <QFileInfo>
+#endif
 
 int main(int argc, char** argv)
 {
@@ -22,7 +26,9 @@ int main(int argc, char** argv)
     QApplication::setApplicationName("LCEReborn Launcher");
     QApplication::setApplicationVersion(BuildVersion());
     QApplication::setWindowIcon(QIcon(":/launcher/icon.png"));
+#ifndef Q_OS_WIN
     ApplyTheme(application);
+#endif
 
     QString error;
     if (!QDir().mkpath(LauncherPaths::DataDir()))
@@ -48,6 +54,9 @@ int main(int argc, char** argv)
     const QString serverName = "lcereborn-live-" + QString::fromLatin1(QCryptographicHash::hash(
         LauncherPaths::DataDir().toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
     QLockFile instanceLock(LauncherPaths::DataDir() + "/launcher-instance.lock");
+#ifdef Q_OS_WIN
+    instanceLock.setStaleLockTime(0);
+#endif
     if (!instanceLock.tryLock(0))
     {
         for (int attempt = 0; attempt < 5; ++attempt)
@@ -65,6 +74,18 @@ int main(int argc, char** argv)
         QMessageBox::information(nullptr, "LCE Live", "The launcher is already opening. Try the join link again in a moment.");
         return 1;
     }
+
+#ifdef Q_OS_WIN
+    const QString root = QFileInfo(LauncherPaths::InstallDir()).canonicalFilePath();
+    if (QFileInfo::exists(QDir(root).filePath(PartialUpdate::JournalName)))
+    {
+        if (!PartialUpdate::StartHelper(root, {"--recover", root, QString::number(application.applicationPid())}))
+            QMessageBox::critical(nullptr, "LCEReborn Live update",
+                                  "An update was interrupted and recovery could not start. Use the full package to recover.");
+        return 1;
+    }
+    ApplyTheme(application);
+#endif
     QLocalServer server;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(serverName); // Only the process holding the per-user lock may remove a stale socket.

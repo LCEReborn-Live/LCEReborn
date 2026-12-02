@@ -47,6 +47,13 @@ Root: HKCU; Subkey: "Software\Classes\lcereborn\DefaultIcon"; ValueType: string;
 Root: HKCU; Subkey: "Software\Classes\lcereborn\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\LCERebornLauncher.exe"" --live-join ""%1"""
 
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    if FileExists(ExpandConstant('{app}\lce-install.json')) then
+      DeleteFile(ExpandConstant('{app}\.lce-update.json'));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   CurrentCommand: String;

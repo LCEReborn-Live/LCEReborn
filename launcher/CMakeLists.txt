@@ -127,10 +127,21 @@ add_custom_command(TARGET LCERebornLauncher POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/resources/pc" "$<TARGET_FILE_DIR:LCERebornLauncher>/resources")
 
 if(WIN32)
-  add_executable(LCERebornUpdateHelper WIN32 UpdateHelper.cpp)
+  add_executable(LCERebornUpdateHelper WIN32 UpdateHelper.cpp PartialUpdate.cpp)
   target_compile_definitions(LCERebornUpdateHelper PRIVATE UNICODE _UNICODE)
-  target_link_libraries(LCERebornUpdateHelper PRIVATE shell32)
+  target_link_libraries(LCERebornUpdateHelper PRIVATE shell32 Qt6::Core lce_zlib)
+  target_sources(LCERebornLauncher PRIVATE PartialUpdate.cpp PartialUpdateDownload.cpp)
+  target_link_libraries(LCERebornLauncher PRIVATE lce_zlib)
+  option(LCE_BUILD_PARTIAL_UPDATE_TESTS "Build the isolated Windows update transfer test" OFF)
+  if(LCE_BUILD_PARTIAL_UPDATE_TESTS)
+    add_executable(LCERebornUpdateTransferTest "${CMAKE_SOURCE_DIR}/tools/tests/partial_update_transfer.cpp"
+      PartialUpdate.cpp PartialUpdateDownload.cpp)
+    target_link_libraries(LCERebornUpdateTransferTest PRIVATE Qt6::Core Qt6::Network lce_zlib)
+    set_target_properties(LCERebornUpdateTransferTest PROPERTIES CXX_STANDARD 17
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+  endif()
   set_target_properties(LCERebornUpdateHelper PROPERTIES CXX_STANDARD 17
+    QT_NO_ENTRYPOINT TRUE
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
   target_link_libraries(LCERebornLauncher PRIVATE winmm shell32)
   set(LCE_LAUNCHER_ICON "${CMAKE_SOURCE_DIR}/resources/launcher/icon.ico")

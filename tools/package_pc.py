@@ -737,6 +737,10 @@ def package(build, allow_dirty, appimage=True):
         write_tar(outputs[-1], entries, source["date"])
     else:
         outputs.append(stem + ".zip")
+        tag = os.environ.get("LCE_RELEASE_TAG")
+        if tag:
+            from partial_update import LOCAL_MANIFEST, from_entries
+            entries.append((LOCAL_MANIFEST, from_entries(entries, tag, source["commit"])))
         write_zip(outputs[-1], entries, source["date"])
     print("Wrote %s (%d files)" % (os.path.relpath(outputs[-1], ROOT), len(entries)))
 

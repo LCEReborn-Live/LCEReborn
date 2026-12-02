@@ -13,6 +13,9 @@ QString GameExecutable();
 QString ProfilesFile();
 QString SettingsFile();
 QString NewsCacheFile();
+#if defined(Q_OS_WIN)
+QString InstalledVersion();
+#endif
 QString PreparedManifest();
 QString ContentCheckFile();
 bool RunsFromAppImage();

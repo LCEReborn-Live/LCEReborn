@@ -184,6 +184,15 @@ jobs:
           Pop-Location
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Generate Windows partial update packages
+        if: env.LCE_RELEASE_TAG != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/partial_update.py ci build/installer-files build/partial-release --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -192,6 +201,7 @@ jobs:
             build/LCEReborn-Live-Portable-*.zip
             build/release/LCEReborn-Live-Installer-*.exe
             build/LCEReborn-Live-Server-Windows-*.zip
+            build/partial-release/*
           if-no-files-found: error
 
 

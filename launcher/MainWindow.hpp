@@ -72,6 +72,9 @@ private:
     QString mUpdateName;
     QString mUpdateInstallerUrl;
     QString mUpdateReleaseUrl;
+#ifdef Q_OS_WIN
+    bool mPartialUpdateBusy = false;
+#endif
     GameButton* mLiveButton;
     QString mLiveName;
     QString mLiveToken;

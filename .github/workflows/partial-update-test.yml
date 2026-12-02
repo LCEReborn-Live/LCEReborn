@@ -1,0 +1,53 @@
+name: Test Windows partial updates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Prepare build dependencies
+        shell: pwsh
+        run: |
+          python tools/build/deps.py build/deps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/build/layout.py build/deps build/third_party
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/build/qt.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile the production launcher and helper
+        shell: pwsh
+        run: |
+          cmake -S . -B build/update-pc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DLCE_BUILD_PARTIAL_UPDATE_TESTS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/update-pc --target LCERebornLauncher LCERebornUpdateHelper LCERebornUpdateTransferTest --parallel 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test isolated installed and portable updates
+        shell: pwsh
+        run: |
+          $inno = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $inno) { $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe' }
+          if (-not (Test-Path -LiteralPath $inno)) { throw 'Inno Setup is required for the installed fixture' }
+          python -u tools/tests/test_partial_update.py --build build/update-pc --out build/update-check --inno $inno 2>&1 |
+            Tee-Object -FilePath build/partial-update-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-partial-update-test
+          path: |
+            build/update-check/packages/
+            build/partial-update-check.log
+          if-no-files-found: warn

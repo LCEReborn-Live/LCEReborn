@@ -2,6 +2,17 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <cwchar>
+#include <cstdio>
+#include <stdexcept>
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLockFile>
+#include <QProcess>
+
+#include "PartialUpdate.hpp"
 
 namespace
 {
@@ -26,12 +37,90 @@ bool Launch(const wchar_t* file, const wchar_t* arguments, HANDLE* process)
     *process = info.hProcess;
     return true;
 }
+
+int RunPartial(const QStringList& args)
+{
+    const QString operation = args.value(1);
+    const bool local = operation == "--apply-local" || operation == "--recover-local";
+    const bool recoverOnly = operation == "--recover" || operation == "--recover-local";
+    if (args.size() != (recoverOnly ? 4 : 8))
+        return 1;
+    const QString root = QFileInfo(args[2]).canonicalFilePath();
+    const DWORD pid = args[3].toUInt();
+    if (root.isEmpty() || !QFileInfo(root).isDir() || (!local && !pid))
+        return 1;
+    if (pid)
+    {
+        HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, pid);
+        if (parent)
+        {
+            const DWORD waited = WaitForSingleObject(parent, 60000);
+            CloseHandle(parent);
+            if (waited != WAIT_OBJECT_0)
+                return 1;
+        }
+    }
+    int result = 0;
+    {
+        QLockFile lock(QDir(root).filePath("launcher-instance.lock"));
+        lock.setStaleLockTime(0);
+        try
+        {
+            if (!lock.tryLock())
+                throw std::runtime_error("An instance of the launcher or updater is still running.");
+            PartialUpdate::VerifyProcessesClosed(root);
+            PartialUpdate::Recover(root);
+            if (!recoverOnly)
+            {
+                const QByteArray hash = args[4].toLatin1(), from = args[5].toLatin1(), to = args[6].toLatin1();
+                if (!PartialUpdate::ValidHash(hash) || !PartialUpdate::ValidHash(from) || !PartialUpdate::ValidHash(to))
+                    throw std::runtime_error("Invalid update SHA-256.");
+                PartialUpdate::Apply(root, args[7], hash, from, to);
+            }
+        }
+        catch (const std::exception& failure)
+        {
+            result = 1;
+            if (local)
+                std::fprintf(stderr, "%s\n", failure.what());
+            else
+                MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(QString::fromUtf8(failure.what()).utf16()),
+                            L"LCEReborn Live update", MB_OK | MB_ICONERROR);
+        }
+    }
+    if (!local)
+    {
+        if (!recoverOnly)
+        {
+            const QFileInfo temporary(args[7]);
+            if (temporary.canonicalPath() == QFileInfo(QDir::tempPath()).canonicalFilePath()
+                && temporary.fileName().startsWith("LCEUpdate-") && temporary.suffix() == "lcepatch")
+                QFile::remove(args[7]);
+        }
+        if (!QFileInfo::exists(QDir(root).filePath(PartialUpdate::JournalName)))
+            QProcess::startDetached(QDir(root).filePath("LCERebornLauncher.exe"), {}, root);
+    }
+    return result;
+}
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     int count = 0;
     wchar_t** args = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (args && count > 1 && (wcscmp(args[1], L"--partial") == 0 || wcscmp(args[1], L"--recover") == 0
+                            || wcscmp(args[1], L"--apply-local") == 0 || wcscmp(args[1], L"--recover-local") == 0))
+    {
+        QStringList values;
+        for (int i = 0; i < count; ++i)
+            values.append(QString::fromWCharArray(args[i]));
+        LocalFree(args);
+        int argc = 1;
+        char program[] = "LCERebornUpdateHelper";
+        char* argv[] = {program, nullptr};
+        QCoreApplication app(argc, argv);
+        return RunPartial(values);
+    }
     if (!args || count != 4)
     {
         if (args) LocalFree(args);

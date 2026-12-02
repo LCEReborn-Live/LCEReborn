@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bundled_assets
 import package_pc
 import package_server
+import partial_update
 
 
 class BundledAssetsTest(unittest.TestCase):
@@ -35,14 +36,20 @@ class BundledAssetsTest(unittest.TestCase):
             files.append((str(path), 'resources/ui/' + name))
         source = {'commit': '1' * 40, 'dirty': False, 'repository': 'https://example.test/repo',
                   'date': datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc)}
+        windows_files = []
+        for name in partial_update.REQUIRED:
+            path = self.root / name
+            path.write_bytes(b'Windows package fixture')
+            windows_files.append((str(path), name))
         for linux in (False, True):
             with self.subTest(linux=linux), \
+                 patch.dict('os.environ', {'LCE_RELEASE_TAG': 'v1.4.2'}), \
                  patch.object(package_pc, 'ROOT', str(self.root)), \
                  patch.object(package_pc, 'OUTPUT_DIR', str(self.root)), \
                  patch.object(package_pc, 'LINUX', linux), \
                  patch.object(package_pc, 'SYSTEM', 'linux' if linux else 'pc'), \
                  patch.object(package_pc, 'source_info', return_value=source), \
-                 patch.object(package_pc, 'program_files', return_value=(files, [])), \
+                 patch.object(package_pc, 'program_files', return_value=(files if linux else files + windows_files, [])), \
                  patch.object(package_pc, 'qt_notices', return_value={}), \
                  patch.object(package_pc, 'game_components', return_value=[]), \
                  patch.object(package_pc, 'launcher_components', return_value=[]), \
@@ -53,12 +60,20 @@ class BundledAssetsTest(unittest.TestCase):
                 outputs, _ = package_pc.package(str(self.root / 'build'), False, appimage=False)
             if linux:
                 with tarfile.open(outputs[0]) as archive:
+                    self.assertNotIn(package_pc.TOP + '/' + partial_update.LOCAL_MANIFEST, archive.getnames())
                     for path, name in files:
                         self.assertEqual(archive.extractfile(package_pc.TOP + '/' + name).read(), Path(path).read_bytes())
             else:
                 with zipfile.ZipFile(outputs[0]) as archive:
                     for path, name in files:
                         self.assertEqual(archive.read(name), Path(path).read_bytes())
+                    manifest = partial_update.parse(archive.read(partial_update.LOCAL_MANIFEST))
+                    self.assertEqual(manifest['version'], 'v1.4.2')
+                    self.assertEqual(manifest['build'], source['commit'])
+                    self.assertEqual(set(manifest['files']), set(archive.namelist()) - {partial_update.LOCAL_MANIFEST})
+                    for name, fingerprint in manifest['files'].items():
+                        data = archive.read(name)
+                        self.assertEqual(fingerprint, {'bytes': len(data), 'sha256': partial_update.sha(data)})
 
     def test_unverified_game_archive_is_still_rejected(self):
         for name in ('assets/unlisted.arc', 'outside/MediaOrbis.arc'):

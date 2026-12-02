@@ -4,6 +4,12 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
+#ifdef Q_OS_WIN
+#include "PartialUpdate.hpp"
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#endif
 
 namespace LauncherPaths
 {
@@ -58,6 +64,20 @@ QString NewsCacheFile()
 {
     return DataDir() + "/launcher_news.json";
 }
+
+#ifdef Q_OS_WIN
+QString InstalledVersion()
+{
+    QFile file(QDir(InstallDir()).filePath(PartialUpdate::ManifestName));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > PartialUpdate::MetadataLimit)
+        return {};
+    const auto record = QJsonDocument::fromJson(file.readAll()).object();
+    if (record.value("schema").toInt() != 1 || record.value("platform") != "windows"
+        || record.value("architecture") != "x64")
+        return {};
+    return record.value("version").toString();
+}
+#endif
 
 QString PreparedManifest()
 {

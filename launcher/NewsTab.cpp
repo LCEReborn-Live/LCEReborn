@@ -375,7 +375,13 @@ void NewsTab::RenderReleases()
 
     mNote->setText(mWarnings.join(" "));
     mNote->setVisible(!mWarnings.isEmpty());
-    const NewerRelease newer = FindNewerRelease(mLiveReleases, BuildTag(), BuildTimestamp());
+    QString installedTag = BuildTag();
+#ifdef Q_OS_WIN
+    const QString manifestTag = LauncherPaths::InstalledVersion();
+    if (!manifestTag.isEmpty())
+        installedTag = manifestTag;
+#endif
+    const NewerRelease newer = FindNewerRelease(mLiveReleases, installedTag, BuildTimestamp());
     emit UpdateChecked(newer.name, newer.installerUrl, newer.url);
 }
 

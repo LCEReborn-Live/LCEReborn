@@ -294,9 +294,12 @@ void FillQuad(const Quad& quad, std::vector<unsigned int>& canvas, int canvasSiz
 }
 
 BufferedImage* HeadRender(const std::vector<Box>& boxes, const Texture& texture, int scale, bool aboveNeckOnly,
-                          int size, bool frontOnly)
+                          int size, HeadView angle)
 {
-    const View view(frontOnly ? 0.0f : 45.0f, frontOnly ? 0.0f : 25.0f);
+    const bool perspective = angle == HeadView::Perspective;
+    const float yaw = perspective ? 45.0f : (angle == HeadView::Right ? -90.0f : 0.0f);
+    const float pitch = perspective ? 25.0f : (angle == HeadView::Top ? 90.0f : 0.0f);
+    const View view(yaw, pitch);
     const int canvasSize = size * kSupersample;
 
     const bool anySolid = std::any_of(boxes.begin(), boxes.end(), IsSolid);
@@ -393,7 +396,7 @@ BufferedImage* HeadRender(const std::vector<Box>& boxes, const Texture& texture,
                         quad.y[i] = (points[i].y - originY) * pixelsPerUnit + canvasSize / 2.0f;
                         quad.depth += points[i].z / 4;
                     }
-                    quad.colour = Shade(pixel, frontOnly ? 1.0f : face.shade);
+                    quad.colour = Shade(pixel, perspective ? face.shade : 1.0f);
                     quads.push_back(quad);
                 }
             }
@@ -451,12 +454,7 @@ BufferedImage* LoadDefaultSkin(int index)
 }
 }
 
-BufferedImage* PcRenderAvatarHead(int quadrant, int size)
-{
-    return PcRenderSkinHead(GameSettings::GetPlayerSkinId(quadrant), quadrant + 1, size);
-}
-
-static BufferedImage* RenderSkinHead(unsigned int skinId, int defaultIndex, int size, bool frontOnly)
+static BufferedImage* RenderSkinHead(unsigned int skinId, int defaultIndex, int size, HeadView angle)
 {
     std::vector<Box> headBoxes;
     std::vector<Box> bodyBoxes;
@@ -519,13 +517,13 @@ static BufferedImage* RenderSkinHead(unsigned int skinId, int defaultIndex, int 
         }
         if (FrontCoverage(boxes, texture, scale, aboveNeckOnly) >= 0.125)
         {
-            result = HeadRender(boxes, texture, scale, aboveNeckOnly, size, frontOnly);
+            result = HeadRender(boxes, texture, scale, aboveNeckOnly, size, angle);
         }
         else
         {
             const std::vector<Box> classic = ClassicBoxes(texture, scale, (animFlags & kHatHiddenBit) == 0);
             if (FrontCoverage(classic, texture, scale, false) >= 0.4)
-                result = HeadRender(classic, texture, scale, false, size, frontOnly);
+                result = HeadRender(classic, texture, scale, false, size, angle);
         }
     }
     delete skin;
@@ -538,14 +536,19 @@ static BufferedImage* RenderSkinHead(unsigned int skinId, int defaultIndex, int 
     Texture steveTexture = {steve->getData(), static_cast<int>(steve->getWidth()),
                             static_cast<int>(steve->getHeight())};
     const int steveScale = std::max(1, steveTexture.width / 64);
-    result = HeadRender(ClassicBoxes(steveTexture, steveScale, true), steveTexture, steveScale, false, size, frontOnly);
+    result = HeadRender(ClassicBoxes(steveTexture, steveScale, true), steveTexture, steveScale, false, size, angle);
     delete steve;
     return result;
 }
 
 BufferedImage* PcRenderSkinHead(unsigned int skinId, int defaultIndex, int size)
 {
-    return RenderSkinHead(skinId, defaultIndex, size, false);
+    return RenderSkinHead(skinId, defaultIndex, size, HeadView::Perspective);
+}
+
+BufferedImage* PcRenderAvatarHead(int quadrant, int size, HeadView angle)
+{
+    return RenderSkinHead(GameSettings::GetPlayerSkinId(quadrant), quadrant + 1, size, angle);
 }
 
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
@@ -591,7 +594,7 @@ void PcWriteLivePackAvatar(int player, unsigned int skinId)
     {
         const std::wstring path = CMinecraftApp::getSkinPathFromId(skinId);
         if (gApp.mDLCManager.getSkinFile(path) && gApp.IsFileInMemoryTextures(path))
-            avatar.reset(RenderSkinHead(skinId, 1, size, true));
+            avatar.reset(RenderSkinHead(skinId, 1, size, HeadView::Front));
     }
     const std::wstring prefix = L"accounts/" + std::wstring(uuid.begin(), uuid.end()) + L"/local-avatar";
     const std::wstring temporary = prefix + L".tmp";

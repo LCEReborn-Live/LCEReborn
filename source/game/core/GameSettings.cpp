@@ -3,6 +3,7 @@
 #endif
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include "platform/pc/PcAvatar.hpp"
+#include "platform/pc/PcDiscord.hpp"
 #endif
 #include "game/core/GameSettings.hpp"
 #include "game/core/CMinecraftApp.hpp"
@@ -1137,6 +1138,7 @@ void GameSettings::ApplyGameSettingsChanged(int profile)
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     const uint32_t skinId = gGameSettings[profile]->mSkinId;
     PcWriteLivePackAvatar(profile, skinId == LiveCosmeticId(profile) ? 0 : skinId);
+    PcDiscordUpdateHead(profile);
 #endif
     ActionGameSettings(profile, eGameSetting_MusicVolume);
     ActionGameSettings(profile, eGameSetting_SoundVolume);
@@ -1285,6 +1287,7 @@ void GameSettings::SetPlayerSkin(int profile, unsigned int id, bool changed)
         telemetryManagerInstance->RecordSkinChanged(profile, id);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
         PcWriteLivePackAvatar(profile, id == LiveCosmeticId(profile) ? 0 : id);
+        PcDiscordUpdateHead(profile);
 #endif
     }
     if (Minecraft::GetInstance()->mLocalPlayers[profile] != NULL)

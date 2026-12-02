@@ -1,6 +1,8 @@
 #include "platform/pc/PcDiscord.hpp"
 
 #include <cerrno>
+#include <array>
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -8,11 +10,16 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <mutex>
+#include <memory>
 #include <thread>
 #include <vector>
 
 #include "platform/pc/Log.hpp"
+#include "platform/pc/PcAvatar.hpp"
+#include "platform/pc/PcPlayerProfiles.hpp"
+#include "game/core/BufferedImage.hpp"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -37,6 +44,7 @@ struct DiscordState
     std::condition_variable changed;
     std::string applicationId;
     std::string details;
+    std::string headUrl;
     unsigned int revision = 0;
     long long startTime = 0;
 };
@@ -233,12 +241,15 @@ int ProcessId()
 #endif
 }
 
-std::string ActivityJson(const std::string& details, long long startTime, unsigned int nonce)
+std::string ActivityJson(const std::string& details, const std::string& headUrl, long long startTime, unsigned int nonce)
 {
+    const std::string image = headUrl.empty()
+        ? "https://raw.githubusercontent.com/LCEReborn-Live/LCEReborn/main/resources/pc/icon.png" : headUrl;
     std::string activity = "{\"timestamps\":{\"start\":" + std::to_string(startTime) + "}";
     if (!details.empty())
         activity += ",\"details\":" + JsonString(details);
-    activity += "}";
+    activity += ",\"assets\":{\"large_image\":" + JsonString(image) + "}";
+    activity += R"(,"buttons":[{"label":"lcereborn.xyz","url":"https://lcereborn.xyz"}]})";
     return "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(ProcessId()) + ",\"activity\":" + activity
            + "},\"nonce\":\"" + std::to_string(nonce) + "\"}";
 }
@@ -254,6 +265,7 @@ void Run(DiscordState* state)
     for (;;)
     {
         std::string details;
+        std::string headUrl;
         unsigned int revision;
         {
             std::unique_lock<std::mutex> lock(state->mutex);
@@ -262,6 +274,7 @@ void Run(DiscordState* state)
                                         [&] { return connected && state->revision != sentRevision; });
             first = false;
             details = state->details;
+            headUrl = state->headUrl;
             revision = state->revision;
         }
 
@@ -289,7 +302,7 @@ void Run(DiscordState* state)
         }
         if (revision != sentRevision)
         {
-            if (!pipe.Send(kOpFrame, ActivityJson(details, state->startTime, ++nonce)))
+            if (!pipe.Send(kOpFrame, ActivityJson(details, headUrl, state->startTime, ++nonce)))
             {
                 pipe.Close();
                 connected = false;
@@ -327,6 +340,79 @@ void PcDiscordSetPresence(const std::wstring& details)
     if (text == sState->details)
         return;
     sState->details = text;
+    ++sState->revision;
+    sState->changed.notify_one();
+}
+
+static std::string PlayerHeadUrl(int player)
+{
+    const auto* profile = PcAssignedProfile(player);
+    const char* directory = std::getenv("LCE_LIVE_DIR");
+    if (profile && profile->live && directory && !profile->accountId.empty() &&
+        profile->accountId.find_first_not_of("0123456789") == std::string::npos)
+    {
+        const auto skin = std::filesystem::u8path(directory) / "accounts" / profile->uuid / "skin.png";
+        std::error_code error;
+        const auto modified = std::filesystem::last_write_time(skin, error);
+        if (!error)
+            return "https://api.lcereborn.xyz/v1/users/" + profile->accountId + "/head?v=" +
+                   std::to_string(modified.time_since_epoch().count());
+    }
+    static const char colors[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    std::array<uint32_t, 192> pixels;
+    size_t offset = 0;
+    for (HeadView angle : {HeadView::Front, HeadView::Right, HeadView::Top})
+    {
+        std::unique_ptr<BufferedImage> face(PcRenderAvatarHead(player, 8, angle));
+        if (!face || !face->getData()) return {};
+        std::copy_n(face->getData(), 64, pixels.begin() + offset);
+        offset += 64;
+    }
+
+    // Leave room for Discord's image proxy prefix. Each texel uses one palette nibble.
+    std::array<unsigned char, 192> indices = {};
+    std::array<int, 192> error;
+    error.fill(256 * 256 * 3);
+    std::string url = "https://api.lcereborn.xyz/v1/discord/head/";
+    for (int index = 1; index < 16; ++index)
+    {
+        const size_t next = std::max_element(error.begin(), error.end()) - error.begin();
+        const uint32_t color = pixels[next];
+        const int red = (color >> 16) & 255, green = (color >> 8) & 255, blue = color & 255;
+        url += colors[red >> 2];
+        url += colors[green >> 2];
+        url += colors[blue >> 2];
+        for (size_t i = 0; i < pixels.size(); ++i)
+        {
+            const uint32_t pixel = pixels[i];
+            if ((pixel >> 24) < 128) { error[i] = 0; continue; }
+            const int dr = int((pixel >> 16) & 255) - red;
+            const int dg = int((pixel >> 8) & 255) - green;
+            const int db = int(pixel & 255) - blue;
+            const int distance = dr * dr + dg * dg + db * db;
+            if (distance < error[i]) { error[i] = distance; indices[i] = index; }
+        }
+    }
+    unsigned bits = 0;
+    int count = 0;
+    for (unsigned index : indices)
+    {
+        bits = (bits << 4) | index;
+        count += 4;
+        if (count < 6) continue;
+        count -= 6;
+        url += colors[(bits >> count) & 63];
+    }
+    return url;
+}
+
+void PcDiscordUpdateHead(int player)
+{
+    if (!sState || player != 0) return;
+    const std::string url = PlayerHeadUrl(player);
+    std::lock_guard<std::mutex> lock(sState->mutex);
+    if (url == sState->headUrl) return;
+    sState->headUrl = url;
     ++sState->revision;
     sState->changed.notify_one();
 }

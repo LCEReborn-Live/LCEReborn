@@ -42,6 +42,7 @@
 #include "platform/pc/PcApplication.hpp"
 #include "platform/pc/PcCrashReport.hpp"
 #include "platform/pc/PcDiscord.hpp"
+#include "game/core/XLanguage.hpp"
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcLaunchOptions.hpp"
 #include "platform/pc/PcFrameCapture.hpp"
@@ -212,6 +213,10 @@ int main(int argc, char** argv)
     Minecraft* minecraft = Minecraft::GetInstance();
     gApp.InitGameSettings();
     gStorage->ReadFromProfile(0, 0);
+#if !LCE_PLATFORM_SWITCH
+    PcDiscordSetPresence(XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"В главном меню" : L"In the main menu");
+    PcDiscordUpdateHead(0);
+#endif
     gApp.InitialiseTips();
     g_pLeaderboardManager->OpenSession();
     CGameNetworkManager::sInstance.Initialise();
@@ -223,6 +228,9 @@ int main(int argc, char** argv)
     ShaderPackManager::Get().Initialise();
 
     float timingColour = 0.0f;
+#if !LCE_PLATFORM_SWITCH
+    bool discordInWorld = false;
+#endif
 #if LCE_PLATFORM_SWITCH
     bool firstFrame = true;
     SwitchLogStartupStage("Entering the game loop");
@@ -250,6 +258,16 @@ int main(int argc, char** argv)
         WiiULiveGames::Tick();
         WiiULiveSocial::Tick();
         WiiULiveCosmetics::Tick();
+#else
+        if (discordInWorld != gApp.GetGameStarted())
+        {
+            discordInWorld = gApp.GetGameStarted();
+            const bool russian = XGetLanguage() == XC_LANGUAGE_RUSSIAN;
+            if (discordInWorld)
+                PcDiscordSetPresence(russian ? L"В мире" : L"In a world");
+            else
+                PcDiscordSetPresence(russian ? L"В главном меню" : L"In the main menu");
+        }
 #endif
         PIXEndNamedEvent();
         PIXBeginNamedEvent(timingColour, "Storage manager tick");

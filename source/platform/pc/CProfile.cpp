@@ -1016,7 +1016,8 @@ void CProfile::SetPresenceString(int presence)
     {
         DebugPrintf("Rich presence - %ls\n", text.c_str());
         mCurrentPresenceString = text;
-        PcDiscordSetPresence(text);
+        if (!text.empty())
+            PcDiscordSetPresence(text);
     }
 }
 

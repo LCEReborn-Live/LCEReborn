@@ -491,7 +491,14 @@ void Startup()
     gStarted = WSAStartup(MAKEWORD(2, 2), &data) == 0;
     gConnected = gStarted;
 #elif LCE_PLATFORM_SWITCH
-    gStarted = R_SUCCEEDED(socketInitializeDefault());
+    SocketInitConfig config = *socketGetDefaultInitConfig();
+    // Accept and receive waits hold BSD sessions. Keep sessions available
+    // for sends while the listener, discovery and game links are polling.
+    config.num_bsd_sessions = 12;
+    Result result = socketInitialize(&config);
+    if (R_FAILED(result))
+        result = socketInitializeDefault();
+    gStarted = R_SUCCEEDED(result);
     gConnected = gStarted;
 #else
     gStarted = true;

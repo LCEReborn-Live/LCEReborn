@@ -124,11 +124,16 @@ void main()
 
 const char* const kTerrainMain = R"(
 uniform sampler2D uLightTexture;
+#ifdef SWITCH_TERRAIN_OFFSET
+uniform vec2 uTerrainOffset;
+#else
+#define uTerrainOffset uVC[18].yz
+#endif
 layout(location = 0) in ivec4 aPosition;
 layout(location = 1) in ivec4 aTexture;
 void main()
 {
-    vec3 position = vec3(aPosition.xyz) * (1.0 / 1024.0) + vec3(float(aTexture.w), uVC[18].y, uVC[18].z);
+    vec3 position = vec3(aPosition.xyz) * (1.0 / 1024.0) + vec3(float(aTexture.w), uTerrainOffset);
     vec4 eye = MAT_WV * vec4(position, 1.0);
     float packedColour = float(aPosition.w) + 32768.0;
     vec3 colour = vec3(fract(packedColour * (1.0 / 32768.0)), fract(packedColour * (1.0 / 1024.0)),
@@ -618,7 +623,12 @@ std::string RenderVertexShaderSource(int vertexShader)
                  + kStandardAttributes + kStandardMain;
         break;
     case RenderVertexShader_Terrain:
-        source = VertexHeader(RenderVertexConstantCount(vertexShader)) + kFog + kTerrainMain;
+        source = VertexHeader(RenderVertexConstantCount(vertexShader));
+#if LCE_PLATFORM_SWITCH
+        source += "#define SWITCH_TERRAIN_OFFSET\n";
+#endif
+        source += kFog;
+        source += kTerrainMain;
         break;
     case RenderVertexShader_StandardLit:
         source = VertexHeader(RenderVertexConstantCount(vertexShader)) + kFog + kUVMatrix + kLightMap + kLighting

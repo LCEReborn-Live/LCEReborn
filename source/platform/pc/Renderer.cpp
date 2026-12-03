@@ -693,6 +693,11 @@ public:
         GLint mQuadLocation;
         GLint mFlipLocation;
         GLint mGammaLocation;
+#if LCE_PLATFORM_SWITCH
+        GLint mTerrainOffsetLocation;
+        mutable float mTerrainOffsetY;
+        mutable float mTerrainOffsetZ;
+#endif
     };
 
     struct TerrainRasterState
@@ -1224,6 +1229,9 @@ const Renderer::Device::Program& Renderer::Device::GetProgram(int vertexShader, 
     program.mQuadLocation = Gl::GetUniformLocation(name, "uQuad");
     program.mFlipLocation = Gl::GetUniformLocation(name, "uFlipY");
     program.mGammaLocation = Gl::GetUniformLocation(name, "uGamma");
+#if LCE_PLATFORM_SWITCH
+    program.mTerrainOffsetLocation = Gl::GetUniformLocation(name, "uTerrainOffset");
+#endif
     program.mName = name;
     return program;
 }
@@ -1918,6 +1926,19 @@ bool Renderer::Device::PrepareDraw(Renderer& renderer, Context& context, bool ca
     {
         const Program& program = GetProgram(gpu.mVertexShader, gpu.mPixelShader);
         UseProgram(program.mName);
+#if LCE_PLATFORM_SWITCH
+        if (program.mTerrainOffsetLocation >= 0)
+        {
+            const float y = context.mLastQuadUniform[2];
+            const float z = context.mLastQuadUniform[3];
+            if (program.mTerrainOffsetY != y || program.mTerrainOffsetZ != z)
+            {
+                Gl::Uniform2f(program.mTerrainOffsetLocation, y, z);
+                program.mTerrainOffsetY = y;
+                program.mTerrainOffsetZ = z;
+            }
+        }
+#endif
     }
 
     float alphaReference = gpu.mAlphaTestOn ? gpu.mAlphaReference : -3.4028235e38f;
@@ -5514,7 +5535,9 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
                     continue;
                 }
 
+#if !LCE_PLATFORM_SWITCH
                 renderer->SetVertexUniformReg(VERTEX_REG_LIGHTING, 4, &command.mMatrix[12]);
+#endif
                 context.mLastQuadUniform[2] = command.mMatrix[13];
                 context.mLastQuadUniform[3] = command.mMatrix[14];
             }
@@ -5731,6 +5754,10 @@ void Renderer::CommandBuffer::AddVertices(unsigned int vertexStride, unsigned in
 
     const unsigned short* quadData = context.mPendingQuadData;
     context.mPendingQuadData = NULL;
+#if LCE_PLATFORM_SWITCH
+    // Switch does not draw with shader pack quad attributes.
+    quadData = NULL;
+#endif
 
     Command command;
     unsigned int offset = mVerticesUsed;

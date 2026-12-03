@@ -12,9 +12,6 @@ on:
         description: Published release tag to receive the Switch builds
         required: true
         type: string
-    secrets:
-      SWITCH_ASSETS_URL:
-        required: false
   push:
     branches: [nintendo-switch-port]
   pull_request:
@@ -119,43 +116,9 @@ jobs:
       - name: Build the complete single-file Switch client
         id: full-nro
         if: github.event_name != 'pull_request'
-        shell: bash
-        env:
-          SWITCH_ASSETS_URL: ${{ secrets.SWITCH_ASSETS_URL }}
-          SWITCH_ASSETS_SHA256: ${{ vars.SWITCH_ASSETS_SHA256 }}
-        run: |
-          if [[ -z "$SWITCH_ASSETS_URL" && -z "$SWITCH_ASSETS_SHA256" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-              echo "::error::The full NRO requires SWITCH_ASSETS_URL and SWITCH_ASSETS_SHA256."
-              exit 1
-            fi
-            echo "::notice::Full NRO skipped. No prepared game assets source is configured."
-            exit 0
-          fi
-          if [[ "$SWITCH_ASSETS_URL" != https://* || ! "$SWITCH_ASSETS_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
-            echo "::error::Configure an HTTPS SWITCH_ASSETS_URL and a valid SWITCH_ASSETS_SHA256."
-            exit 1
-          fi
-          staging="$(mktemp -d)"
-          trap 'rm -rf -- "$staging"' EXIT
-          PYTHONPATH=tools timeout 900s python3 - "$staging/assets.zip" <<'PY'
-          import os
-          from pathlib import Path
-          import shutil
-          import sys
-
-          from server_download import DownloadError, open_download
-
-          try:
-              with open_download({"url": os.environ["SWITCH_ASSETS_URL"]}) as response:
-                  with Path(sys.argv[1]).open("xb") as output:
-                      shutil.copyfileobj(response, output, length=1024 * 1024)
-          except (DownloadError, OSError) as error:
-              raise SystemExit(f"Could not download prepared Switch assets: {error}") from None
-          PY
-          printf '%s  %s\n' "$SWITCH_ASSETS_SHA256" "$staging/assets.zip" | sha256sum --check
-          python3 -m zipfile -e "$staging/assets.zip" "$staging/input"
-          cmake -S . -B build/switch -DLCE_SWITCH_ASSETS_DIR="$staging/input/assets"
+        run:
+          python3 tools/bundled_assets.py
+          cmake -S . -B build/switch -DLCE_SWITCH_ASSETS_DIR="$PWD/assets"
           cmake --build build/switch --target LCEReborn_full_nro --parallel 4
           test -s build/switch/LCEReborn-Full.nro
           echo "ready=true" >> "$GITHUB_OUTPUT"

@@ -4,7 +4,7 @@ The `nintendo-switch-port` branch targets a homebrew build of LCEReborn for the 
 
 ## Try a build
 
-1. Download `LCEReborn-Full.nro` when available. Copy it to `switch/` on the SD card and open it in the Homebrew Menu. It contains the client, Modern Textures, the base game assets and Update 688.
+1. Download `LCEReborn-Full.nro` when available. Copy it to `switch/` on the SD card and open it in the Homebrew Menu. It contains the client and the prepared game assets used by the Wii U build, including the TU80 textures and models.
 2. With the regular `LCEReborn.nro`, prepare `assets/` using `python tools/prepare.py --base "<base dump>" --update "<Update 688 dump>"` or reuse your prepared PC launcher assets. Put `assets/` in `switch/LCEReborn/`. The regular NRO already contains the client resources and Modern Textures.
 3. For an emulator, copy the NRO to its virtual SD card before opening the file. Game saves and startup logs are written to `switch/LCEReborn/saves/` and `switch/LCEReborn/logs/`.
 
@@ -22,7 +22,7 @@ python tools/package_switch.py --client nintendo-switch-nro.zip --assets assets 
 
 Extract the resulting ZIP at the root of the SD card or emulator SD card. It contains `switch/LCEReborn/` with the client, the Modern Textures pack and the prepared base game and Update 688 files. Keep your personal archive alongside your other game backups.
 
-GitHub Actions always uploads `LCEReborn.nro` with embedded client resources. To also generate `LCEReborn-Full.nro` on each branch build, set the repository secret `SWITCH_ASSETS_URL` to an HTTPS download URL for a ZIP you are authorized to distribute. Set the repository variable `SWITCH_ASSETS_SHA256` to that ZIP's SHA-256. The source ZIP must contain a top-level `assets/` folder prepared from the base game and Update 688.
+GitHub Actions uploads the standalone NRO with client resources. Branch builds also verify the bundled asset manifest and build the full NRO from the same checked-in assets as the Wii U build.
 
 ## Compile using devkitPro
 

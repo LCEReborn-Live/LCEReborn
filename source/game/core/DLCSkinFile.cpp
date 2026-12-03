@@ -71,10 +71,10 @@ void DLCSkinFile::addParameter(DLCManager::EDLCParameterType parameter, const st
         break;
     case DLCManager::eDLCParameterType_Box:
     {
-        wchar_t partName[10];
+        wchar_t partName[11] = {};
         SKIN_BOX* box = new SKIN_BOX;
         memset(box, 0, sizeof(SKIN_BOX));
-        swscanf(value.c_str(), L"%10ls%f%f%f%f%f%f%f%f%d%d%f", partName, &box->x, &box->y, &box->z, &box->width,
+        swscanf(value.c_str(), L"%10ls%f%f%f%f%f%f%f%f%u%u%f", partName, &box->x, &box->y, &box->z, &box->width,
                 &box->height, &box->depth, &box->xTexOffs, &box->yTexOffs, &box->armourFlags, &box->mirror,
                 &box->delta);
         if (wcscmp(partName, L"HEAD") == 0)
@@ -123,14 +123,18 @@ void DLCSkinFile::addParameter(DLCManager::EDLCParameterType parameter, const st
             box->id = 22;
         else if (wcscmp(partName, L"BELT") == 0)
             box->id = 23;
-        mAdditionalBoxes.push_back(box);
+        if (box->id != 0)
+            mAdditionalBoxes.push_back(box);
+        else
+            delete box;
     }
     break;
     case DLCManager::eDLCParameterType_Offset:
     {
         float offset;
-        wchar_t partName[10];
-        swscanf(value.c_str(), L"%10ls Y %f", partName, &offset);
+        wchar_t partName[11];
+        if (swscanf(value.c_str(), L"%10ls Y %f", partName, &offset) != 2)
+            break;
         if (wcscmp(partName, L"HEAD") == 0)
             mSkinAdjustments.mHeadY = offset;
         else if (wcscmp(partName, L"BODY") == 0)

@@ -26,8 +26,8 @@ UIScene_SettingsListMenu::UIScene_SettingsListMenu(int sceneType, void* data, UI
     : UIScene(sceneType, layer)
 {
     initialiseMovie();
-    int* settingsData = static_cast<int*>(data);
-    m_settingsMode = static_cast<unsigned int>(settingsData[1]);
+    auto* settingsData = static_cast<InitData*>(data);
+    m_settingsMode = settingsData->mode;
     delete settingsData;
     Init();
 }
@@ -388,6 +388,7 @@ void UIScene_SettingsListMenu::tick()
     {
         m_saveRequested = false;
         setGameSettings();
+        GameSettings::CheckGameSettingsChanged(true, m_playerId);
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_LanguageSelector, 0, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
     }
@@ -439,6 +440,7 @@ void UIScene_SettingsListMenu::handleInput(int playerId, int action, bool repeat
         if (pressed)
         {
             setGameSettings();
+            GameSettings::CheckGameSettingsChanged(true, m_playerId);
             navigateBack();
             handled = true;
         }
@@ -476,6 +478,8 @@ void UIScene_SettingsListMenu::handleSliderElementMove(int, int id, int value)
     switch (id)
     {
     case 6:
+        if (value < 0 || value >= GameSettings::AutosaveOptionCount())
+            break;
         GameSettings::SetGameSettings(m_playerId, eGameSetting_Autosave,
                                       static_cast<unsigned char>(GameSettings::AutosaveCodeAt(value)));
         m_multiList.SetItemLabel(6, UIString(m_skinNames[value]), false);
@@ -488,6 +492,8 @@ void UIScene_SettingsListMenu::handleSliderElementMove(int, int id, int value)
         m_multiList.SetItemLabel(7, UIString(text), false);
         break;
     case 8:
+        if (value < 0 || value >= static_cast<int>(sizeof(m_difficultyNames) / sizeof(m_difficultyNames[0])))
+            break;
         GameSettings::SetGameSettings(m_playerId, eGameSetting_Difficulty, value);
         m_multiList.SetItemLabel(8, UIString(m_difficultyNames[value]), false);
         break;

@@ -99,6 +99,7 @@ void ShutdownAndExit()
     ShutdownManager::MainThreadHandleShutdown();
     ProcUIShutdown();
 #elif LCE_PLATFORM_PC
+    static_cast<CStorage*>(gStorage)->FinishSettingsWrites();
     ShutdownManager::MainThreadHandleShutdown();
     Log::Stop();
 #endif

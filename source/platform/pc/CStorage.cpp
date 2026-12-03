@@ -15,9 +15,12 @@
 
 #include "game/world/generation/PlayerUID.hpp"
 #include "platform/BuiltInPacks.hpp"
-#include "platform/C4JProfile.hpp"
+#include "platform/pc/CProfile.hpp"
 #include "platform/pc/FileApi.hpp"
 #include "platform/pc/PcPaths.hpp"
+#if LCE_PLATFORM_SWITCH
+#include "platform/wiiu/WiiULiveSignIn.hpp"
+#endif
 
 extern C_4JProfile* gProfile;
 
@@ -271,7 +274,7 @@ static bool ReadWholeFile(const fs::path& path, std::vector<unsigned char>& cont
     return true;
 }
 
-static EWriteResult WriteWholeFile(const fs::path& path, const void* data, size_t size)
+static EWriteResult WriteWholeFile(const fs::path& path, const void* data, size_t size, bool keepBackup = false)
 {
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
@@ -291,20 +294,40 @@ static EWriteResult WriteWholeFile(const fs::path& path, const void* data, size_
             return eWriteResult_Failed;
         if (size > 0)
             stream.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
-        stream.flush();
+        stream.close();
         if (!stream)
         {
-            stream.close();
             fs::remove(temporary, error);
             return eWriteResult_Failed;
         }
     }
-    fs::rename(temporary, path, error);
+    fs::path backup = path;
+    backup += ".bak";
+    error.clear();
+    const bool rotate = keepBackup && fs::exists(path, error);
+    if (!error && rotate)
+    {
+        // The Switch filesystem can reject renaming over an existing file.
+        fs::remove(backup, error);
+        if (!error)
+            fs::rename(path, backup, error);
+    }
+    if (!error)
+    {
+        fs::rename(temporary, path, error);
+        if (error && rotate)
+        {
+            std::error_code rollback;
+            fs::rename(backup, path, rollback);
+        }
+    }
     if (error)
     {
         fs::remove(temporary, error);
         return eWriteResult_Failed;
     }
+    if (keepBackup)
+        fs::remove(backup, error);
     return eWriteResult_Ok;
 }
 
@@ -674,6 +697,7 @@ void CStorage::InitialiseProfileData(unsigned short version, unsigned int profil
     {
         m_profileWriteState[profile].state = 0;
         m_profileWriteState[profile].timer = 0;
+        m_profileWriteState[profile].writeAgain = false;
         m_profileReadState[profile].state = 0;
     }
 
@@ -722,6 +746,10 @@ void CStorage::ReadFromProfile(int profile, int value)
 {
     if (profile < 0 || profile >= 4 || m_profileReadState[profile].state != 0)
         return;
+#if LCE_PLATFORM_SWITCH
+    const auto uuid = profile == 0 ? WiiULiveSignIn::SavedPlayerUuid() : std::string();
+    m_profileReadState[profile].legacyFilename = uuid.size() == 32 ? "options_" + uuid + ".dat" : std::string();
+#endif
     m_profileReadState[profile].value = value;
     m_profileReadState[profile].state = 5;
 }
@@ -739,7 +767,7 @@ void CStorage::WriteToProfile(int profile, bool write, bool force)
     if (m_profileWriteState[profile].state == 0)
         m_profileWriteState[profile].state = 1;
     else if (m_profileWriteState[profile].state != 1)
-        return;
+        m_profileWriteState[profile].writeAgain = true;
     if (force)
         ClearProfileWriteTimer(profile);
 }
@@ -752,13 +780,31 @@ void CStorage::DeleteOptionsData(int profile)
 
 void CStorage::ForceQueuedProfileWrites(int profile)
 {
-    if (profile == 255)
+    if (profile == 255 || profile == -1)
     {
         for (int index = 0; index < 4; ++index)
             ClearProfileWriteTimer(index);
     }
     else
         ClearProfileWriteTimer(profile);
+}
+
+void CStorage::FinishSettingsWrites()
+{
+    for (;;)
+    {
+        bool pending = false;
+        for (const auto& write : m_profileWriteState)
+            pending |= write.state != 0;
+        if (!pending)
+            return;
+
+        ForceQueuedProfileWrites(-1);
+        CheckForProfileUpdatesRequired();
+        for (auto& thread : m_profileSaveThreads)
+            JoinThread(thread);
+        ProcessOptionsUpdate();
+    }
 }
 
 int CStorage::IsOptionsWriteInProgressOrPending(int profile)
@@ -794,7 +840,8 @@ unsigned char* CStorage::GetOptionsIconData()
 
 std::string CStorage::GetOptionsFilename(int profile)
 {
-    return std::string("options_") + PlayerFolderName(profile);
+    const auto localId = static_cast<CProfile*>(gProfile)->QuadrantLocalXUID(profile).toString();
+    return std::string("options_") + EscapeFileName(WideToUtf8(localId.c_str(), localId.size()));
 }
 
 unsigned int CStorage::SaveOptionsThreadProc(int profile)
@@ -806,7 +853,7 @@ unsigned int CStorage::SaveOptionsThreadProc(int profile)
         return 0;
     }
     fs::path path = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
-    EWriteResult result = WriteWholeFile(path, m_profileBuffers[profile], m_gameProfileStride + 2);
+    EWriteResult result = WriteWholeFile(path, m_profileBuffers[profile], m_gameProfileStride + 2, true);
     if (result == eWriteResult_Ok)
         m_profileWriteState[profile].state = 3;
     else
@@ -827,12 +874,22 @@ unsigned int CStorage::LoadOptionsThreadProc(int profile)
         m_profileReadState[profile].state = 8;
         return 0;
     }
-    fs::path path = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
+    const fs::path localPath = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
+    fs::path path = localPath;
     std::error_code error;
     if (!fs::exists(path, error))
     {
-        m_profileReadState[profile].state = 8;
-        return 0;
+        path += ".bak";
+#if LCE_PLATFORM_SWITCH
+        const auto& legacyFilename = m_profileReadState[profile].legacyFilename;
+        if (!error && !fs::exists(path, error) && !error && !legacyFilename.empty())
+            path = localPath.parent_path() / fs::u8path(legacyFilename);
+#endif
+        if (!fs::exists(path, error))
+        {
+            m_profileReadState[profile].state = 8;
+            return 0;
+        }
     }
     std::vector<unsigned char> contents;
     if (!ReadWholeFile(path, contents) || contents.size() < 2)
@@ -868,6 +925,10 @@ unsigned int CStorage::LoadOptionsThreadProc(int profile)
     m_profileReadBuffers[profile] = buffer;
     if (storedVersion != m_profileVersion)
         m_oldProfileVersionCallback(m_oldProfileVersionContext, buffer, storedVersion, profile);
+#if LCE_PLATFORM_SWITCH
+    if (path.filename() == m_profileReadState[profile].legacyFilename && path != localPath)
+        fs::rename(path, localPath, error);
+#endif
     m_profileReadState[profile].state = 7;
     return 0;
 }
@@ -940,7 +1001,8 @@ void CStorage::ProcessOptionsUpdate()
         else if (m_profileWriteState[profile].state == 3)
         {
             JoinThread(m_profileSaveThreads[profile]);
-            m_profileWriteState[profile].state = 0;
+            m_profileWriteState[profile].state = m_profileWriteState[profile].writeAgain ? 1 : 0;
+            m_profileWriteState[profile].writeAgain = false;
             std::free(m_profileBuffers[profile]);
             m_profileBuffers[profile] = NULL;
             if (m_optionsDataCallback != NULL)
@@ -949,7 +1011,8 @@ void CStorage::ProcessOptionsUpdate()
         else if (m_profileWriteState[profile].state == 4)
         {
             JoinThread(m_profileSaveThreads[profile]);
-            m_profileWriteState[profile].state = 0;
+            m_profileWriteState[profile].state = m_profileWriteState[profile].writeAgain ? 1 : 0;
+            m_profileWriteState[profile].writeAgain = false;
             std::free(m_profileBuffers[profile]);
             m_profileBuffers[profile] = NULL;
             if (m_optionsDataCallback != NULL)
@@ -989,8 +1052,10 @@ void CStorage::DeleteOptionsFile(int profile)
         if (gProfile->IsSignedIn(profile) && !gProfile->IsGuest(profile))
         {
             std::error_code error;
-            deleted = fs::remove(SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat"), error)
-                      && !error;
+            auto path = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
+            deleted = fs::remove(path, error) && !error;
+            path += ".bak";
+            deleted = (fs::remove(path, error) && !error) || deleted;
         }
     }
     if (deleted && m_optionsDataCallback != NULL)

@@ -13,6 +13,7 @@ class DLCPack;
 class DLCManager
 {
 public:
+    static constexpr int DefaultSkinCount = 19;
     enum EDLCType
     {
         eDLCType_Skin,

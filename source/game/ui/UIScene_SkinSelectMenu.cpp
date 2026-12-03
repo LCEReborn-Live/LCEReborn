@@ -27,7 +27,7 @@
 extern CConsoleMinecraftApp gApp;
 extern ConsoleUIController gConsoleUIController;
 
-static const int s_defaultSkinNameIds[19] = {-1,
+static const int s_defaultSkinNameIds[DLCManager::DefaultSkinCount] = {-1,
                                              IDS_DEFAULT_SKIN0,
                                              IDS_DEFAULT_SKIN1,
                                              IDS_DEFAULT_SKIN2,
@@ -76,6 +76,8 @@ UIScene_SkinSelectMenu::UIScene_SkinSelectMenu(int player, void* data, UILayer* 
     m_packFocusChanged = false;
     m_packListDirty = true;
     m_skinUpdatePending = false;
+    m_touchStartX = 0;
+    m_touchConsumed = true;
 
     m_characters[eCharacter_Current].SetFacing(UIControl_PlayerSkinPreview::eFacingFront, false);
     m_characters[eCharacter_Next1].SetFacing(UIControl_PlayerSkinPreview::eFacingRight, false);
@@ -216,12 +218,8 @@ void UIScene_SkinSelectMenu::setCharacterBlocked(bool blocked)
 
 void UIScene_SkinSelectMenu::setActivePackIndex()
 {
-    if (gApp.mDLCManager.getPackCount(DLCManager::eDLCType_Skin) == 0)
-        return;
-
     m_pack = gApp.mDLCManager.getPackContainingSkin(m_currentSkinPath);
-    if (m_pack != NULL)
-        m_selectedPackId = static_cast<int>(m_pack->GetPackId());
+    m_selectedPackId = m_pack != NULL ? static_cast<int>(m_pack->GetPackId()) : 0;
 
     bool isDefaultSkin = false;
     const unsigned int favouriteCount = GameSettings::GetPlayerFavoriteSkinsCount(m_playerId);
@@ -268,9 +266,10 @@ unsigned int UIScene_SkinSelectMenu::registerTexture(std::wstring textureName)
 
 unsigned char UIScene_SkinSelectMenu::getTextureId(int index)
 {
-    static const unsigned char textureIds[19] = {0x25, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x70,
-                                                 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0xaa, 0xa9};
-    if (static_cast<unsigned int>(index) > 0x12)
+    static const unsigned char textureIds[DLCManager::DefaultSkinCount] = {
+        0x25, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0xaa, 0xa9
+    };
+    if (index < 0 || index >= DLCManager::DefaultSkinCount)
         return 0x25;
     return textureIds[index];
 }
@@ -283,7 +282,7 @@ unsigned int UIScene_SkinSelectMenu::getNextSkinIndex(unsigned int index)
         if (next >= GameSettings::GetPlayerFavoriteSkinsCount(m_playerId))
             next = 0;
     }
-    else if (m_packIndex == 0 && static_cast<int>(next) >= 0x13)
+    else if (m_packIndex == 0 && next >= DLCManager::DefaultSkinCount)
     {
         next = 0;
     }
@@ -302,11 +301,12 @@ int UIScene_SkinSelectMenu::getPreviousSkinIndex(unsigned int index)
     {
         if (m_packIndex == 1)
         {
-            previous = GameSettings::GetPlayerFavoriteSkinsCount(m_playerId) - 1;
+            const auto count = GameSettings::GetPlayerFavoriteSkinsCount(m_playerId);
+            previous = count > 0 ? count - 1 : 0;
         }
         else if (m_packIndex == 0)
         {
-            previous = 0x12;
+            previous = DLCManager::DefaultSkinCount - 1;
         }
         else
         {
@@ -715,24 +715,15 @@ void UIScene_SkinSelectMenu::SetSkinPackButtonList()
     if (!m_packListDirty)
         return;
     m_packListDirty = false;
+    m_hasTexturePackSkinPack = false;
+    m_texturePackSkinPackId = 0;
 
     DLCPack* texturePackSkinPack = NULL;
     unsigned int packIndex = m_packIndex;
-    const bool usingDefaultPack = Minecraft::GetInstance()->mTexturePackRepository->getSelected()
-                                  == TexturePackRepository::defaultTexturePack;
-    if (!usingDefaultPack)
-    {
-#if LCE_PLATFORM_SWITCH
-        DLCTexturePack* selected = dynamic_cast<DLCTexturePack*>(
-            Minecraft::GetInstance()->mTexturePackRepository->getSelected());
-        if (selected != NULL)
-            texturePackSkinPack = selected->getDLCInfoParentPack();
-#else
-        texturePackSkinPack = static_cast<DLCTexturePack*>(
-                                  Minecraft::GetInstance()->mTexturePackRepository->getSelected())
-                                  ->getDLCInfoParentPack();
-#endif
-    }
+    auto* selected = Minecraft::GetInstance()->mTexturePackRepository->getSelected();
+    if (selected != TexturePackRepository::defaultTexturePack)
+        if (auto* pack = dynamic_cast<DLCTexturePack*>(selected))
+            texturePackSkinPack = pack->getDLCInfoParentPack();
 
     m_packList.clearList();
     m_packList.AddNewButton(L10N::GetString(IDS_NO_SKIN_PACK), 0, true);
@@ -742,7 +733,6 @@ void UIScene_SkinSelectMenu::SetSkinPackButtonList()
         texturePackSkinPack = NULL;
     if (texturePackSkinPack != NULL && texturePackSkinPack->GetPackId() >= 0x400)
     {
-        std::wstring texturePackName = texturePackSkinPack->getLocalisedDisplayName();
         if (texturePackSkinPack->getSkinCount() != 0)
             m_hasTexturePackSkinPack = true;
     }
@@ -825,11 +815,10 @@ void UIScene_SkinSelectMenu::SetSkinPackButtonList()
         m_packList.AddNewButton(pack->getLocalisedDisplayName().c_str(), m_packIds.at(i), true);
     }
 
-    m_packIndex = packIndex;
-    if (m_hasTexturePackSkinPack)
-        m_packList.HighlightItem(static_cast<unsigned int>(m_texturePackSkinPackId), false);
-    else
-        m_packList.HighlightItem(packIndex, false);
+    m_packIndex = packIndex == 0 && m_texturePackSkinPackId != 0
+        ? static_cast<unsigned int>(m_texturePackSkinPackId) : packIndex;
+    m_packList.updateChildFocus(static_cast<int>(m_packIndex));
+    m_packList.HighlightItem(m_packIndex, false);
 }
 
 void UIScene_SkinSelectMenu::setPackLabel()
@@ -872,20 +861,21 @@ void UIScene_SkinSelectMenu::updatePackDisplay()
 
 void UIScene_SkinSelectMenu::handlePackIndexChanged()
 {
-    if (!m_packListDirty && static_cast<int>(m_packList.getItemCount()) > 0)
+    if (m_packListDirty)
+        SetSkinPackButtonList();
+    else if (m_packList.getItemCount() > 0)
         m_packIndex = m_packList.getCurrentSelection();
 
     DLCPack* pack = NULL;
     if (m_packIndex > 1)
         pack = gApp.mDLCManager.getPackFromPackID(static_cast<int>(m_packIndex));
-#if LCE_PLATFORM_SWITCH
     if (m_packIndex > 1 && (pack == NULL || pack->getSkinCount() <= 0))
     {
         m_packIndex = 0;
         pack = NULL;
+        m_packList.updateChildFocus(0);
         m_packList.HighlightItem(0, false);
     }
-#endif
     m_skinIndex = 0;
     m_pack = pack;
 
@@ -927,8 +917,8 @@ void UIScene_SkinSelectMenu::handlePackIndexChanged()
 
         if (m_packIndex == 0)
         {
-            if (m_originalSkinId >= 0 && (m_originalSkinId & 0x7fffffe0) == 0)
-                m_skinIndex = static_cast<unsigned int>(m_originalSkinId & 0x1f);
+            if (m_originalSkinId >= 0 && m_originalSkinId < DLCManager::DefaultSkinCount)
+                m_skinIndex = static_cast<unsigned int>(m_originalSkinId);
         }
         else if (m_packIndex == 1)
         {
@@ -964,7 +954,6 @@ void UIScene_SkinSelectMenu::handlePackIndexChanged()
     }
 
     handleSkinIndexChanged();
-    SetSkinPackButtonList();
     updatePackDisplay();
 }
 

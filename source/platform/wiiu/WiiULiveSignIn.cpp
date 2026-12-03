@@ -800,9 +800,7 @@ std::string PlayerUuid()
     return uuid;
 }
 
-#if LCE_PLATFORM_WIIU
 std::string SavedPlayerUuid() { return savedUuid; }
-#endif
 
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete)

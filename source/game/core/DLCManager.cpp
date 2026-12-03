@@ -450,7 +450,7 @@ DLCFile* DLCManager::getSkinFile(int skinIndex, bool& bIsDefaultSkin)
             pFile = pPack->getSkinFile(fileName);
         }
     }
-    else if ((skinIndex & 0x7FFFFFE0) == 0)
+    else if (skinIndex < DefaultSkinCount)
     {
         bIsDefaultSkin = true;
     }

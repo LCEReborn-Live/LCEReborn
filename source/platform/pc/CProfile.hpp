@@ -155,6 +155,7 @@ public:
     virtual bool IsHasAchievementsFile(int);
 
     void SetSignInChange(bool);
+    PlayerUID QuadrantLocalXUID(int);
     PlayerUID QuadrantOfflineXUID(int);
     PlayerUID QuadrantOnlineXUID(int);
     bool GetChatAndContentRestrictions(int, bool*, bool*, int*);

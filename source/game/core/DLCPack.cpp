@@ -433,16 +433,12 @@ int DLCPack::getFileIndexAt(DLCManager::EDLCType type, const std::wstring& name,
             int childIndex = (*child)->getFileIndexAt(type, name, found);
             if (found)
             {
-#if LCE_PLATFORM_SWITCH
                 if (type == DLCManager::eDLCType_Skin)
                     return index + childIndex;
-#endif
                 return childIndex;
             }
-#if LCE_PLATFORM_SWITCH
             if (type == DLCManager::eDLCType_Skin)
                 index += (*child)->getSkinCount();
-#endif
         }
     }
     return 0;
@@ -457,7 +453,6 @@ int DLCPack::getSkinIndexAt(const std::wstring& name, bool& found)
 }
 DLCFile* DLCPack::getSkinFile(unsigned int index)
 {
-#if LCE_PLATFORM_SWITCH
     // Match getSkinCount(): flatten this pack and its descendants in order.
     // Parent fallback is not part of the counted skin list.
     const size_t localCount = m_files[DLCManager::eDLCType_Skin].size();
@@ -472,9 +467,6 @@ DLCFile* DLCPack::getSkinFile(unsigned int index)
         index -= count;
     }
     return NULL;
-#else
-    return getFile(DLCManager::eDLCType_Skin, index, true, true);
-#endif
 }
 std::wstring DLCPack::getLocalisedDisplayName()
 {

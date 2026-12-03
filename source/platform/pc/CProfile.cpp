@@ -572,21 +572,27 @@ int CProfile::QuerySigninStatus()
     return 0;
 }
 
-PlayerUID CProfile::QuadrantOfflineXUID(int quadrant)
+PlayerUID CProfile::QuadrantLocalXUID(int quadrant)
 {
     PlayerUID uid(0);
     if (quadrant < 0 || quadrant >= 4 || !mProfiles[quadrant].signedIn)
         return uid;
     uid.uuid = mProfiles[quadrant].uuid;
+    uid.flags = PlayerUID::FlagUuid | (mProfiles[quadrant].onlineAccount ? PlayerUID::FlagOnlineAccount : 0u);
+    return uid;
+}
+
+PlayerUID CProfile::QuadrantOfflineXUID(int quadrant)
+{
+    PlayerUID uid = QuadrantLocalXUID(quadrant);
 #if LCE_PLATFORM_SWITCH
-    if (quadrant == 0)
+    if (quadrant == 0 && mProfiles[0].signedIn)
     {
         const std::string uuid = WiiULiveSignIn::PlayerUuid();
         if (uuid.size() == 32)
             uid.uuid = UuidFromHex(uuid);
     }
 #endif
-    uid.flags = PlayerUID::FlagUuid | (mProfiles[quadrant].onlineAccount ? PlayerUID::FlagOnlineAccount : 0u);
     return uid;
 }
 

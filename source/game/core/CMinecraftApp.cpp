@@ -3749,9 +3749,11 @@ void CMinecraftApp::SetAdditionalSkinBoxes(unsigned int skinId, SKIN_BOX* boxes,
         if (model != NULL)
         {
             model->SetSkinAdjustments(adjustments);
-            ModelPart* part = model->AddOrRetrievePart(&boxes[index], skinId);
-            modelParts->push_back(part);
-            skinBoxes->push_back(&boxes[index]);
+            if (ModelPart* part = model->AddOrRetrievePart(&boxes[index], skinId))
+            {
+                modelParts->push_back(part);
+                skinBoxes->push_back(&boxes[index]);
+            }
         }
     }
     mAdditionalModelParts.insert(std::make_pair(skinId, modelParts));
@@ -3775,7 +3777,8 @@ std::vector<ModelPart*>* CMinecraftApp::SetAdditionalSkinBoxes(unsigned int skin
         if (model != NULL)
         {
             model->SetSkinAdjustments(adjustments);
-            modelParts->push_back(model->AddOrRetrievePart(*it, skinId));
+            if (ModelPart* part = model->AddOrRetrievePart(*it, skinId))
+                modelParts->push_back(part);
         }
     }
     mAdditionalModelParts.insert(std::make_pair(skinId, modelParts));

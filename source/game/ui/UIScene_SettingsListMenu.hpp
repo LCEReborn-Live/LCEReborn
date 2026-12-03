@@ -12,6 +12,11 @@
 class UIScene_SettingsListMenu : public UIScene
 {
 public:
+    struct InitData
+    {
+        unsigned int mode;
+    };
+
     UIScene_SettingsListMenu(int sceneType, void* data, UILayer* layer);
     virtual ~UIScene_SettingsListMenu();
 

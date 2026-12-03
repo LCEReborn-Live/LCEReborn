@@ -106,6 +106,7 @@ int main(int argc, char** argv)
     ShutdownManager::Initialise();
 #if LCE_PLATFORM_SWITCH
     SwitchLogStartupStage("Creating the player profile");
+    WiiULiveSignIn::Init();
 #endif
     if (gProfile == 0)
         gProfile = new CProfile();
@@ -212,7 +213,6 @@ int main(int argc, char** argv)
     Minecraft::main();
     Minecraft* minecraft = Minecraft::GetInstance();
     gApp.InitGameSettings();
-    gStorage->ReadFromProfile(0, 0);
 #if !LCE_PLATFORM_SWITCH
     PcDiscordSetPresence(XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"В главном меню" : L"In the main menu");
     PcDiscordUpdateHead(0);
@@ -222,9 +222,9 @@ int main(int argc, char** argv)
     CGameNetworkManager::sInstance.Initialise();
     CGameNetworkManager::sInstance.SetLocalGame(true);
 #if LCE_PLATFORM_SWITCH
-    WiiULiveSignIn::Init();
     WiiULiveSignIn::RestoreSavedSession();
 #endif
+    gStorage->ReadFromProfile(0, 0);
     ShaderPackManager::Get().Initialise();
 
     float timingColour = 0.0f;

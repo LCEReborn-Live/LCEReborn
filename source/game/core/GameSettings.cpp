@@ -1235,7 +1235,7 @@ uint32_t GameSettings::IsAllowedSkin(int profile)
         return 1;
 #endif
     if (static_cast<int32_t>(settings->mSkinId) >= 0)
-        return 1;
+        return settings->mSkinId < DLCManager::DefaultSkinCount;
 
     wchar_t skinPath[256];
     swprintf(skinPath, 256, L"dlcskin%08d.png", settings->mSkinId & 0x7fffffff);
@@ -1243,12 +1243,9 @@ uint32_t GameSettings::IsAllowedSkin(int profile)
     if (pack != NULL)
     {
         DLCSkinFile* skinFile = static_cast<DLCSkinFile*>(pack->getSkinFile(skinPath));
-        bool smallSkinBlocked = false;
-        if (Minecraft::GetInstance()->GetMiniGame()->AllowSmallSkins()
-            && (skinFile->getSkinAdjustments().mGameFlags & 1) != 0)
-            smallSkinBlocked = true;
-        if (!smallSkinBlocked)
-            return 1;
+        if (skinFile != NULL)
+            return !Minecraft::GetInstance()->GetMiniGame()->AllowSmallSkins()
+                || (skinFile->getSkinAdjustments().mGameFlags & 1) == 0;
     }
     return 0;
 }
@@ -1350,18 +1347,24 @@ void GameSettings::SetPlayerFov(int profile, int fov)
 void GameSettings::SetPlayerFavoriteSkin(int profile, int index, unsigned int id)
 {
     GameSettings* current = gGameSettings[profile];
+    if (index < 0 || index >= static_cast<int>(sizeof(current->mFavoriteSkins) / sizeof(current->mFavoriteSkins[0])))
+        return;
     current->mChanged = 1;
     current->mFavoriteSkins[index] = id;
 }
 
 uint32_t GameSettings::GetPlayerFavoriteSkin(int profile, int index)
 {
-    return gGameSettings[profile]->mFavoriteSkins[index];
+    GameSettings* current = gGameSettings[profile];
+    if (index < 0 || index >= static_cast<int>(sizeof(current->mFavoriteSkins) / sizeof(current->mFavoriteSkins[0])))
+        return 0xffffffffu;
+    return current->mFavoriteSkins[index];
 }
 
 uint8_t GameSettings::GetPlayerFavoriteSkinsPos(int profile)
 {
-    return gGameSettings[profile]->mFavoriteSkinsPos;
+    const auto position = gGameSettings[profile]->mFavoriteSkinsPos;
+    return position < GetPlayerFavoriteSkinsCount(profile) ? position : 0;
 }
 
 uint32_t GameSettings::GetPlayerFavoriteSkinsPos(int profile, unsigned int id)
@@ -1378,6 +1381,10 @@ uint32_t GameSettings::GetPlayerFavoriteSkinsPos(int profile, unsigned int id)
 void GameSettings::SetPlayerFavoriteSkinsPos(int profile, int value)
 {
     GameSettings* current = gGameSettings[profile];
+    if (value < 0 || static_cast<unsigned int>(value) >= GetPlayerFavoriteSkinsCount(profile))
+        value = 0;
+    if (current->mFavoriteSkinsPos == value)
+        return;
     current->mChanged = 1;
     current->mFavoriteSkinsPos = static_cast<unsigned char>(value);
 }
@@ -1395,7 +1402,10 @@ uint32_t GameSettings::GetPlayerFavoriteSkinsCount(int profile)
 
 void GameSettings::ValidateFavoriteSkins(int profile)
 {
-    uint32_t count = GetPlayerFavoriteSkinsCount(profile);
+    GameSettings* current = gGameSettings[profile];
+    const uint32_t count = GetPlayerFavoriteSkinsCount(profile);
+    const uint32_t previousPosition = current->mFavoriteSkinsPos;
+    uint32_t position = 0;
     uint32_t validCount = 0;
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -1404,14 +1414,17 @@ void GameSettings::ValidateFavoriteSkins(int profile)
             gApp.mDLCManager.getSkinFile(static_cast<int>(GetPlayerFavoriteSkin(profile, static_cast<int>(i))), isDefaultSkin);
         if (isDefaultSkin || skinFile != NULL)
         {
-            gGameSettings[profile]->mFavoriteSkins[validCount] = gGameSettings[profile]->mFavoriteSkins[i];
+            if (i == previousPosition)
+                position = validCount;
+            current->mFavoriteSkins[validCount] = current->mFavoriteSkins[i];
             ++validCount;
         }
     }
-    for (uint32_t i = validCount; i < 10; ++i)
-    {
-        gGameSettings[profile]->mFavoriteSkins[i] = 0xffffffffu;
-    }
+    for (uint32_t i = validCount; i < count; ++i)
+        current->mFavoriteSkins[i] = 0xffffffffu;
+    if (validCount != count || position != previousPosition)
+        current->mChanged = 1;
+    current->mFavoriteSkinsPos = static_cast<unsigned char>(position);
 }
 
 void GameSettings::HideMashupPackWorld(int profile, unsigned int id)

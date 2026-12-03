@@ -93,6 +93,7 @@ public:
     virtual void WriteToProfile(int, bool, bool);
     virtual void DeleteOptionsData(int);
     virtual void ForceQueuedProfileWrites(int);
+    void FinishSettingsWrites();
     virtual int IsOptionsWriteInProgressOrPending(int);
     virtual void InitialiseGenericData();
     virtual int ReadFromGenericData(int, const std::wstring&, void**, unsigned int*, GenericDataCallback, void*);
@@ -244,11 +245,15 @@ private:
     {
         std::atomic<int> state;
         unsigned int timer;
+        bool writeAgain = false;
     } m_profileWriteState[4];
     struct ProfileReadState
     {
         std::atomic<int> state;
         unsigned int value;
+#if LCE_PLATFORM_SWITCH
+        std::string legacyFilename;
+#endif
     } m_profileReadState[4];
     C4JStorage::PROFILESETTINGS m_dashboardProfileSettings[4];
     unsigned int* m_gameProfileSizes;

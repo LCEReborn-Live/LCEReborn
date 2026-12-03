@@ -10,6 +10,7 @@
 #include "game/minigame/MiniGameDef.hpp"
 #include "platform/CStorage.hpp"
 #include "game/ui/UILayer.hpp"
+#include "game/ui/UIScene_SettingsListMenu.hpp"
 #include "game/ui/UIMoreOptionsPage.hpp"
 #include "game/ui/fuiFile.hpp"
 #include "game/ui/fuiRenderNode.hpp"
@@ -166,7 +167,7 @@ void UIScene_SettingsMenu::tick()
     }
 }
 
-int UIScene_SettingsMenu::ResetDefaultsDialogReturned(void* context, int button, C4JStorage::EMessageResult result)
+int UIScene_SettingsMenu::ResetDefaultsDialogReturned(void* context, int, C4JStorage::EMessageResult result)
 {
     UIScene_SettingsMenu* scene = static_cast<UIScene_SettingsMenu*>(
         gConsoleUIController.GetSceneFromCallbackId(static_cast<unsigned int>(reinterpret_cast<uintptr_t>(context))));
@@ -174,7 +175,7 @@ int UIScene_SettingsMenu::ResetDefaultsDialogReturned(void* context, int button,
     {
         GameSettings::SetDefaultGameOptions(gStorage->GetDashboardProfileSettings(scene->m_playerId), scene->m_playerId,
                                             true);
-        GameSettings::CheckGameSettingsChanged(true, button);
+        GameSettings::CheckGameSettingsChanged(true, scene->m_playerId);
     }
     return 0;
 }
@@ -186,9 +187,7 @@ void UIScene_SettingsMenu::handlePress(int controlId, int)
     {
     case 0:
     {
-        ListMenuInitData* data = new ListMenuInitData();
-        data->mode = 0;
-        data->playerId = m_playerId;
+        auto* data = new UIScene_SettingsListMenu::InitData{0};
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_SettingsListMenu, data, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
         resetHorizontalResizeCheck();
@@ -196,9 +195,7 @@ void UIScene_SettingsMenu::handlePress(int controlId, int)
     }
     case 1:
     {
-        ListMenuInitData* data = new ListMenuInitData();
-        data->mode = 1;
-        data->playerId = m_playerId;
+        auto* data = new UIScene_SettingsListMenu::InitData{1};
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_SettingsListMenu, data, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
         break;
@@ -209,18 +206,14 @@ void UIScene_SettingsMenu::handlePress(int controlId, int)
         break;
     case 4:
     {
-        ListMenuInitData* data = new ListMenuInitData();
-        data->mode = 2;
-        data->playerId = m_playerId;
+        auto* data = new UIScene_SettingsListMenu::InitData{2};
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_SettingsListMenu, data, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
         break;
     }
     case 5:
     {
-        ListMenuInitData* data = new ListMenuInitData();
-        data->mode = 3;
-        data->playerId = m_playerId;
+        auto* data = new UIScene_SettingsListMenu::InitData{3};
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_SettingsListMenu, data, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
         break;

@@ -3087,7 +3087,13 @@ void GameRenderer::renderEyePass(int eyeIndex, float partialTick, long long, boo
     const double cameraZ = (cameraEntity->mZ - cameraEntity->mZOld) * partialTick + cameraEntity->mZOld;
     Culler* culler = &frustumCuller;
     culler->prepare(cameraX, cameraY, cameraZ);
+#if LCE_PLATFORM_SWITCH
+    InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_ChunkCull);
+#endif
     mMinecraft->mLevelRenderer->cull(culler, partialTick);
+#if LCE_PLATFORM_SWITCH
+    InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_ChunkCull);
+#endif
 
     if (cameraEntity->mY + cameraEntity->getEyeHeight() < static_cast<double>(mMinecraft->mLevel->getCloudHeight()))
     {

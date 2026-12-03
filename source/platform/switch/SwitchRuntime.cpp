@@ -1,4 +1,5 @@
 #include "platform/switch/SwitchRuntime.hpp"
+#include "game/core/InfoBarManager.hpp"
 #include "game/core/System.hpp"
 #include "game/core/VideoSettings.hpp"
 #include "platform/pc/Log.hpp"
@@ -61,6 +62,7 @@ void SwitchRecordFrame(std::uint64_t frameNs, std::uint64_t presentNs)
              distance, samples, samples * 1000000000.0 / frameTotal, over20Ms, over33Ms,
              frameTotal / (samples * kNsPerMs), p95, frameMax / kNsPerMs,
              (frameTotal - presentTotal) / (samples * kNsPerMs), presentTotal / (samples * kNsPerMs));
+    InfoBarManager::ReportSwitchTimings(samples);
     frameTotal = frameMax = presentTotal = 0;
     samples = over20Ms = over33Ms = 0;
     std::fill_n(frameBuckets, lastBucket + 1, 0);

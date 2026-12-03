@@ -2652,6 +2652,9 @@ void Minecraft::run_middle()
     }
 
     long long tickStartTime = System::processTimeInNanoSecs();
+#if LCE_PLATFORM_SWITCH
+    InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_WorldTick);
+#endif
 
     if (mAppPaused && mLevel != NULL)
     {
@@ -2725,6 +2728,9 @@ void Minecraft::run_middle()
         }
     }
 
+#if LCE_PLATFORM_SWITCH
+    InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_WorldTick);
+#endif
     MemSect(0x1f);
     MemSect(0);
 
@@ -2759,6 +2765,9 @@ void Minecraft::run_middle()
 
     if (renderFrame && !mNoRender)
     {
+#if LCE_PLATFORM_SWITCH
+        InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_WorldRender);
+#endif
         int primary = gProfile->GetPrimaryPad();
         bool clearScreen = true;
         for (int i = 0; i < 4; ++i)
@@ -2791,6 +2800,9 @@ void Minecraft::run_middle()
 
         setLocalPlayerIdx(primary);
         gRenderer->StateSetViewport(C4JRender::eViewportType_FullScreen);
+#if LCE_PLATFORM_SWITCH
+        InfoBarManager::EndTimingCategory(InfoBarManager::eTimingCagegory_WorldRender);
+#endif
     }
 
     if (renderFrame)

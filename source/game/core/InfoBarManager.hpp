@@ -16,11 +16,19 @@ public:
         eTimingCagegory_Particles,
         eTimingCagegory_UITick,
         eTimingCagegory_UIRender,
+#if LCE_PLATFORM_SWITCH
+        eTimingCagegory_WorldTick,
+        eTimingCagegory_WorldRender,
+        eTimingCagegory_ChunkCull,
+#endif
         eTimingCagegory_Count
     };
 
     static void StartTimingCategory(eTimingCagegory eCategory);
     static void EndTimingCategory(eTimingCagegory eCategory);
+#if LCE_PLATFORM_SWITCH
+    static void ReportSwitchTimings(unsigned int samples);
+#endif
 
     static void SetCommandBufferSize(float fSize);
 

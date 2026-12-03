@@ -569,6 +569,18 @@ struct TerrainPage
     std::vector<const void*> drawIndices;
     unsigned int maxQuads = 0;
 };
+
+struct TerrainDrawCommand
+{
+    uint32_t indexCount;
+    uint32_t instanceCount;
+    uint32_t firstIndex;
+    int32_t baseVertex;
+    uint32_t baseInstance;
+};
+static_assert(sizeof(TerrainDrawCommand) == 20);
+
+constexpr GLenum drawIndirectBuffer = 0x8f3f;
 }
 #endif
 
@@ -811,9 +823,13 @@ public:
 
     using MultiDrawFunction = void (LCE_GL_APIENTRY*)(GLenum, const GLsizei*, GLenum, const void* const*, GLsizei,
                                                      const GLint*);
+    using MultiDrawIndirectFunction = void (LCE_GL_APIENTRY*)(GLenum, GLenum, const void*, GLsizei, GLsizei);
     MultiDrawFunction mMultiDrawTerrain = nullptr;
+    MultiDrawIndirectFunction mMultiDrawTerrainIndirect = nullptr;
+    StreamBuffer mTerrainCommandStream{};
     std::list<TerrainPage> mTerrainPages;
     std::vector<TerrainVertex> mTerrainUpload;
+    std::vector<TerrainDrawCommand> mTerrainCommands;
     TerrainPage* mPendingTerrainPage = nullptr;
     std::vector<TerrainPage*> mTerrainDrawPages;
     bool mBatchTerrain = false;
@@ -1026,6 +1042,17 @@ void Renderer::Device::Create(int width, int height)
 {
 #if LCE_PLATFORM_SWITCH
     mMultiDrawTerrain = reinterpret_cast<MultiDrawFunction>(PcWindowGetProcAddress("glMultiDrawElementsBaseVertex"));
+    GLint major = 0;
+    GLint minor = 0;
+    Gl::GetIntegerv(0x821b, &major); // GL_MAJOR_VERSION
+    Gl::GetIntegerv(0x821c, &minor); // GL_MINOR_VERSION
+    if (major > 4 || (major == 4 && minor >= 3))
+    {
+        mMultiDrawTerrainIndirect =
+            reinterpret_cast<MultiDrawIndirectFunction>(PcWindowGetProcAddress("glMultiDrawElementsIndirect"));
+        if (mMultiDrawTerrainIndirect != nullptr)
+            mTerrainCommandStream.Create(drawIndirectBuffer, 256 * 1024);
+    }
 #endif
     mThread = std::this_thread::get_id();
     mReady = true;
@@ -1080,6 +1107,7 @@ void Renderer::Device::Destroy()
     }
 
 #if LCE_PLATFORM_SWITCH
+    mTerrainCommandStream.Destroy();
     for (const TerrainPage& page : mTerrainPages)
     {
         Gl::DeleteVertexArrays(1, &page.vertexArray);
@@ -2279,8 +2307,31 @@ void Renderer::Device::FlushTerrain()
     {
         EnsureQuadIndices(page->maxQuads);
         BindVertexArray(page->vertexArray);
-        mMultiDrawTerrain(Gl::TRIANGLES, page->drawCounts.data(), Gl::UNSIGNED_INT, page->drawIndices.data(),
-                          static_cast<GLsizei>(page->drawCounts.size()), page->drawStarts.data());
+        const auto count = static_cast<GLsizei>(page->drawCounts.size());
+        if (count == 1)
+        {
+            Gl::DrawElementsBaseVertex(Gl::TRIANGLES, page->drawCounts.front(), Gl::UNSIGNED_INT, nullptr,
+                                       page->drawStarts.front());
+        }
+        else if (mMultiDrawTerrainIndirect != nullptr && count >= 8)
+        {
+            mTerrainCommands.clear();
+            for (GLsizei index = 0; index < count; ++index)
+            {
+                mTerrainCommands.push_back({static_cast<uint32_t>(page->drawCounts[index]), 1, 0,
+                                            page->drawStarts[index], 0});
+            }
+            const auto offset = mTerrainCommandStream.Write(mTerrainCommands.data(),
+                                                            mTerrainCommands.size() * sizeof(TerrainDrawCommand),
+                                                            alignof(TerrainDrawCommand));
+            mMultiDrawTerrainIndirect(Gl::TRIANGLES, Gl::UNSIGNED_INT, reinterpret_cast<const void*>(offset), count,
+                                      0);
+        }
+        else
+        {
+            mMultiDrawTerrain(Gl::TRIANGLES, page->drawCounts.data(), Gl::UNSIGNED_INT, page->drawIndices.data(),
+                              count, page->drawStarts.data());
+        }
         ++mTerrainDraws;
         page->drawCounts.clear();
         page->drawStarts.clear();
@@ -5449,9 +5500,11 @@ void Renderer::CBuffEnd()
 void Renderer::CBuffBeginTerrain()
 {
     mDevice->mBatchTerrain = true;
-    // Standard alpha blending needs the original submission order, including the water passes.
-    mDevice->mGroupTerrainPages = !getContext().mGpu.mBlendEnable
-                                  || mDevice->mTarget == RenderTarget_OrderIndependentAlpha;
+    const GpuState& gpu = getContext().mGpu;
+    const bool writesOnlyDepth = gpu.mDepthWrite && gpu.mBlendSource == 0 && gpu.mBlendDestination == 1;
+    // The colour pass for water keeps the original order. Its depth-only pass can draw by page.
+    mDevice->mGroupTerrainPages =
+        !gpu.mBlendEnable || writesOnlyDepth || mDevice->mTarget == RenderTarget_OrderIndependentAlpha;
     mDevice->mTerrainDrawPrepared = false;
 }
 

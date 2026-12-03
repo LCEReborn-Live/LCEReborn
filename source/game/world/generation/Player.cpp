@@ -551,7 +551,8 @@ bool Player::needsCrawlPose()
 
 void Player::updatePlayerSize()
 {
-    if (!isInWater())
+    // Remote players receive the swim/crawl flag from the server and lack the local flight state.
+    if ((!mLevel->mIsClientSide || isLocalPlayer()) && !isInWater())
     {
         if (needsCrawlPose())
             startSwimming();

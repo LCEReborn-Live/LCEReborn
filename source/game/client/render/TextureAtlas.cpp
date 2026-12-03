@@ -1375,7 +1375,13 @@ void TextureAtlas::stitch()
     MemSect(52);
     for (boost::unordered_map<std::wstring, TextureAtlasSprite*>::iterator it = mSprites.begin(); it != mSprites.end();
          ++it)
-        makeTextureAnimated(pack, it->second);
+    {
+        const SpriteCell& cell = mSpriteCells.at(it->first);
+        TextureAtlasSprite* sprite = it->second;
+        // An animation must never write into a fallback sprite's atlas cell.
+        if (sprite->getX() == cell.column * cellSize && sprite->getY() == cell.row * cellSize)
+            makeTextureAnimated(pack, sprite);
+    }
     MemSect(0);
     mStitchedTexture->writeAsPNG(L"debug.stitched_" + mName + L".png");
     mStitchedTexture->updateOnGPU();

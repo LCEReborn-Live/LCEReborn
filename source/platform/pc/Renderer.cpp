@@ -660,6 +660,13 @@ public:
         GLuint mBuffer;
         size_t mSize;
         size_t mOffset;
+#if LCE_PLATFORM_SWITCH
+        unsigned char* mMapped;
+        unsigned int mSegment;
+        GLsync mSegmentFences[2];
+
+        bool MapUniformStorage();
+#endif
 
         void Create(GLenum target, size_t size);
         void Destroy();
@@ -847,13 +854,69 @@ void Renderer::Device::StreamBuffer::Create(GLenum target, size_t size)
     mOffset = 0;
     Gl::GenBuffers(1, &mBuffer);
     Gl::BindBuffer(target, mBuffer);
+#if LCE_PLATFORM_SWITCH
+    if (target == Gl::UNIFORM_BUFFER && MapUniformStorage())
+        return;
+#endif
     Gl::BufferData(target, (GLsizeiptr)size, NULL, Gl::STREAM_DRAW);
 }
+
+#if LCE_PLATFORM_SWITCH
+bool Renderer::Device::StreamBuffer::MapUniformStorage()
+{
+    using BufferStorageFunction = void (LCE_GL_APIENTRY*)(GLenum, GLsizeiptr, const void*, GLbitfield);
+    const auto bufferStorage = reinterpret_cast<BufferStorageFunction>(PcWindowGetProcAddress("glBufferStorage"));
+    if (bufferStorage == nullptr || Gl::GetStringi == nullptr)
+        return false;
+
+    GLint extensionCount = 0;
+    Gl::GetIntegerv(Gl::NUM_EXTENSIONS, &extensionCount);
+    for (GLint index = 0; index < extensionCount; ++index)
+    {
+        const auto* extension = reinterpret_cast<const char*>(Gl::GetStringi(Gl::EXTENSIONS, index));
+        if (extension == nullptr || strcmp(extension, "GL_ARB_buffer_storage") != 0)
+            continue;
+
+        constexpr GLbitfield persistent = 0x0040;
+        constexpr GLbitfield coherent = 0x0080;
+        constexpr GLbitfield flags = Gl::MAP_WRITE_BIT | persistent | coherent;
+        const auto bytes = static_cast<GLsizeiptr>(mSize * 2);
+        bufferStorage(mTarget, bytes, nullptr, flags);
+        mMapped = static_cast<unsigned char*>(Gl::MapBufferRange(mTarget, 0, bytes, flags));
+        if (mMapped != nullptr)
+        {
+            LOG_INFO(sLog, "Using persistent OpenGL uniform buffers");
+            return true;
+        }
+
+        Gl::DeleteBuffers(1, &mBuffer);
+        Gl::GenBuffers(1, &mBuffer);
+        Gl::BindBuffer(mTarget, mBuffer);
+        break;
+    }
+    return false;
+}
+#endif
 
 void Renderer::Device::StreamBuffer::Destroy()
 {
     if (mBuffer != 0)
     {
+#if LCE_PLATFORM_SWITCH
+        if (mMapped != nullptr)
+        {
+            for (GLsync& fence : mSegmentFences)
+            {
+                if (fence != nullptr)
+                    Gl::DeleteSync(fence);
+                fence = nullptr;
+            }
+            Gl::BindBuffer(mTarget, mBuffer);
+            Gl::UnmapBuffer(mTarget);
+            mMapped = nullptr;
+            mSegment = 0;
+        }
+#endif
         Gl::DeleteBuffers(1, &mBuffer);
         mBuffer = 0;
     }
@@ -861,6 +924,31 @@ void Renderer::Device::StreamBuffer::Destroy()
 
 bool Renderer::Device::StreamBuffer::Reserve(size_t size)
 {
+#if LCE_PLATFORM_SWITCH
+    if (mMapped != nullptr)
+    {
+        if (mOffset + size <= mSize * (mSegment + 1))
+            return false;
+
+        // Keep the consumed half mapped, and only wait when reusing it.
+        mSegmentFences[mSegment] = Gl::FenceSync(Gl::SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (mSegmentFences[mSegment] == nullptr)
+            Gl::Finish();
+        mSegment ^= 1;
+        GLsync& fence = mSegmentFences[mSegment];
+        if (fence != nullptr)
+        {
+            constexpr GLbitfield flushCommands = 1;
+            const auto result = Gl::ClientWaitSync(fence, flushCommands, 1000000000);
+            if (result != Gl::ALREADY_SIGNALED && result != Gl::CONDITION_SATISFIED)
+                Gl::Finish();
+            Gl::DeleteSync(fence);
+            fence = nullptr;
+        }
+        mOffset = mSize * mSegment;
+        return true;
+    }
+#endif
     if (mOffset + size <= mSize)
     {
         return false;
@@ -874,6 +962,16 @@ bool Renderer::Device::StreamBuffer::Reserve(size_t size)
 
 size_t Renderer::Device::StreamBuffer::Write(const void* data, size_t size, size_t alignment)
 {
+#if LCE_PLATFORM_SWITCH
+    if (mMapped != nullptr)
+    {
+        Reserve(size + alignment - 1);
+        const size_t offset = (mOffset + alignment - 1) / alignment * alignment;
+        memcpy(mMapped + offset, data, size);
+        mOffset = offset + size;
+        return offset;
+    }
+#endif
     size_t offset = (mOffset + alignment - 1) / alignment * alignment;
 
     if (offset + size > mSize)

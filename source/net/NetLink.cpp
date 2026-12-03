@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <utility>
 
 #include "game/core/System.hpp"
@@ -377,25 +378,36 @@ int Link::WriteEntry(void* link)
     return 0;
 }
 
-bool Link::ReadExact(unsigned char* data, size_t size, bool expectPayload)
+bool Link::ReadExact(ReceiveBuffer& buffer, unsigned char* data, size_t size, bool expectPayload)
 {
     int64_t deadline = expectPayload ? NowMs() + kPartialFrameStallMs : 0;
     while (size > 0)
     {
         if (Stopped())
             return false;
-        int received = m_socket.Receive(data, size, 100);
-        if (received < 0)
-            return false;
-        if (received > 0)
-            deadline = NowMs() + kPartialFrameStallMs;
-        else if (deadline != 0 && NowMs() >= deadline)
+        if (buffer.offset == buffer.size)
         {
-            Fail("Timed out receiving a partial network frame.");
-            return false;
+            const int received = m_socket.Receive(buffer.data.data(), buffer.data.size(), 100);
+            if (received < 0)
+                return false;
+            if (received == 0)
+            {
+                if (deadline != 0 && NowMs() >= deadline)
+                {
+                    Fail("Timed out receiving a partial network frame.");
+                    return false;
+                }
+                continue;
+            }
+            buffer.offset = 0;
+            buffer.size = static_cast<size_t>(received);
         }
-        data += received;
-        size -= (size_t)received;
+        const size_t copied = std::min(size, buffer.size - buffer.offset);
+        std::memcpy(data, buffer.data.data() + buffer.offset, copied);
+        buffer.offset += copied;
+        data += copied;
+        size -= copied;
+        deadline = NowMs() + kPartialFrameStallMs;
     }
     return true;
 }
@@ -504,11 +516,12 @@ void Link::ReadLoop()
         m_wake->Set();
     }
 
+    ReceiveBuffer buffer;
     unsigned char header[kHeaderSize];
     std::vector<unsigned char> payload;
     while (!Stopped())
     {
-        if (!ReadExact(header, kHeaderSize))
+        if (!ReadExact(buffer, header, kHeaderSize))
             break;
         size_t size = ((size_t)header[2] << 24) | ((size_t)header[3] << 16) | ((size_t)header[4] << 8) | header[5];
         if (size > kMaxPayload)
@@ -517,7 +530,7 @@ void Link::ReadLoop()
             return;
         }
         payload.resize(size);
-        if (size > 0 && !ReadExact(&payload[0], size, true))
+        if (size > 0 && !ReadExact(buffer, payload.data(), size, true))
             break;
 
         if (header[0] < kFirstControlChannel)

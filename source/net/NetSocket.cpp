@@ -1032,16 +1032,27 @@ int TcpSocket::Receive(void* data, size_t size, int timeoutMs)
 #endif
     if (!IsOpen())
         return -1;
-    if (!WaitFor((NativeSocket)m_handle, false, timeoutMs))
-        return 0;
-    int chunk = size > 0x10000 ? 0x10000 : (int)size;
-    int received = RecvNative((NativeSocket)m_handle, data, chunk);
+    const auto socket = static_cast<NativeSocket>(m_handle);
+    const int chunk = size > 0x10000 ? 0x10000 : static_cast<int>(size);
 #if LCE_PLATFORM_SWITCH
+    // The socket is nonblocking. Read available data without a separate BSD poll.
+    int received = RecvNative(socket, data, chunk);
     if (received < 0 && IsRetryableSocketError(LastError()))
+    {
+        if (timeoutMs == 0 || !WaitFor(socket, false, timeoutMs))
+            return 0;
+        received = RecvNative(socket, data, chunk);
+        if (received < 0 && IsRetryableSocketError(LastError()))
+            return 0;
+    }
+#else
+    if (!WaitFor(socket, false, timeoutMs))
         return 0;
-#elif LCE_PLATFORM_WIIU
+    const int received = RecvNative(socket, data, chunk);
+#if LCE_PLATFORM_WIIU
     if (received < 0 && LastError() == kWouldBlock)
         return 0;
+#endif
 #endif
     return received > 0 ? received : -1;
 }

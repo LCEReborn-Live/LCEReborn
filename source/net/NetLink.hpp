@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <array>
 #include <deque>
 #include <string>
 #include <vector>
@@ -79,7 +80,13 @@ private:
     void ReadLoop();
     void WriteLoop();
     bool Stopped();
-    bool ReadExact(unsigned char* data, size_t size, bool expectPayload = false);
+    struct ReceiveBuffer
+    {
+        std::array<unsigned char, 16 * 1024> data;
+        size_t offset = 0;
+        size_t size = 0;
+    };
+    bool ReadExact(ReceiveBuffer& buffer, unsigned char* data, size_t size, bool expectPayload = false);
     void Fail(const std::string& error);
 
     unsigned int m_systemId;

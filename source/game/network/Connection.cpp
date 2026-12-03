@@ -31,7 +31,11 @@ static const int SOCKET_TIMEOUT_MS = 30000;
 static const int IPTOS_LOWDELAY = 16;
 static const int IPTOS_THROUGHPUT = 8;
 static const int STREAM_BUFFER_SIZE = 5120;
+#if LCE_PLATFORM_SWITCH
+static const int SLOW_WRITE_DELAY = 0;
+#else
 static const int SLOW_WRITE_DELAY = 50;
+#endif
 static const int MAX_ESTIMATED_REMAINING = 1048576;
 static const int NO_INPUT_TIMEOUT_TICKS = 1200;
 static const int KEEP_ALIVE_INTERVAL_MS = 1000;

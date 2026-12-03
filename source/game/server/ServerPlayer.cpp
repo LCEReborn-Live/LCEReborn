@@ -132,6 +132,9 @@ namespace
 const int CHUNK_SIZE = 16;
 const int CHUNK_HEIGHT = 256;
 const int MAX_DELAYED_CHUNK_PACKETS = 3;
+#if LCE_PLATFORM_SWITCH
+constexpr int MAX_PENDING_TRANSPORT_BYTES = 48 * 1024;
+#endif
 const int MAX_REMOVED_ENTITIES_PER_PACKET = INT_MAX;
 }
 
@@ -404,18 +407,27 @@ void ServerPlayer::doChunkSendingTick(bool dontDelay, bool historyOnly)
         bool canSend = foundChunk;
         if (canSend && !mConnection->isLocal())
         {
-            const bool clientReady = MinecraftServer::chunkPacketManagement_CanSendTo(mConnection->getNetworkPlayer());
-            if (!dontDelay)
-            {
-                canSend = clientReady && mConnection->countDelayedPackets() <= MAX_DELAYED_CHUNK_PACKETS
-                          && CGameNetworkManager::sInstance.GetHostPlayer()->GetSendQueueSizeMessages(NULL, true)
-                                 <= MAX_DELAYED_CHUNK_PACKETS
-                          && !mConnection->mDisconnected;
-            }
+            INetworkPlayer* recipient = mConnection->getNetworkPlayer();
+        const bool clientReady = MinecraftServer::chunkPacketManagement_CanSendTo(recipient);
+        if (!dontDelay)
+        {
+            canSend = clientReady && !mConnection->mDisconnected
+                      && mConnection->countDelayedPackets() <= MAX_DELAYED_CHUNK_PACKETS;
             if (canSend)
             {
+                INetworkPlayer* host = CGameNetworkManager::sInstance.GetHostPlayer();
+#if LCE_PLATFORM_SWITCH
+                // Throttle each peer by pending bytes so small packets cannot starve terrain.
+                canSend = host->GetSendQueueSizeBytes(recipient, true) < MAX_PENDING_TRANSPORT_BYTES;
+#else
+                canSend = host->GetSendQueueSizeMessages(NULL, true) <= MAX_DELAYED_CHUNK_PACKETS;
+#endif
+            }
+        }
+        if (canSend)
+            {
                 mLastChunkSendingTick = mTickCount;
-                MinecraftServer::chunkPacketManagement_DidSendTo(mConnection->getNetworkPlayer());
+                MinecraftServer::chunkPacketManagement_DidSendTo(recipient);
             }
         }
         else if (canSend && mConnection->mDisconnected)

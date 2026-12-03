@@ -60,7 +60,7 @@
 #include "LauncherPaths.hpp"
 #include "LiveJoin.hpp"
 #include "NewsTab.hpp"
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
 #include "PartialUpdateDownload.hpp"
 #include <QLocale>
 #include <QThread>
@@ -287,7 +287,7 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
         mUpdateInstallerUrl = installerUrl;
         mUpdateReleaseUrl = releaseUrl;
         update->setVisible(!newerName.isEmpty());
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
         update->setEnabled(!releaseUrl.isEmpty() && !mPartialUpdateBusy);
         update->setToolTip(QString("Check available updates for %1.").arg(newerName));
 #else
@@ -298,6 +298,10 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     });
     connect(update, &GameButton::clicked, this, &MainWindow::DownloadLauncherUpdate);
     connect(profiles, &ProfilesTab::ReimportRequested, this, [this] {
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+        if (mPartialUpdateBusy)
+            return;
+#endif
         if (mRunner->IsRunning())
         {
             QMessageBox::information(this, "Re-import Game Files", "Close the game before importing its files again.");
@@ -328,23 +332,11 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
 
 void MainWindow::DownloadLauncherUpdate()
 {
-#ifdef Q_OS_LINUX
-    const bool appImage = LauncherPaths::RunsFromAppImage();
-    const QString target = appImage && !mUpdateInstallerUrl.isEmpty() ? mUpdateInstallerUrl : mUpdateReleaseUrl;
-    const QUrl url(target);
-    if (!url.isValid() || url.scheme() != "https" || (url.host() != "github.com" && url.host() != "objects.githubusercontent.com"))
-    {
-        QMessageBox::warning(this, "Update LCEReborn Live", "The release download URL is invalid.");
-        return;
-    }
-    QMessageBox::information(this, "Update LCEReborn Live", appImage
-        ? "The Linux update will open in your browser. Download the new AppImage, then replace the current one."
-        : "The release page will open in your browser. Download the new portable archive, then replace the current folder.");
-    QDesktopServices::openUrl(url);
-#elif defined(Q_OS_WIN)
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (mUpdateName.isEmpty() || mPartialUpdateBusy)
         return;
-    if (mGameLaunchPending || mRunner->IsRunning() || mSetup->IsBusy())
+    if (mGameLaunchPending || mRunner->IsRunning() || mSetup->IsBusy()
+        || (mLiveBridge && mLiveBridge->state() != QProcess::NotRunning))
     {
         QMessageBox::information(this, "Update LCEReborn Live", "Close the game or finish setup before updating.");
         return;
@@ -357,11 +349,17 @@ void MainWindow::DownloadLauncherUpdate()
             QMessageBox::warning(this, "Update LCEReborn Live", reason);
             return;
         }
-        const bool installed = !PartialUpdate::InstalledRegistryKey(root).isEmpty();
+#ifdef Q_OS_WIN
+        const QString instructions = !PartialUpdate::InstalledRegistryKey(root).isEmpty()
+            ? "Open the official release page to download the full installer."
+            : "Open the official release page to download the full portable ZIP.";
+#else
+        const QString instructions = LauncherPaths::RunsFromAppImage()
+            ? "Open the official release page to download the full AppImage."
+            : "Open the official release page to download the full portable archive.";
+#endif
         QMessageBox box(QMessageBox::Information, "Full update available",
-            reason + "\n\n" + (installed
-                ? "Open the official release page to download the full installer."
-                : "Open the official release page to download the full portable ZIP."), QMessageBox::Cancel, this);
+            reason + "\n\n" + instructions, QMessageBox::Cancel, this);
         auto* download = box.addButton("Open full download", QMessageBox::AcceptRole);
         box.exec();
         if (box.clickedButton() == download)
@@ -374,12 +372,23 @@ void MainWindow::DownloadLauncherUpdate()
     struct Result
     {
         PartialUpdate::Offer offer;
+#ifdef Q_OS_LINUX
+        PartialUpdate::ImageOffer image;
+#endif
         QString error;
         QString package;
     };
     const auto result = std::make_shared<Result>();
     auto* check = QThread::create([root, releasePage, result] {
-        try { result->offer = PartialUpdate::FindOffer(root, releasePage); }
+        try
+        {
+#ifdef Q_OS_LINUX
+            if (LauncherPaths::RunsFromAppImage())
+                result->image = PartialUpdate::FindImageOffer(qEnvironmentVariable("APPIMAGE"), releasePage);
+            else
+#endif
+                result->offer = PartialUpdate::FindOffer(root, releasePage);
+        }
         catch (const std::exception& error) { result->error = QString::fromUtf8(error.what()); }
     });
     connect(check, &QThread::finished, this, [this, check, root, result, fullUpdate] {
@@ -393,16 +402,27 @@ void MainWindow::DownloadLauncherUpdate()
             return;
         }
         const auto& offer = result->offer;
-        const QString size = QLocale().formattedDataSize(offer.bytes);
+#ifdef Q_OS_LINUX
+        const bool appImage = !result->image.path.isEmpty();
+        const auto bytes = appImage ? result->image.bytes : offer.bytes;
+        const QString version = appImage ? result->image.version : offer.version;
+        const QString action = "Reopen the launcher after updating.";
+#else
+        const auto bytes = offer.bytes;
+        const QString version = offer.version;
+        const QString action = "The launcher will close and reopen after updating.";
+#endif
+        const QString size = QLocale().formattedDataSize(bytes);
         QMessageBox confirm(QMessageBox::Question, "Update LCEReborn Live",
-            QString("Download %1 (%2, %3 bytes)? The launcher will close and reopen after updating.")
-                .arg(offer.version, size, QLocale().toString(offer.bytes)), QMessageBox::Yes | QMessageBox::No, this);
+            QString("Download %1 (%2, %3 bytes)? %4").arg(version, size, QLocale().toString(bytes), action),
+            QMessageBox::Yes | QMessageBox::No, this);
         confirm.setDefaultButton(QMessageBox::No);
         QStringList details;
         for (const auto& file : offer.plan.add) details.append("+ " + file);
         for (const auto& file : offer.plan.replace) details.append("~ " + file);
         for (const auto& file : offer.plan.remove) details.append("- " + file);
-        confirm.setDetailedText(details.join('\n'));
+        if (!details.isEmpty())
+            confirm.setDetailedText(details.join('\n'));
         if (confirm.exec() != QMessageBox::Yes)
         {
             mPartialUpdateBusy = false;
@@ -411,12 +431,27 @@ void MainWindow::DownloadLauncherUpdate()
             return;
         }
         SetStatus("Downloading update (" + size + ")...", GameColours::kWarning);
-        auto* download = QThread::create([result] {
-            try { result->package = PartialUpdate::DownloadPackage(result->offer); }
+        auto* download = QThread::create([result, root] {
+            try
+            {
+#ifdef Q_OS_LINUX
+                if (!result->image.path.isEmpty())
+                {
+                    PartialUpdate::ApplyImage(result->image);
+                    return;
+                }
+#endif
+                result->package = PartialUpdate::DownloadPackage(result->offer);
+#ifdef Q_OS_LINUX
+                PartialUpdate::Apply(root, result->package, result->offer.packageHash,
+                                     result->offer.baseId, result->offer.targetId);
+#endif
+            }
             catch (const std::exception& error) { result->error = QString::fromUtf8(error.what()); }
         });
-        connect(download, &QThread::finished, this, [this, download, root, result] {
+        connect(download, &QThread::finished, this, [this, download, root, result, fullUpdate] {
             download->deleteLater();
+#ifdef Q_OS_WIN
             mPartialUpdateBusy = false;
             if (mUpdateButton) mUpdateButton->setEnabled(true);
             const auto& offer = result->offer;
@@ -437,6 +472,19 @@ void MainWindow::DownloadLauncherUpdate()
                 QMessageBox::warning(this, "Update LCEReborn Live", result->error);
                 return;
             }
+#else
+            if (!result->package.isEmpty()) QFile::remove(result->package);
+            if (!result->error.isEmpty())
+            {
+                mPartialUpdateBusy = false;
+                if (mUpdateButton) mUpdateButton->setEnabled(true);
+                SetStatus("Update failed", GameColours::kWarning);
+                fullUpdate(result->error);
+                return;
+            }
+            QMessageBox::information(this, "Update LCEReborn Live", "Update installed. Reopen the launcher.");
+            mPartialUpdateBusy = false;
+#endif
             mQuitRequested = true;
             QApplication::quit();
         });
@@ -1073,7 +1121,7 @@ void MainWindow::RefreshStatus()
 
 void MainWindow::Play()
 {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (mPartialUpdateBusy)
         return;
 #endif
@@ -1423,7 +1471,7 @@ void MainWindow::SaveProfiles()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (mPartialUpdateBusy)
     {
         event->ignore();

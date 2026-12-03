@@ -28,7 +28,7 @@
 - Live account skins and capes in game.
 - The original LCE leaderboard menu with global, friends, and personal score filters.
 - A launcher news feed for both LCEReborn Live and original LCEReborn releases.
-- Update notifications on Windows and Linux; installed Windows copies can run the installer, while Linux opens the new AppImage for download.
+- Partial updates on Windows and Linux when the release provides a compatible manifest.
 - A focused mini-game Join tab for Battle, Tumble, and Glide matchmaking.
 - Wii U-style open-mic Game Chat in online play, with local microphone noise suppression, automatic voice activity detection and no push-to-talk key.
 - Keyboard, mouse, and controller support; single-player and split-screen play.
@@ -60,7 +60,7 @@ Relay crossplay, movement corrections and full online Battle, Tumble and Glide r
 
 Sign in to Live in the launcher, add friends by username in the in-game LCE Live menu or on the website, and open a world with online play enabled. Friends' available worlds appear in game automatically. Mini-game matchmaking searches visible Live sessions for a compatible open game. The client uses a direct connection when NAT traversal succeeds and falls back to the relay otherwise. Matchmaking currently searches open games; it does not keep players in a waiting queue.
 
-The launcher News page combines LCEReborn Live release notes with the original LCEReborn release feed. When a newer stable Live release is available, the launcher offers an update; installed Windows copies can download and start the installer from the launcher, while Linux opens the AppImage download. Portable copies use the release page. In an online game, enabling **Game Chat** opens the default microphone and sends speech to the other players; silence is filtered automatically.
+The launcher News page combines LCEReborn Live release notes with the original LCEReborn release feed. When a newer stable Live release is available, the launcher checks for a partial update and offers a full download if needed. In an online game, enabling **Game Chat** opens the default microphone and sends speech to the other players; silence is filtered automatically.
 
 The game host limits each player's voice stream to 75 packets and 16384 audio bytes per second, with a short burst allowance. Server operators can set `LCE_VOICE_MAX_PACKETS_PER_SECOND` and `LCE_VOICE_MAX_BYTES_PER_SECOND` before starting the game or dedicated server.
 
@@ -100,7 +100,7 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 - Скины и плащи Live-аккаунта в игре.
 - Оригинальное меню таблиц рекордов LCE с глобальными результатами, результатами друзей и личным рекордом.
 - Лента новостей с релизами LCEReborn Live и оригинального LCEReborn.
-- Уведомления об обновлениях для Windows и Linux; установленная версия Windows может скачать и запустить установщик.
+- Частичные обновления на Windows и Linux, когда для релиза опубликован совместимый манифест.
 - Вкладка Join с поиском игр Battle, Tumble и Glide.
 - Голосовой Game Chat в стиле Wii U: открытый микрофон в сетевой игре с шумоподавлением и автоматическим определением речи, без кнопки PTT.
 - Клавиатура, мышь и геймпады; одиночная игра и разделённый экран.
@@ -132,7 +132,7 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 Войдите в Live в лаунчере, добавьте друзей по имени пользователя в игровом меню LCE Live или на сайте и откройте мир с включённой сетевой игрой. Доступные миры друзей появляются в игре автоматически. Поиск мини-игр ищет совместимые открытые сессии без очереди ожидания. Прямое соединение используется, когда удаётся пройти NAT; иначе подключение идёт через relay.
 
-Вкладка News объединяет заметки о релизах LCEReborn Live и ленту оригинального LCEReborn. Когда выходит новая стабильная версия Live, лаунчер предлагает обновление. Установленные версии Windows могут скачать и запустить установщик из лаунчера; для portable-версии открывается страница релиза, а для Linux — загрузка AppImage. Включите **Game Chat** в настройках звука во время сетевой игры: микрофон будет открыт, тишина автоматически отфильтровывается.
+Вкладка News объединяет заметки о релизах LCEReborn Live и ленту оригинального LCEReborn. Когда выходит стабильная версия Live, лаунчер ищет частичное обновление и при необходимости предлагает скачать полный пакет. Включите **Game Chat** в настройках звука во время сетевой игры: микрофон будет открыт, тишина автоматически отфильтровывается.
 
 ### Сборка из исходников
 

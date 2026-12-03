@@ -13,7 +13,7 @@ QString GameExecutable();
 QString ProfilesFile();
 QString SettingsFile();
 QString NewsCacheFile();
-#if defined(Q_OS_WIN)
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
 QString InstalledVersion();
 #endif
 QString PreparedManifest();

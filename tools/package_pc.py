@@ -643,6 +643,10 @@ def write_zip(path, entries, date):
             archive.writestr(info, windows_zip_payload(content))
 
 
+def linux_executable(name):
+    return name in PROGRAMS or name == "live/node"
+
+
 def write_tar(path, entries, date):
     stamp = int(date.timestamp())
     with tarfile.open(path, "w:gz", compresslevel=9, format=tarfile.PAX_FORMAT) as archive:
@@ -658,7 +662,7 @@ def write_tar(path, entries, date):
                 content = content.replace("\r\n", "\n").encode("utf-8")
             info = tarfile.TarInfo(TOP + "/" + arcname)
             info.size = len(content)
-            info.mode = 0o755 if arcname in PROGRAMS or arcname == "live/node" else 0o644
+            info.mode = 0o755 if linux_executable(arcname) else 0o644
             info.mtime = stamp
             archive.addfile(info, io.BytesIO(content))
 
@@ -738,12 +742,20 @@ def package(build, allow_dirty, appimage=True):
     stem = os.path.join(OUTPUT_DIR, "LCEReborn-%s-%s%s" % (package_system, source["commit"][:12],
                                                           "-dirty" if source["dirty"] else ""))
     outputs = []
+    tag = os.environ.get("LCE_RELEASE_TAG")
     if LINUX:
+        if tag:
+            from partial_update import LOCAL_MANIFEST, from_entries
+            entries = [(name, content.replace("\r\n", "\n").encode("utf-8") if isinstance(content, str) else content)
+                       for name, content in entries]
+            executables = {name for name, _ in entries if linux_executable(name)}
+            architecture = "arm64" if linux_arch() == "aarch64" else "x64"
+            entries.append((LOCAL_MANIFEST, from_entries(entries, tag, source["commit"], "linux",
+                                                         architecture, executables)))
         outputs.append(stem + ".tar.gz")
         write_tar(outputs[-1], entries, source["date"])
     else:
         outputs.append(stem + ".zip")
-        tag = os.environ.get("LCE_RELEASE_TAG")
         if tag:
             from partial_update import LOCAL_MANIFEST, from_entries
             entries = [(name, windows_zip_payload(content)) for name, content in entries]

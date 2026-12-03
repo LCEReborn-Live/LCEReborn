@@ -72,7 +72,7 @@ private:
     QString mUpdateName;
     QString mUpdateInstallerUrl;
     QString mUpdateReleaseUrl;
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     bool mPartialUpdateBusy = false;
 #endif
     GameButton* mLiveButton;

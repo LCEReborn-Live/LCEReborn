@@ -57,6 +57,13 @@ point it at an in-use player installation. In headless runs set
 
 On Linux, the Live bridge reads and writes the same session files through the
 POSIX file bridge. The release packages include the Node.js 22 runtime and its
-license, so players do not need a separate Node installation. The Linux
-launcher opens AppImage updates in the browser; users of a portable archive
-download and replace it manually.
+license, so players do not need a separate Node installation.
+
+On Linux x64 and ARM64, **Update** uses the manifests published with stable
+releases. A portable installation downloads a patch containing the changed
+files when a patch exists for its installed manifest. An AppImage copies
+matching blocks from the installed image and downloads the remaining byte
+ranges. The launcher checks SHA-256 before applying either update and shows
+the full download link when a partial update is unavailable. Reopen the
+launcher after applying the update. Install one full release that includes
+this feature to start using it.

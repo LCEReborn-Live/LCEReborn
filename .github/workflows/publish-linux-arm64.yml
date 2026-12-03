@@ -84,6 +84,11 @@ jobs:
           stage 'LCEReborn-Live-Linux-ARM64-' '.AppImage'
           stage 'LCEReborn-Live-Linux-Portable-ARM64-' '.tar.gz'
           stage 'LCEReborn-Live-Server-Linux-ARM64-' '.tar.gz'
+          if [[ -f arm64/LCE-Linux-arm64-Updates.json ]]; then
+            test "$(jq -r '.version' arm64/LCE-Linux-arm64-Updates.json)" = "$RELEASE_TAG"
+            test "$(jq -r '.asset' arm64/LCE-Linux-arm64-AppImage.json)" = "LCEReborn-Live-Linux-ARM64-$version.AppImage"
+            cp arm64/LCE-Linux-arm64-* release-assets/
+          fi
           printf 'Linux ARM64 supplemental build for %s\nSource: https://github.com/%s/commit/%s\nBuild: https://github.com/%s/actions/runs/%s\nClient requires ARM64 Linux, glibc 2.39+, and OpenGL 3.3.\n' \
             "$RELEASE_TAG" "$GH_REPO" "$BUILD_SHA" "$GH_REPO" "$BUILD_RUN" \
             > "release-assets/LCEReborn-Live-Linux-ARM64-build-info-$version.txt"

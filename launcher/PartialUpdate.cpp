@@ -18,9 +18,14 @@
 #include <QtEndian>
 #include <zlib.h>
 
+#ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
+#else
+#include <cstdio>
+#include <unistd.h>
+#endif
 
 #include <stdexcept>
 
@@ -71,6 +76,10 @@ bool Matches(const QString& path, const File& expected)
     QFile file(path);
     if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly) || file.size() != expected.size)
         return false;
+#ifdef Q_OS_LINUX
+    if (file.permissions().testFlag(QFileDevice::ExeOwner) != expected.executable)
+        return false;
+#endif
     QCryptographicHash hash(QCryptographicHash::Sha256);
     return hash.addData(&file) && hash.result().toHex() == expected.hash;
 }
@@ -88,6 +97,7 @@ void Copy(const QString& source, const QString& destination)
         Fail("Could not stage " + source);
 }
 
+#ifdef Q_OS_WIN
 QString WinPath(const QString& path)
 {
     const QString native = QDir::toNativeSeparators(path);
@@ -97,14 +107,25 @@ QString WinPath(const QString& path)
         return "\\\\?\\UNC\\" + native.mid(2);
     return "\\\\?\\" + native;
 }
+#endif
 
 void Replace(const QString& source, const QString& destination, bool overwrite = true)
 {
+#ifdef Q_OS_WIN
     if (!QDir().mkpath(QFileInfo(destination).absolutePath())
         || !MoveFileExW(reinterpret_cast<LPCWSTR>(WinPath(source).utf16()),
                         reinterpret_cast<LPCWSTR>(WinPath(destination).utf16()),
                         MOVEFILE_WRITE_THROUGH | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
         Fail("Could not replace " + destination + " (Windows error " + QString::number(GetLastError()) + ").");
+#else
+    if (!QDir().mkpath(QFileInfo(destination).absolutePath()))
+        Fail("Could not create the folder for " + destination);
+    const auto from = QFile::encodeName(source);
+    const auto to = QFile::encodeName(destination);
+    const int result = overwrite ? ::rename(from.constData(), to.constData()) : ::link(from.constData(), to.constData());
+    if (result != 0)
+        Fail("Could not replace " + destination);
+#endif
 }
 
 void Remove(const QString& path)
@@ -175,6 +196,15 @@ void Extract(QFile& archive, const QString& destination, const File& expected)
             Fail("Could not extract a verified update chunk.");
         remaining -= wanted;
     }
+#ifdef Q_OS_LINUX
+    auto permissions = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther;
+    if (expected.executable)
+        permissions |= QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther;
+    if (!file.setPermissions(permissions))
+        Fail("Could not set the staged file permissions: " + destination);
+    if (!file.flush() || ::fsync(file.handle()) != 0)
+        Fail("Could not save the staged file: " + destination);
+#endif
     file.close();
     if (!Matches(destination, expected))
         Fail("Staged file checksum mismatch: " + destination);
@@ -192,7 +222,11 @@ void Clean(const QString& root, const QString& stage)
         while (entries.hasNext())
         {
             const QString path = entries.next();
+#ifdef Q_OS_WIN
             if (GetFileAttributesW(reinterpret_cast<LPCWSTR>(WinPath(path).utf16())) & FILE_ATTRIBUTE_REPARSE_POINT)
+#else
+            if (QFileInfo(path).isSymLink())
+#endif
                 return;
         }
         QDir(stage).removeRecursively();
@@ -228,12 +262,17 @@ QString SafePath(const QString& root, const QString& relative)
         if (!path.endsWith('/'))
             path += '/';
         path += part;
+#ifdef Q_OS_WIN
         const DWORD attributes = GetFileAttributesW(reinterpret_cast<LPCWSTR>(WinPath(path).utf16()));
         if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
             Fail("Update path contains a link or junction: " + relative);
         if (attributes == INVALID_FILE_ATTRIBUTES && GetLastError() != ERROR_FILE_NOT_FOUND
             && GetLastError() != ERROR_PATH_NOT_FOUND)
             Fail("Cannot access update path: " + relative);
+#else
+        if (QFileInfo(path).isSymLink())
+            Fail("Update path contains a symbolic link: " + relative);
+#endif
     }
     return path;
 }
@@ -242,9 +281,9 @@ State ParseState(const QByteArray& raw)
 {
     const QJsonObject doc = Object(raw);
     const QString version = doc.value("version").toString();
-    if (raw.size() > MetadataLimit || doc.value("schema").toInt() != 1 || doc.value("platform") != "windows"
-        || doc.value("architecture") != "x64" || version.isEmpty() || doc.value("build").toString().isEmpty())
-        Fail("Expected a Windows x64 install manifest.");
+    if (raw.size() > MetadataLimit || doc.value("schema").toInt() != 1 || doc.value("platform") != Platform
+        || doc.value("architecture") != Architecture || version.isEmpty() || doc.value("build").toString().isEmpty())
+        Fail("The install manifest is for a different platform or architecture.");
     State result{raw, version, {}};
     const QJsonObject files = doc.value("files").toObject();
     QMap<QString, QString> paths;
@@ -267,12 +306,24 @@ State ParseState(const QByteArray& raw)
         const auto hash = file.value("sha256").toString().toLatin1();
         if (!ValidHash(hash) || size < 0 || size >= (1LL << 50))
             Fail("Invalid fingerprint for " + name);
+#ifdef Q_OS_LINUX
+        if (!file.value("executable").isBool())
+            Fail("Missing executable permissions for " + name);
+        result.files.insert(name, {size, hash, file.value("executable").toBool()});
+#else
         result.files.insert(name, {size, hash});
+#endif
     }
+#ifdef Q_OS_LINUX
+    for (const QString& required : QStringList{"LCEReborn", "LCERebornLauncher"})
+        if (!result.files.contains(required) || !result.files.value(required).executable)
+            Fail("Missing executable program in the install manifest: " + required);
+#else
     for (const QString& required : QStringList{"LCEReborn.exe", "LCERebornLauncher.exe", "LCERebornUpdateHelper.exe",
                                                "Qt6Core.dll"})
         if (!result.files.contains(required))
             Fail("Missing required program in the install manifest: " + required);
+#endif
     return result;
 }
 
@@ -298,7 +349,12 @@ Plan BuildPlan(const QString& root, const State& base, const State& target)
         for (auto it = state->files.cbegin(); it != state->files.cend(); ++it)
         {
             const QString path = it.key().toLower();
-            if (((path.startsWith("qt6") && path.endsWith(".dll")) || path.startsWith("platforms/"))
+#ifdef Q_OS_LINUX
+            const bool startup = path.startsWith("lib/") || path.startsWith("plugins/platforms/") || path == "qt.conf";
+#else
+            const bool startup = (path.startsWith("qt6") && path.endsWith(".dll")) || path.startsWith("platforms/");
+#endif
+            if (startup
                 && (!base.files.contains(it.key()) || !target.files.contains(it.key())
                     || !(base.files.value(it.key()) == target.files.value(it.key()))))
                 Fail("This release changes the launcher's Qt startup runtime. A full update is required.");
@@ -488,6 +544,7 @@ void VerifyProcessesClosed(const QString& root)
     QString prefix = QDir(root).absolutePath();
     if (!prefix.endsWith('/'))
         prefix += '/';
+#ifdef Q_OS_WIN
     const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (processes == INVALID_HANDLE_VALUE)
         Fail("Cannot check for running game or Live processes.");
@@ -518,8 +575,22 @@ void VerifyProcessesClosed(const QString& root)
     CloseHandle(processes);
     if (!active.isEmpty())
         Fail("Close " + active + " in this installation before updating.");
+#else
+    const QDir proc("/proc");
+    for (const auto& entry : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        bool isPid = false;
+        const auto pid = entry.toLongLong(&isPid);
+        if (!isPid || pid == getpid())
+            continue;
+        const QString executable = QFileInfo(proc.filePath(entry + "/exe")).symLinkTarget();
+        if (executable.startsWith(prefix))
+            Fail("Close " + QFileInfo(executable).fileName() + " in this installation before updating.");
+    }
+#endif
 }
 
+#ifdef Q_OS_WIN
 QString InstalledRegistryKey(const QString& root)
 {
     const QString key = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
@@ -576,4 +647,7 @@ bool StartHelper(const QString& root, const QStringList& arguments, const QStrin
     directory.setAutoRemove(false);
     return true;
 }
+#else
+void UpdateInstalledVersion(const QString&, const QString&) {}
+#endif
 }

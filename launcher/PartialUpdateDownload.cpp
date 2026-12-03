@@ -13,6 +13,14 @@
 #include <QStorageInfo>
 #include <QTemporaryFile>
 #include <QTimer>
+#ifdef Q_OS_LINUX
+#include <QFileInfo>
+#include <QHash>
+#include <QSet>
+#include <cstdio>
+#include <unistd.h>
+#include <zlib.h>
+#endif
 
 #include <stdexcept>
 
@@ -39,15 +47,22 @@ bool ValidHost(const QUrl& url)
 }
 
 void TransferVerified(const QUrl& url, QIODevice& destination, qint64 limit, const QByteArray& expected,
-                      const std::function<bool(const QUrl&)>& allowed)
+                      const std::function<bool(const QUrl&)>& allowed, qint64 offset, qint64 total)
 {
-    if (!allowed(url) || limit <= 0)
+    if (!allowed(url) || limit <= 0 || offset < 0 || (total && (limit > total || offset > total - limit)))
         Fail("The release contains an invalid download URL or size.");
     QNetworkAccessManager network;
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", "LCEReborn-Launcher");
     request.setRawHeader("Accept", url.host() == "api.github.com" ? "application/vnd.github+json"
                                                                : "application/octet-stream");
+    QByteArray range;
+    if (total)
+    {
+        range = QByteArray::number(offset) + '-' + QByteArray::number(offset + limit - 1);
+        request.setRawHeader("Range", "bytes=" + range);
+        request.setRawHeader("Accept-Encoding", "identity");
+    }
     request.setTransferTimeout(30000);
     request.setMaximumRedirectsAllowed(4);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
@@ -57,11 +72,15 @@ void TransferVerified(const QUrl& url, QIODevice& destination, qint64 limit, con
     QCryptographicHash hash(QCryptographicHash::Sha256);
     qint64 received = 0;
     bool saved = true;
+    const auto validRange = [&] {
+        return !total || (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 206
+                          && reply->rawHeader("Content-Range") == "bytes " + range + '/' + QByteArray::number(total));
+    };
     const auto drain = [&] {
         const QByteArray bytes = reply->readAll();
         if (!saved || bytes.isEmpty())
             return;
-        if (bytes.size() > limit - received || destination.write(bytes) != bytes.size())
+        if (!validRange() || bytes.size() > limit - received || destination.write(bytes) != bytes.size())
         {
             saved = false;
             reply->abort();
@@ -84,7 +103,8 @@ void TransferVerified(const QUrl& url, QIODevice& destination, qint64 limit, con
     drain();
     if (!saved || reply->error() != QNetworkReply::NoError)
         Fail("Download interrupted or could not be saved: " + reply->errorString());
-    if (!expected.isEmpty() && (received != limit || hash.result().toHex() != expected))
+    if ((total && (!validRange() || received != limit))
+        || (!expected.isEmpty() && (received != limit || hash.result().toHex() != expected)))
         Fail("The downloaded file does not match its published size and SHA-256.");
 }
 
@@ -131,6 +151,20 @@ Asset FindAsset(const QJsonArray& assets, const QString& tag, const QString& nam
     }
     Fail("This release does not provide " + name + '.');
 }
+
+QJsonObject ReadRelease(const QUrl& releasePage, const QString& tag,
+                        const std::function<QByteArray(const QUrl&, qint64, const QByteArray&)>& read)
+{
+    if (!IsOfficialReleasePage(releasePage))
+        Fail("The update must come from the official GitHub release.");
+    const QUrl endpoint = QUrl::fromEncoded("https://api.github.com/repos/" + Repo.toUtf8() + "/releases/tags/"
+                                            + QUrl::toPercentEncoding(tag));
+    const QJsonObject release = Object(read(endpoint, MetadataLimit, {}));
+    if (release.value("tag_name") != tag || release.value("draft").toBool(true)
+        || release.value("prerelease").toBool(true))
+        Fail("Automatic updates follow published stable releases.");
+    return release;
+}
 }
 
 bool IsOfficialReleasePage(const QUrl& url)
@@ -147,25 +181,18 @@ Offer FindOffer(const QString& root, const QUrl& releasePage)
 Offer FindOffer(const QString& root, const QUrl& releasePage,
                 const std::function<QByteArray(const QUrl&, qint64, const QByteArray&)>& read)
 {
-    if (!IsOfficialReleasePage(releasePage))
-        Fail("The update must come from the official GitHub release.");
     const QString tag = releasePage.path().mid(Prefix.size());
-    const QUrl endpoint = QUrl::fromEncoded("https://api.github.com/repos/" + Repo.toUtf8() + "/releases/tags/"
-                                            + QUrl::toPercentEncoding(tag));
-    const QJsonObject release = Object(read(endpoint, MetadataLimit, {}));
-    if (release.value("tag_name") != tag || release.value("draft").toBool(true)
-        || release.value("prerelease").toBool(true))
-        Fail("Automatic updates follow published stable releases.");
+    const QJsonObject release = ReadRelease(releasePage, tag, read);
     const State current = ParseState(ReadMetadata(SafePath(root, ManifestName)));
     const QByteArray currentId = Hash(current.raw);
     const auto assets = release.value("assets").toArray();
-    const Asset listing = FindAsset(assets, tag, CatalogName);
+    const Asset listing = FindAsset(assets, tag, QString(ReleasePrefix) + "-Updates.json");
     if (listing.bytes > MetadataLimit)
         Fail("The update catalog is too large.");
     const QJsonObject catalog = Object(read(listing.url, listing.bytes, listing.digest));
-    if (catalog.value("version") != tag || catalog.value("platform") != "windows"
-        || catalog.value("architecture") != "x64" || catalog.value("schema").toInt() != 1)
-        Fail("The update catalog does not belong to this Windows x64 release.");
+    if (catalog.value("version") != tag || catalog.value("platform") != Platform
+        || catalog.value("architecture") != Architecture || catalog.value("schema").toInt() != 1)
+        Fail("The update catalog is for a different release, platform or architecture.");
     const QByteArray targetId = catalog.value("target").toString().toLatin1();
     if (targetId == currentId)
         Fail("This release is already installed.");
@@ -182,7 +209,7 @@ Offer FindOffer(const QString& root, const QUrl& releasePage,
     }
     if (selection.isEmpty())
         Fail("No direct package is available for this installed build (" + current.version + ").");
-    const Asset target = FindAsset(assets, tag, ReleaseManifestName);
+    const Asset target = FindAsset(assets, tag, QString(ReleasePrefix) + "-Install.json");
     if (target.bytes > MetadataLimit || target.digest != targetId)
         Fail("The target manifest does not match this release.");
     const State desired = ParseState(read(target.url, target.bytes, target.digest));
@@ -217,4 +244,192 @@ QString DownloadPackage(const Offer& offer)
     package.setAutoRemove(false);
     return package.fileName();
 }
+
+#ifdef Q_OS_LINUX
+namespace
+{
+constexpr qint64 ImageBlockSize = 128 * 1024;
+constexpr qint64 MaxImageSize = 2LL * 1024 * 1024 * 1024;
+
+QByteArray ImageHash(QFile& file)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.seek(0) || !hash.addData(&file))
+        Fail("Could not read the AppImage.");
+    return hash.result().toHex();
+}
+
+QByteArray BlockHash(const uchar* bytes, qint64 size)
+{
+    return QCryptographicHash::hash(QByteArrayView(reinterpret_cast<const char*>(bytes), size),
+                                    QCryptographicHash::Sha256).toHex();
+}
+
+QHash<QByteArray, qint64> FindImageBlocks(QFile& image, const QJsonArray& blocks, qint64 targetSize)
+{
+    const qint64 size = image.size();
+    const auto* data = image.map(0, size);
+    if (!data)
+        Fail("Could not map the installed AppImage.");
+    QHash<quint32, QSet<QByteArray>> wanted;
+    for (qsizetype index = 0; index < targetSize / ImageBlockSize; ++index)
+    {
+        const auto block = blocks.at(index).toArray();
+        wanted[quint32(block.at(0).toInteger())].insert(block.at(1).toString().toLatin1());
+    }
+    QHash<QByteArray, qint64> found;
+    const qint64 last = size - ImageBlockSize;
+    constexpr quint32 modulus = 65521;
+    // Slide the Adler-32 window to find blocks even when earlier content shifted.
+    for (qint64 offset = 0; offset <= last && !wanted.isEmpty();)
+    {
+        const auto checksum = quint32(adler32(1, data + offset, ImageBlockSize));
+        quint32 a = checksum & 0xffff, b = checksum >> 16;
+        for (;;)
+        {
+            const auto candidates = wanted.find((b << 16) | a);
+            if (candidates != wanted.end())
+            {
+                const auto digest = BlockHash(data + offset, ImageBlockSize);
+                if (candidates->remove(digest))
+                {
+                    found.insert(digest, offset);
+                    if (candidates->isEmpty())
+                        wanted.erase(candidates);
+                    offset += ImageBlockSize;
+                    break;
+                }
+            }
+            if (offset == last)
+            {
+                ++offset;
+                break;
+            }
+            const quint32 outgoing = data[offset];
+            a = (a + modulus - outgoing + data[offset + ImageBlockSize]) % modulus;
+            b = (b + modulus + a - 1 - (ImageBlockSize * outgoing) % modulus) % modulus;
+            ++offset;
+        }
+    }
+    const qint64 tail = targetSize % ImageBlockSize;
+    if (tail > 0 && size >= tail)
+    {
+        const auto digest = BlockHash(data + size - tail, tail);
+        if (digest == blocks.last().toArray().at(1).toString().toLatin1())
+            found.insert(digest, size - tail);
+    }
+    image.unmap(const_cast<uchar*>(data));
+    return found;
+}
+}
+
+ImageOffer PlanImage(const QString& path, const QByteArray& manifest, const QString& tag, const QUrl& url,
+                     qint64 size, const QByteArray& digest)
+{
+    const auto record = Object(manifest);
+    if (record.value("schema").toInt() != 1 || record.value("version") != tag
+        || record.value("architecture") != Architecture || record.value("block_size").toInteger() != ImageBlockSize
+        || record.value("bytes").toInteger() != size || size <= 0 || size > MaxImageSize
+        || !ValidHash(digest) || record.value("sha256").toString().toLatin1() != digest)
+        Fail("The AppImage manifest does not match this release.");
+    const auto blocks = record.value("blocks").toArray();
+    if (blocks.size() != (size + ImageBlockSize - 1) / ImageBlockSize)
+        Fail("The AppImage manifest has the wrong number of blocks.");
+    for (const auto& value : blocks)
+    {
+        const auto block = value.toArray();
+        if (block.size() != 2 || block.at(0).toInteger(-1) < 0 || block.at(0).toInteger() > 0xffffffffLL
+            || !ValidHash(block.at(1).toString().toLatin1()))
+            Fail("Invalid AppImage manifest block.");
+    }
+    const QFileInfo original(path);
+    const auto root = original.canonicalPath();
+    const QStorageInfo storage(root);
+    QFile image(original.canonicalFilePath());
+    if (original.isSymLink() || !original.isFile() || !original.isExecutable() || original.size() > MaxImageSize
+        || !image.open(QIODevice::ReadOnly) || !QFileInfo(root).isWritable())
+        Fail("The current AppImage cannot be updated in its folder.");
+    if (!storage.isValid() || storage.isReadOnly() || storage.bytesAvailable() < size + 8 * 1024 * 1024)
+        Fail("There is not enough space to stage the new AppImage.");
+    const auto sourceHash = ImageHash(image);
+    if (sourceHash == digest)
+        Fail("This AppImage is already up to date.");
+    const auto found = FindImageBlocks(image, blocks, size);
+    ImageOffer offer{tag, image.fileName(), url, sourceHash, digest, size, 0, {}};
+    for (const auto& value : blocks)
+    {
+        const qint64 remaining = size - offer.localOffsets.size() * ImageBlockSize;
+        const auto offset = found.value(value.toArray().at(1).toString().toLatin1(), -1);
+        offer.localOffsets.append(offset);
+        if (offset < 0)
+            offer.bytes += qMin(remaining, ImageBlockSize);
+    }
+    if (offer.bytes >= size)
+        Fail("This AppImage has no reusable blocks. Download the full AppImage.");
+    return offer;
+}
+
+ImageOffer FindImageOffer(const QString& path, const QUrl& releasePage)
+{
+    const QString tag = releasePage.path().mid(Prefix.size());
+    const auto assets = ReadRelease(releasePage, tag, Read).value("assets").toArray();
+    const auto listing = FindAsset(assets, tag, QString(ReleasePrefix) + "-AppImage.json");
+    if (listing.bytes > MetadataLimit)
+        Fail("The AppImage manifest is too large.");
+    const auto manifest = Read(listing.url, listing.bytes, listing.digest);
+    const auto name = Object(manifest).value("asset").toString();
+    const QString suffix = QString(Architecture) == "arm64" ? "-ARM64" : "";
+    const auto expected = "LCEReborn-Live-Linux" + suffix + '-' + (tag.startsWith('v') ? tag.mid(1) : tag) + ".AppImage";
+    if (name != expected)
+        Fail("The AppImage manifest names a different release asset.");
+    const auto image = FindAsset(assets, tag, name);
+    return PlanImage(path, manifest, tag, image.url, image.bytes, image.digest);
+}
+
+void ApplyImage(const ImageOffer& offer)
+{
+    ApplyImage(offer, [&offer](QIODevice& file, qint64 offset, qint64 size) {
+        TransferVerified(offer.url, file, size, {}, ValidHost, offset, offer.size);
+    });
+}
+
+void ApplyImage(const ImageOffer& offer, const std::function<void(QIODevice&, qint64, qint64)>& download)
+{
+    QFile source(offer.path);
+    QTemporaryFile target(QFileInfo(offer.path).absolutePath() + "/.lce-image-XXXXXX");
+    if (!source.open(QIODevice::ReadOnly) || !target.open())
+        Fail("Could not read or stage the AppImage.");
+    const auto permissions = source.permissions();
+    for (qsizetype index = 0; index < offer.localOffsets.size();)
+    {
+        const qint64 start = index * ImageBlockSize;
+        const qint64 offset = offer.localOffsets.at(index++);
+        if (offset >= 0)
+        {
+            const qint64 length = qMin(ImageBlockSize, offer.size - start);
+            if (!source.seek(offset))
+                Fail("Could not locate a reusable AppImage block.");
+            const auto block = source.read(length);
+            if (block.size() != length || target.write(block) != length)
+                Fail("Could not copy a reusable AppImage block.");
+        }
+        else
+        {
+            while (index < offer.localOffsets.size() && offer.localOffsets.at(index) < 0)
+                ++index;
+            download(target, start, qMin(offer.size, index * ImageBlockSize) - start);
+        }
+    }
+    if (target.size() != offer.size || !target.setPermissions(permissions) || !target.flush()
+        || ImageHash(target) != offer.targetHash || ::fsync(target.handle()) != 0)
+        Fail("The staged AppImage does not match the release or could not be saved.");
+
+    QFile current(offer.path);
+    if (QFileInfo(offer.path).isSymLink() || !current.open(QIODevice::ReadOnly)
+        || ImageHash(current) != offer.sourceHash)
+        Fail("The AppImage changed while the update was downloading.");
+    if (::rename(QFile::encodeName(target.fileName()).constData(), QFile::encodeName(offer.path).constData()) != 0)
+        Fail("Could not replace the AppImage.");
+}
+#endif
 }

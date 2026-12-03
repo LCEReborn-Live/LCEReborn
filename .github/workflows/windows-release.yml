@@ -213,9 +213,11 @@ jobs:
           - runner: ubuntu-24.04
             artifact: LCEReborn-Live-Linux
             suffix: ''
+            update_arch: x64
           - runner: ubuntu-24.04-arm
             artifact: LCEReborn-Live-Linux-ARM64
             suffix: '-ARM64'
+            update_arch: arm64
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source
@@ -276,12 +278,25 @@ jobs:
           set -euo pipefail
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
-          python tools/build_linux.py --compiler-cache
+          python tools/build_linux.py --compiler-cache --test-updates
           version="${LCE_RELEASE_TAG#v}"
           if [[ -z "$version" ]]; then version="0.1.0"; fi
           mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage"
           mv build/LCEReborn-linux-*.tar.gz "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz"
           mv build/LCEReborn-server-linux-*.tar.gz "build/LCEReborn-Live-Server-Linux${{ matrix.suffix }}-$version.tar.gz"
+
+      - name: Generate Linux update manifests and packages
+        if: env.LCE_RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${LCE_RELEASE_TAG#v}"
+          mkdir -p build/linux-update-target
+          tar -xzf "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz" -C build/linux-update-target
+          python tools/partial_update.py ci build/linux-update-target/LCEReborn build/partial-linux --repo "$GITHUB_REPOSITORY"
+          python tools/partial_update.py appimage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage" \
+            build/partial-linux --version "$LCE_RELEASE_TAG" --architecture "${{ matrix.update_arch }}"
 
       - name: Check native P2P stream and connection reports
         run: |
@@ -303,6 +318,7 @@ jobs:
             build/LCEReborn-Live-Linux-*.AppImage
             build/LCEReborn-Live-Linux-Portable-*.tar.gz
             build/LCEReborn-Live-Server-Linux-*.tar.gz
+            build/partial-linux/*
           if-no-files-found: error
 
   release:

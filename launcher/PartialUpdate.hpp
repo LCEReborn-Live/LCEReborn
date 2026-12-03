@@ -9,15 +9,31 @@ namespace PartialUpdate
 {
 inline constexpr const char* ManifestName = "lce-install.json";
 inline constexpr const char* JournalName = ".lce-update.json";
-inline constexpr const char* CatalogName = "LCE-Windows-Updates.json";
-inline constexpr const char* ReleaseManifestName = "LCE-Windows-Install.json";
 inline constexpr qint64 MetadataLimit = 16 * 1024 * 1024;
+#ifdef Q_OS_LINUX
+inline constexpr const char* Platform = "linux";
+#ifdef Q_PROCESSOR_ARM_64
+inline constexpr const char* Architecture = "arm64";
+inline constexpr const char* ReleasePrefix = "LCE-Linux-arm64";
+#else
+inline constexpr const char* Architecture = "x64";
+inline constexpr const char* ReleasePrefix = "LCE-Linux-x64";
+#endif
+#else
+inline constexpr const char* Platform = "windows";
+inline constexpr const char* Architecture = "x64";
+inline constexpr const char* ReleasePrefix = "LCE-Windows";
+#endif
 
 struct File
 {
     qint64 size;
     QByteArray hash;
-    bool operator==(const File& other) const { return size == other.size && hash == other.hash; }
+    bool executable = false;
+    bool operator==(const File& other) const
+    {
+        return size == other.size && hash == other.hash && executable == other.executable;
+    }
 };
 
 struct State
@@ -44,9 +60,11 @@ void Apply(const QString& root, const QString& package, const QByteArray& digest
            const QByteArray& baseId, const QByteArray& targetId);
 void Recover(const QString& root);
 void VerifyProcessesClosed(const QString& root);
+#ifdef Q_OS_WIN
 QString InstalledRegistryKey(const QString& root);
-void UpdateInstalledVersion(const QString& root, const QString& version);
 bool StartHelper(const QString& root, const QStringList& arguments, const QString& package = {});
+#endif
+void UpdateInstalledVersion(const QString& root, const QString& version);
 }
 
 #endif

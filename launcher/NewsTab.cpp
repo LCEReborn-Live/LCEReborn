@@ -425,7 +425,7 @@ void NewsTab::RenderReleases()
     mNote->setText(mWarnings.join(" "));
     mNote->setVisible(!mWarnings.isEmpty());
     QString installedTag = BuildTag();
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     const QString manifestTag = LauncherPaths::InstalledVersion();
     if (!manifestTag.isEmpty())
         installedTag = manifestTag;

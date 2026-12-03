@@ -20,6 +20,7 @@ Options:
   --allow-dirty   package a tree with uncommitted changes, for testing
   --no-package    build only
   --compiler-cache persist compiler outputs in build/linux-ccache
+  --test-updates  run the native Linux launcher update tests
 """
 import argparse
 import hashlib
@@ -85,6 +86,7 @@ def main():
     parser.add_argument("--allow-dirty", action="store_true", help="package a tree with uncommitted changes")
     parser.add_argument("--no-package", action="store_true", help="build only")
     parser.add_argument("--compiler-cache", action="store_true", help="persist compiler outputs in build/linux-ccache")
+    parser.add_argument("--test-updates", action="store_true", help="run the native Linux launcher update tests")
     args = parser.parse_args()
     architecture = linux_arch()
     build_volume = BUILD_VOLUME + "-" + architecture
@@ -106,6 +108,7 @@ def main():
             subprocess.run(["docker", "volume", "rm", "-f", build_volume], stdout=subprocess.DEVNULL)
 
         configure = "cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release"
+        configure += " -DLCE_BUILD_PARTIAL_UPDATE_TESTS=" + ("ON" if args.test_updates else "OFF")
         cache_mount = []
         if args.compiler_cache:
             cache_dir = os.path.join(ROOT, "build", "linux-ccache")
@@ -118,6 +121,8 @@ def main():
         steps = ["git config --global --add safe.directory /src",
                  "python3 /src/tools/build/qt.py", configure,
                  "cmake --build /build"]
+        if args.test_updates:
+            steps.append("python3 /src/tools/tests/linux_partial_update.py /build/LCERebornUpdateTransferTest")
         if args.compiler_cache:
             steps.append("ccache --show-stats")
         if not args.no_package:
@@ -128,7 +133,8 @@ def main():
             steps.append("python3 /src/tools/package_server.py --build /build" + (" --allow-dirty" if args.allow_dirty
                                                                                   else ""))
         command = ["docker", "run", "--rm", "-v", ROOT + ":/src", "-v", qt_volume + ":/src/build/qt",
-                   "-v", build_volume + ":/build", *cache_mount, image, "sh", "-c", " && ".join(steps)]
+                   "-v", build_volume + ":/build", "-e", "LCE_RELEASE_TAG", *cache_mount,
+                   image, "sh", "-c", " && ".join(steps)]
         print("+ docker run %s %s" % (image, " && ".join(steps)), flush=True)
         if subprocess.run(command).returncode != 0:
             raise BuildError("the Linux build failed")

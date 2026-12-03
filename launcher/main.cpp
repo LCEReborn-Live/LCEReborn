@@ -15,9 +15,10 @@
 #include "MainWindow.hpp"
 #include "Profiles.hpp"
 #include "Theme.hpp"
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
 #include "PartialUpdate.hpp"
 #include <QFileInfo>
+#include <exception>
 #endif
 
 int main(int argc, char** argv)
@@ -28,6 +29,21 @@ int main(int argc, char** argv)
     QApplication::setWindowIcon(QIcon(":/launcher/icon.png"));
 #ifndef Q_OS_WIN
     ApplyTheme(application);
+#elif defined(Q_OS_LINUX)
+    const QString root = QFileInfo(LauncherPaths::InstallDir()).canonicalFilePath();
+    if (!LauncherPaths::RunsFromAppImage() && QFileInfo::exists(QDir(root).filePath(PartialUpdate::JournalName)))
+    {
+        try
+        {
+            PartialUpdate::VerifyProcessesClosed(root);
+            PartialUpdate::Recover(root);
+        }
+        catch (const std::exception& failure)
+        {
+            QMessageBox::critical(nullptr, "LCEReborn Live update", QString::fromUtf8(failure.what()));
+            return 1;
+        }
+    }
 #endif
 
     QString error;

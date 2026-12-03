@@ -1,4 +1,4 @@
-"""Build Windows file-level update packages from prepared distributions."""
+"""Build update manifests and packages from prepared distributions."""
 
 import argparse
 import base64
@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import struct
 from urllib.request import Request, urlopen
 import zlib
@@ -21,6 +22,12 @@ METADATA_LIMIT = 16 * CHUNK
 PERSONAL_ROOTS = {"saves", "worlds", "profiles", "logs", "crash-reports", "screenshots", "shaderpacks",
                   "launcher_profiles.json", "launcher.ini", "launcher-instance.lock", LOCAL_MANIFEST, ".lce-update"}
 REQUIRED = {"LCERebornLauncher.exe", "LCERebornUpdateHelper.exe", "LCEReborn.exe", "Qt6Core.dll"}
+LINUX_REQUIRED = {"LCERebornLauncher", "LCEReborn"}
+IMAGE_BLOCK_SIZE = 128 * 1024
+
+
+def release_prefix(platform, architecture):
+    return "LCE-Windows" if platform == "windows" else f"LCE-Linux-{architecture}"
 
 
 def encode(data):
@@ -32,8 +39,11 @@ def sha(data):
 
 
 def fingerprint(path):
+    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        return {"bytes": path.stat().st_size, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
+        while chunk := stream.read(CHUNK):
+            digest.update(chunk)
+    return {"bytes": path.stat().st_size, "sha256": digest.hexdigest()}
 
 
 def check_path(name):
@@ -45,7 +55,7 @@ def check_path(name):
         raise ValueError(f"Unsafe managed path: {name!r}")
 
 
-def manifest(version, build, files):
+def manifest(version, build, files, platform="windows", architecture="x64"):
     paths = {}
     for name in files:
         check_path(name)
@@ -58,26 +68,31 @@ def manifest(version, build, files):
             paths[key] = prefix
             if count < len(parts) and prefix in files:
                 raise ValueError(f"File and directory collision at {prefix}")
-    if not version or not build or not REQUIRED <= files.keys():
-        raise ValueError("The distribution is missing its build/version or required Windows programs.")
-    return encode({"schema": 1, "version": version, "build": build, "platform": "windows",
-                   "architecture": "x64", "files": files})
+    required = REQUIRED if platform == "windows" else LINUX_REQUIRED
+    if not version or not build or not required <= files.keys():
+        raise ValueError("The distribution is missing its build/version or required programs.")
+    if platform == "linux" and any(not files[name]["executable"] for name in required):
+        raise ValueError("The launcher and game must be executable.")
+    return encode({"schema": 1, "version": version, "build": build, "platform": platform,
+                   "architecture": architecture, "files": files})
 
 
-def from_entries(entries, version, build):
+def from_entries(entries, version, build, platform="windows", architecture="x64", executables=()):
     files = {}
     for name, data in entries:
         data = data.encode("utf-8") if isinstance(data, str) else data
         files[name] = {"bytes": len(data), "sha256": sha(data)}
+        if platform == "linux":
+            files[name]["executable"] = name in executables
     if len(files) != len(entries):
         raise ValueError("Duplicate managed file in the distribution.")
-    return manifest(version, build, files)
+    return manifest(version, build, files, platform, architecture)
 
 
 def from_folder(root, version, build):
     files = {}
     for path in root.rglob("*"):
-        if path.is_symlink() or path.is_junction():
+        if path.is_symlink() or (os.name == "nt" and path.is_junction()):
             raise ValueError(f"Unexpected link in distribution: {path}")
         if path.is_file() and path != root / LOCAL_MANIFEST:
             files[path.relative_to(root).as_posix()] = fingerprint(path)
@@ -88,17 +103,21 @@ def parse(raw):
     if len(raw) > METADATA_LIMIT:
         raise ValueError("Manifest is too large.")
     data = json.loads(raw)
-    if (data["schema"], data["platform"], data["architecture"]) != (1, "windows", "x64"):
-        raise ValueError("Expected a Windows x64 install manifest.")
+    if data["schema"] != 1 or (data["platform"], data["architecture"]) not in (
+            ("windows", "x64"), ("linux", "x64"), ("linux", "arm64")):
+        raise ValueError("Unsupported install manifest.")
     for item in data["files"].values():
         if (not isinstance(item["bytes"], int) or not 0 <= item["bytes"] < 1 << 50
-                or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])):
+                or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+                or (data["platform"] == "linux" and not isinstance(item.get("executable"), bool))):
             raise ValueError("Invalid managed file fingerprint.")
-    manifest(data["version"], data["build"], data["files"])
+    manifest(data["version"], data["build"], data["files"], data["platform"], data["architecture"])
     return data
 
 
 def delta(base, target):
+    if (base["platform"], base["architecture"]) != (target["platform"], target["architecture"]):
+        raise ValueError("The source and target must use the same platform and architecture.")
     old, new = base["files"], target["files"]
     folded = {name.casefold(): name for name in old}
     if any(folded.get(name.casefold(), name) != name for name in new):
@@ -110,9 +129,11 @@ def delta(base, target):
     }
 
 
-def compatible(plan):
-    return not any((name.lower().startswith("qt6") and name.lower().endswith(".dll"))
-                   or name.lower().startswith("platforms/") for names in plan.values() for name in names)
+def compatible(plan, platform="windows"):
+    paths = [name.lower() for names in plan.values() for name in names]
+    if platform == "linux":
+        return not any(path.startswith(("lib/", "plugins/platforms/")) or path == "qt.conf" for path in paths)
+    return not any((path.startswith("qt6") and path.endswith(".dll")) or path.startswith("platforms/") for path in paths)
 
 
 def write_patch(directory, base_raw, target_raw, root):
@@ -124,7 +145,8 @@ def write_patch(directory, base_raw, target_raw, root):
                      "write": names, "remove": plan["remove"]})
     if len(header) > METADATA_LIMIT:
         raise ValueError("Patch header is too large.")
-    output = directory / f"LCE-Windows-{base_id[:16]}-{sha(target_raw)[:16]}.lcepatch"
+    prefix = release_prefix(target["platform"], target["architecture"])
+    output = directory / f"{prefix}-{base_id[:16]}-{sha(target_raw)[:16]}.lcepatch"
     temporary = output.with_suffix(".tmp")
     try:
         with temporary.open("wb") as archive:
@@ -132,13 +154,17 @@ def write_patch(directory, base_raw, target_raw, root):
             for name in names:
                 digest = hashlib.sha256()
                 size = 0
-                with (root / name).open("rb") as stream:
+                path = root / name
+                with path.open("rb") as stream:
                     while chunk := stream.read(CHUNK):
                         compressed = zlib.compress(chunk)
                         archive.write(struct.pack(">I", len(compressed)) + compressed)
                         digest.update(chunk)
                         size += len(chunk)
-                if {"bytes": size, "sha256": digest.hexdigest()} != target["files"][name]:
+                expected = target["files"][name]
+                if (size != expected["bytes"] or digest.hexdigest() != expected["sha256"]
+                        or (target["platform"] == "linux"
+                            and bool(path.stat().st_mode & stat.S_IXUSR) != expected["executable"])):
                     raise ValueError(f"Target file changed during packaging: {name}")
         temporary.replace(output)
     finally:
@@ -149,6 +175,7 @@ def write_patch(directory, base_raw, target_raw, root):
 def make_catalog(root, destination, baselines):
     target_raw = (root / LOCAL_MANIFEST).read_bytes()
     target = parse(target_raw)
+    prefix = release_prefix(target["platform"], target["architecture"])
     destination.mkdir(parents=True, exist_ok=True)
     packages = []
     for data in baselines:
@@ -158,14 +185,14 @@ def make_catalog(root, destination, baselines):
             except ValueError as error:
                 print(f"Skipping incompatible source: {error}")
                 continue
-            if compatible(plan):
+            if compatible(plan, target["platform"]):
                 packages.append(write_patch(destination, data, target_raw, root))
             else:
                 print("Skipping source with different Qt startup dependencies.")
-    (destination / RELEASE_MANIFEST).write_bytes(target_raw)
-    catalog = {"schema": 1, "platform": "windows", "architecture": "x64", "version": target["version"],
+    (destination / f"{prefix}-Install.json").write_bytes(target_raw)
+    catalog = {"schema": 1, "platform": target["platform"], "architecture": target["architecture"], "version": target["version"],
                "target": sha(target_raw), "packages": packages}
-    (destination / CATALOG).write_bytes(encode(catalog))
+    (destination / f"{prefix}-Updates.json").write_bytes(encode(catalog))
     return catalog
 
 
@@ -180,7 +207,7 @@ def fetch(url, *, token=None):
     return data
 
 
-def release_baselines(repo, current):
+def release_baselines(repo, current, manifest_name=RELEASE_MANIFEST):
     if repo.lower() != "lcereborn-live/lcereborn":
         raise ValueError("Expected the official LCEReborn Live repository.")
     releases = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases?per_page=30",
@@ -192,10 +219,10 @@ def release_baselines(repo, current):
         if release["draft"] or release["tag_name"] == current or counts[prerelease] >= (2 if prerelease else 3):
             continue
         for asset in release["assets"]:
-            if asset["name"] != RELEASE_MANIFEST or not 0 < asset["size"] <= METADATA_LIMIT:
+            if asset["name"] != manifest_name or not 0 < asset["size"] <= METADATA_LIMIT:
                 continue
             url = asset["browser_download_url"]
-            if not url.startswith(f"https://github.com/{repo}/releases/download/") or not url.endswith(RELEASE_MANIFEST):
+            if url != f"https://github.com/{repo}/releases/download/{release['tag_name']}/{manifest_name}":
                 raise ValueError("Unexpected baseline source URL.")
             data = fetch(url)
             if asset.get("digest") != f"sha256:{sha(data)}" or len(data) != asset["size"]:
@@ -205,6 +232,22 @@ def release_baselines(repo, current):
             counts[prerelease] += 1
             yield data
             break
+
+
+def image_manifest(image, version, architecture):
+    blocks = []
+    digest = hashlib.sha256()
+    size = 0
+    with image.open("rb") as stream:
+        while block := stream.read(IMAGE_BLOCK_SIZE):
+            digest.update(block)
+            size += len(block)
+            blocks.append([zlib.adler32(block), sha(block)])
+    if not blocks:
+        raise ValueError("AppImage is empty.")
+    return encode({"schema": 1, "version": version, "architecture": architecture,
+                   "asset": image.name, "bytes": size, "sha256": digest.hexdigest(),
+                   "block_size": IMAGE_BLOCK_SIZE, "blocks": blocks})
 
 
 def main():
@@ -224,13 +267,24 @@ def main():
     ci.add_argument("target", type=Path)
     ci.add_argument("output", type=Path)
     ci.add_argument("--repo", required=True)
+    image = sub.add_parser("appimage")
+    image.add_argument("image", type=Path)
+    image.add_argument("output", type=Path)
+    image.add_argument("--version", required=True)
+    image.add_argument("--architecture", choices=("x64", "arm64"), required=True)
     args = parser.parse_args()
     if args.command == "inventory":
         (args.root / LOCAL_MANIFEST).write_bytes(from_folder(args.root, args.version, args.build))
     elif args.command == "ci":
-        version = parse((args.target / LOCAL_MANIFEST).read_bytes())["version"]
-        catalog = make_catalog(args.target, args.output, release_baselines(args.repo, version))
+        target = parse((args.target / LOCAL_MANIFEST).read_bytes())
+        prefix = release_prefix(target["platform"], target["architecture"])
+        baselines = release_baselines(args.repo, target["version"], f"{prefix}-Install.json")
+        catalog = make_catalog(args.target, args.output, baselines)
         print(json.dumps(catalog, indent=2))
+    elif args.command == "appimage":
+        args.output.mkdir(parents=True, exist_ok=True)
+        prefix = release_prefix("linux", args.architecture)
+        (args.output / f"{prefix}-AppImage.json").write_bytes(image_manifest(args.image, args.version, args.architecture))
     else:
         base = (args.base / LOCAL_MANIFEST).read_bytes()
         if args.command == "plan":

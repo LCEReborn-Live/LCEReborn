@@ -622,6 +622,11 @@ void UIScene_LeaderboardsMenu::handleReload()
     navigateBack();
 }
 
+void UIScene_LeaderboardsMenu::render(int width, int height, C4JRender::eViewportType viewport)
+{
+    renderFitted(width, height, viewport);
+}
+
 void UIScene_LeaderboardsMenu::handleInput(int playerId, int action, bool repeat, bool pressed, bool released,
                                            bool& handled)
 {

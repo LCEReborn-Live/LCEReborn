@@ -73,6 +73,7 @@ public:
     virtual unsigned int mapElementsAndNames();
     virtual int getSceneType();
     virtual void tick();
+    void render(int width, int height, C4JRender::eViewportType viewport) override;
     virtual bool hasFocus(int sceneType);
     virtual void updateTooltips();
     virtual void updateComponents();

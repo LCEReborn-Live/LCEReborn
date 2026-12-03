@@ -1,5 +1,7 @@
 #include "game/ui/UIScene.hpp"
 
+#include <algorithm>
+
 #include "game/client/audio/SoundEvents.hpp"
 #include "game/client/render/ItemRenderer.hpp"
 #include "game/client/render/Renderer.hpp"
@@ -255,6 +257,36 @@ void UIScene::render(int width, int height, C4JRender::eViewportType viewport)
         gConsoleUIController.setupRenderPosition(viewport);
         gFui->render(m_movie, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
     }
+}
+
+UIScene::ViewportFit UIScene::getViewportFit(int width, int height) const
+{
+    const float scale = std::min({1.0f, static_cast<float>(width) / m_stageWidth,
+                                  static_cast<float>(height) / m_stageHeight});
+    return {scale, (width - m_stageWidth * scale) * 0.5f, (height - m_stageHeight * scale) * 0.5f};
+}
+
+void UIScene::renderFitted(int width, int height, C4JRender::eViewportType viewport)
+{
+    if (viewport == C4JRender::eViewportType_FullScreen)
+    {
+        UIScene::render(width, height, viewport);
+        return;
+    }
+    if (!m_movie || m_reloading || !m_hasTicked || width <= 0 || height <= 0 ||
+        m_stageWidth <= 0 || m_stageHeight <= 0)
+        return;
+
+    const auto fit = getViewportFit(width, height);
+    auto* root = m_movie->getRootNode();
+    const fuiMatrix original = root->getLocalMatrix();
+    // Transform the movie so FUI uses the same coordinates for scroll clipping and drawing.
+    const fuiMatrix transform = {fit.scale, 0.0f, 0.0f, fit.scale, fit.x, fit.y};
+    fuiMatrix fitted;
+    fuiMatrix::mul(original, transform, fitted);
+    root->setLocalMatrix(fitted);
+    UIScene::render(width, height, viewport);
+    root->setLocalMatrix(original);
 }
 
 void UIScene::customDraw(const char*, fuiRect*)

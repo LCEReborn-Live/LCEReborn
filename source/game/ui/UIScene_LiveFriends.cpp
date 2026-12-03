@@ -137,20 +137,6 @@ bool Contains(const fuiRect& bounds, float x, float y)
     return x >= bounds.xMin && x < bounds.xMax && y >= bounds.yMin && y < bounds.yMax;
 }
 
-struct FriendsStageFit
-{
-    float scale;
-    float x;
-    float y;
-};
-
-FriendsStageFit FitFriendsStage(int stageWidth, int stageHeight, int width, int height)
-{
-    const float scale = std::min(1.0f, std::min(static_cast<float>(width) / stageWidth,
-                                               static_cast<float>(height) / stageHeight));
-    return {scale, (width - stageWidth * scale) * 0.5f, (height - stageHeight * scale) * 0.5f};
-}
-
 std::string ReadLiveText(const wchar_t* name)
 {
     std::vector<unsigned char> bytes;
@@ -257,25 +243,7 @@ void UIScene_LiveFriends::tick()
 
 void UIScene_LiveFriends::render(int width, int height, C4JRender::eViewportType viewport)
 {
-    if (viewport == C4JRender::eViewportType_FullScreen)
-    {
-        UIScene::render(width, height, viewport);
-        return;
-    }
-    if (!m_movie || m_reloading || !m_hasTicked || width <= 0 || height <= 0 ||
-        m_stageWidth <= 0 || m_stageHeight <= 0)
-        return;
-
-    const auto fit = FitFriendsStage(m_stageWidth, m_stageHeight, width, height);
-    fuiRenderNode* root = m_movie->getRootNode();
-    const fuiMatrix original = root->getLocalMatrix();
-    // Apply the fit inside FUI so the list's scroll scissor uses the same transform.
-    const fuiMatrix transform = {fit.scale, 0.0f, 0.0f, fit.scale, fit.x, fit.y};
-    fuiMatrix fitted;
-    fuiMatrix::mul(original, transform, fitted);
-    root->setLocalMatrix(fitted);
-    UIScene::render(width, height, viewport);
-    root->setLocalMatrix(original);
+    renderFitted(width, height, viewport);
 }
 
 bool UIScene_LiveFriends::handlesPointer()
@@ -310,7 +278,7 @@ bool UIScene_LiveFriends::HandleMouseInput()
         if (width <= 0 || height <= 0 || m_stageWidth <= 0 || m_stageHeight <= 0 ||
             x < 0.0f || y < 0.0f || x >= width || y >= height)
             return false;
-        const auto fit = FitFriendsStage(m_stageWidth, m_stageHeight, width, height);
+        const auto fit = getViewportFit(width, height);
         x = (x - fit.x) / fit.scale;
         y = (y - fit.y) / fit.scale;
     }

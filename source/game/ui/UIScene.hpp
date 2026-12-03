@@ -150,6 +150,16 @@ public:
     void slideRight();
 
 protected:
+    struct ViewportFit
+    {
+        float scale;
+        float x;
+        float y;
+    };
+
+    ViewportFit getViewportFit(int width, int height) const;
+    void renderFitted(int width, int height, C4JRender::eViewportType viewport);
+
     std::wstring m_moviePath;
     fuiFile* m_movie;
     bool m_movieLoaded;

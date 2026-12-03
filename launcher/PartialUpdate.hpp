@@ -58,6 +58,7 @@ void Verify(const QString& root, const State& state);
 Plan BuildPlan(const QString& root, const State& base, const State& target);
 void Apply(const QString& root, const QString& package, const QByteArray& digest,
            const QByteArray& baseId, const QByteArray& targetId);
+void ApplyPortable(const QString& root, const QString& package, const QByteArray& digest, const QString& version);
 void Recover(const QString& root);
 void VerifyProcessesClosed(const QString& root);
 #ifdef Q_OS_WIN

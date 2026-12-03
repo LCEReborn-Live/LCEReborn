@@ -15,6 +15,11 @@ int main(int argc, char** argv)
     const auto args = app.arguments();
     try
     {
+        if (args.size() == 6 && args[1] == "--portable")
+        {
+            PartialUpdate::ApplyPortable(args[2], args[3], args[4].toLatin1(), args[5]);
+            return 0;
+        }
 #ifdef Q_OS_LINUX
         if (args.size() == 7 && args[1] == "--apply")
         {
@@ -37,6 +42,15 @@ int main(int argc, char** argv)
                     offset, image.size);
             });
             std::printf("%lld\n", static_cast<long long>(image.bytes));
+            return 0;
+        }
+        if (args.size() == 7 && args[1] == "--full-appimage")
+        {
+            const PartialUpdate::FullOffer offer{args[3], QUrl(args[4]), args[6].toLatin1(), args[5].toLongLong()};
+            PartialUpdate::ApplyFullImage(args[2], offer, [&](QIODevice& file) {
+                PartialUpdate::TransferVerified(offer.url, file, offer.bytes, offer.digest,
+                    [](const QUrl& request) { return request.scheme() == "http" && request.host() == "127.0.0.1"; });
+            });
             return 0;
         }
 #endif

@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -277,7 +278,7 @@ QString SafePath(const QString& root, const QString& relative)
     return path;
 }
 
-State ParseState(const QByteArray& raw)
+static State ParseState(const QByteArray& raw, bool requirePrograms)
 {
     const QJsonObject doc = Object(raw);
     const QString version = doc.value("version").toString();
@@ -314,6 +315,8 @@ State ParseState(const QByteArray& raw)
         result.files.insert(name, {size, hash});
 #endif
     }
+    if (!requirePrograms)
+        return result;
 #ifdef Q_OS_LINUX
     for (const QString& required : QStringList{"LCEReborn", "LCERebornLauncher"})
         if (!result.files.contains(required) || !result.files.value(required).executable)
@@ -325,6 +328,11 @@ State ParseState(const QByteArray& raw)
             Fail("Missing required program in the install manifest: " + required);
 #endif
     return result;
+}
+
+State ParseState(const QByteArray& raw)
+{
+    return ParseState(raw, true);
 }
 
 void Verify(const QString& root, const State& state)
@@ -398,11 +406,56 @@ Plan BuildPlan(const QString& root, const State& base, const State& target)
     return plan;
 }
 
+static void InstallStaged(const QString& root, const State& base, const State& target, const Plan& plan,
+                          const QStringList& writes, QTemporaryDir& staging, bool portable)
+{
+    for (const auto& name : plan.replace + plan.remove)
+        Copy(SafePath(root, name), SafePath(staging.path(), "old/" + name));
+    for (const auto& name : plan.replace + plan.remove)
+        if (!Matches(SafePath(staging.path(), "old/" + name), base.files.value(name)))
+            Fail("Could not verify rollback copy of " + name);
+    VerifyProcessesClosed(root);
+
+    const QString journalPath = SafePath(root, JournalName);
+    const QJsonObject journal{{"directory", QFileInfo(staging.path()).fileName()},
+                              {"base", QString::fromLatin1(base.raw.toBase64())},
+                              {"target", QString::fromLatin1(target.raw.toBase64())},
+                              {"portable", portable}};
+    Save(journalPath, QJsonDocument(journal).toJson(QJsonDocument::Compact));
+    staging.setAutoRemove(false);
+    try
+    {
+        for (const auto& name : writes)
+        {
+            const QString path = SafePath(root, name);
+            const auto previous = base.files.constFind(name);
+            if (previous != base.files.end() && !Matches(path, *previous))
+                Fail("A managed file changed while staging: " + name);
+            Replace(SafePath(staging.path(), "new/" + name), path, previous != base.files.end());
+        }
+        for (const auto& name : plan.remove)
+        {
+            const QString path = SafePath(root, name);
+            if (!Matches(path, base.files.value(name)))
+                Fail("A managed file changed while staging: " + name);
+            Remove(path);
+        }
+        Verify(root, target);
+        Save(SafePath(root, ManifestName), target.raw);
+        UpdateInstalledVersion(root, target.version);
+        Clean(root, staging.path());
+    }
+    catch (...)
+    {
+        Recover(root);
+        throw;
+    }
+}
+
 void Apply(const QString& root, const QString& package, const QByteArray& digest,
            const QByteArray& baseId, const QByteArray& targetId)
 {
-    const QString installed = SafePath(root, ManifestName);
-    const State base = ParseState(ReadMetadata(installed));
+    const State base = ParseState(ReadMetadata(SafePath(root, ManifestName)));
     if (Hash(base.raw) == targetId)
     {
         Verify(root, base);
@@ -440,46 +493,75 @@ void Apply(const QString& root, const QString& package, const QByteArray& digest
         Extract(archive, SafePath(staging.path(), "new/" + name), target.files.value(name));
     if (!archive.atEnd())
         Fail("Unexpected data at the end of the update package.");
-    for (const auto& name : plan.replace + plan.remove)
-        Copy(SafePath(root, name), SafePath(staging.path(), "old/" + name));
-    for (const auto& name : plan.replace + plan.remove)
-        if (!Matches(SafePath(staging.path(), "old/" + name), base.files.value(name)))
-            Fail("Could not verify rollback copy of " + name);
-    VerifyProcessesClosed(root);
+    InstallStaged(root, base, target, plan, writes, staging, false);
+}
 
-    const QString journalPath = SafePath(root, JournalName);
-    const QJsonObject journal{{"directory", QFileInfo(staging.path()).fileName()},
-                              {"base", QString::fromLatin1(base.raw.toBase64())},
-                              {"target", QString::fromLatin1(target.raw.toBase64())}};
-    Save(journalPath, QJsonDocument(journal).toJson(QJsonDocument::Compact));
-    staging.setAutoRemove(false);
-    try
+void ApplyPortable(const QString& root, const QString& package, const QByteArray& digest, const QString& version)
+{
+    VerifyProcessesClosed(root);
+    SafePath(root, ManifestName);
+    QFile archive(package);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!archive.open(QIODevice::ReadOnly) || !hash.addData(&archive) || hash.result().toHex() != digest)
+        Fail("The full update archive has an invalid SHA-256.");
+    archive.close();
+
+    QTemporaryDir staging(QDir(root).filePath(".lce-txn-XXXXXX"));
+    const QString staged = QDir(staging.path()).filePath("new");
+    if (!staging.isValid() || !QDir().mkpath(staged))
+        Fail("Cannot create a staging directory in this installation.");
+    QStringList arguments{"-xf", package, "-C", staged};
+#ifdef Q_OS_WIN
+    wchar_t systemPath[MAX_PATH];
+    const UINT length = GetSystemDirectoryW(systemPath, MAX_PATH);
+    if (!length || length >= MAX_PATH)
+        Fail("Could not locate the Windows system archive tool.");
+    const QString tar = QDir(QString::fromWCharArray(systemPath, length)).filePath("tar.exe");
+#else
+    const QString tar = QStandardPaths::findExecutable("tar");
+    arguments.append("--strip-components=1");
+#endif
+    QProcess unpack;
+    unpack.start(tar, arguments);
+    if (!unpack.waitForStarted() || !unpack.waitForFinished(10 * 60 * 1000)
+        || unpack.exitStatus() != QProcess::NormalExit || unpack.exitCode() != 0)
+        Fail("Could not unpack the full update archive: " + QString::fromLocal8Bit(unpack.readAllStandardError()));
+
+    const State target = ParseState(ReadMetadata(SafePath(staged, ManifestName)));
+    if (target.version != version)
+        Fail("The archive contains a different release.");
+    Verify(staged, target);
+
+    // Use the actual contents as rollback data. A missing or modified file is
+    // precisely what can make a full update necessary.
+    QJsonObject files;
+    Plan plan;
+    for (auto it = target.files.cbegin(); it != target.files.cend(); ++it)
     {
-        for (const auto& name : writes)
+        const QString path = SafePath(root, it.key());
+        if (!QFileInfo::exists(path))
         {
-            const QString path = SafePath(root, name);
-            const auto previous = base.files.constFind(name);
-            if (previous != base.files.end() && !Matches(path, *previous))
-                Fail("A managed file changed while staging: " + name);
-            Replace(SafePath(staging.path(), "new/" + name), path, previous != base.files.end());
+            plan.add.append(it.key());
+            continue;
         }
-        for (const auto& name : plan.remove)
-        {
-            const QString path = SafePath(root, name);
-            if (!Matches(path, base.files.value(name)))
-                Fail("A managed file changed while staging: " + name);
-            Remove(path);
-        }
-        Verify(root, target);
-        Save(installed, target.raw);
-        UpdateInstalledVersion(root, target.version);
-        Clean(root, staging.path());
+        QFile file(path);
+        QCryptographicHash current(QCryptographicHash::Sha256);
+        if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly) || !current.addData(&file))
+            Fail("Could not read the installed file: " + it.key());
+        const File previous{file.size(), current.result().toHex(), file.permissions().testFlag(QFileDevice::ExeOwner)};
+        files.insert(it.key(), QJsonObject{{"bytes", previous.size}, {"sha256", QString::fromLatin1(previous.hash)},
+                                          {"executable", previous.executable}});
+#ifdef Q_OS_WIN
+        if (previous.size != it->size || previous.hash != it->hash)
+#else
+        if (!(previous == it.value()))
+#endif
+            plan.replace.append(it.key());
     }
-    catch (...)
-    {
-        Recover(root);
-        throw;
-    }
+    QJsonObject snapshot = Object(target.raw);
+    snapshot.insert("files", files);
+    const State base = ParseState(QJsonDocument(snapshot).toJson(QJsonDocument::Compact), false);
+    InstallStaged(root, base, target, plan, plan.add + plan.replace, staging, true);
 }
 
 void Recover(const QString& root)
@@ -497,17 +579,31 @@ void Recover(const QString& root)
     if (!stageName.match(directory).hasMatch())
         Fail("Invalid interrupted update staging directory.");
     const QString staging = SafePath(root, directory);
-    const State base = ParseState(QByteArray::fromBase64(journal.value("base").toString().toLatin1()));
+    const bool portable = journal.value("portable").toBool();
+    const State base = ParseState(QByteArray::fromBase64(journal.value("base").toString().toLatin1()), !portable);
     const State target = ParseState(QByteArray::fromBase64(journal.value("target").toString().toLatin1()));
     const QString installed = SafePath(root, ManifestName);
-    if (ReadMetadata(installed) == target.raw)
+    bool committed = QFileInfo(installed).size() == target.raw.size() && ReadMetadata(installed) == target.raw;
+    if (committed && portable)
+    {
+        // A same-version repair may have started with this manifest already present.
+        for (auto it = target.files.cbegin(); it != target.files.cend(); ++it)
+        {
+            if (!Matches(SafePath(root, it.key()), it.value()))
+            {
+                committed = false;
+                break;
+            }
+        }
+    }
+    if (committed)
     {
         Verify(root, target);
         UpdateInstalledVersion(root, target.version);
     }
     else
     {
-        if (ReadMetadata(installed) != base.raw)
+        if (!portable && ReadMetadata(installed) != base.raw)
             Fail("The interrupted update does not match the installed manifest.");
         for (auto it = target.files.cbegin(); it != target.files.cend(); ++it)
         {
@@ -534,7 +630,8 @@ void Recover(const QString& root)
             Replace(backup, path);
         }
         Verify(root, base);
-        UpdateInstalledVersion(root, base.version);
+        if (!portable)
+            UpdateInstalledVersion(root, base.version);
     }
     Clean(root, staging);
 }
@@ -636,7 +733,9 @@ bool StartHelper(const QString& root, const QStringList& arguments, const QStrin
         return false;
     const QString name = "LCERebornUpdateHelper.exe";
     const QString helper = directory.filePath(name);
-    if (!QFile::copy(QDir(root).filePath(name), helper)
+    const QString bundled = ":/updater/" + name;
+    const QString source = QFile::exists(bundled) ? bundled : QDir(root).filePath(name);
+    if (!QFile::copy(source, helper)
         || !QFile::copy(QDir(root).filePath("Qt6Core.dll"), directory.filePath("Qt6Core.dll")))
         return false;
     QStringList args = arguments;

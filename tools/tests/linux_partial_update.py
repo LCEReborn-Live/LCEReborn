@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 
@@ -95,6 +96,22 @@ def portable(exe, work):
         assert actual_mode == (desired / name).stat().st_mode & 0o777, (name, oct(actual_mode))
     print("PASS: Linux portable plans and applies a verified delta, keeps modes and rolls back an interrupted update")
 
+    archive = work / "portable.tar.gz"
+    with tarfile.open(archive, "w:gz") as package:
+        package.add(desired, arcname="LCEReborn")
+    (base / "LCEReborn").write_bytes(b"locally modified binary")
+    (base / "LCERebornLauncher").unlink()
+    command = (exe, "--portable", base, archive)
+    run(*command, "0" * 64, "v1.1", succeeds=False)
+    assert (base / "LCEReborn").read_bytes() == b"locally modified binary"
+    digest = update.fingerprint(archive)["sha256"]
+    run(*command, digest, "v1.1")
+    for name, data in new_files.items():
+        assert (base / name).read_bytes() == data
+    assert (base / "LCERebornLauncher").stat().st_mode & 0o111
+    assert (base / "settings-local").read_bytes() == b"keep me" and not journal.exists()
+    print("PASS: full Linux portable archive restores modified and missing files with a same-version manifest")
+
 
 def appimage(exe, work):
     block = update.IMAGE_BLOCK_SIZE
@@ -118,6 +135,12 @@ def appimage(exe, work):
                 self.send_response(302)
                 self.send_header("Location", "/good")
                 self.end_headers()
+                return
+            if self.path in ("/full", "/full-bad"):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(new)))
+                self.end_headers()
+                self.wfile.write(new if self.path == "/full" else bytes(len(new)))
                 return
             match = re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))
             assert match, self.headers
@@ -154,11 +177,19 @@ def appimage(exe, work):
                 assert original.stat().st_mode & 0o777 == 0o751
             assert int(result) == block
             assert requests == [(block, 2 * block - 1)] * 4
+            original.write_bytes(old)
+            for endpoint in ("full-bad", "full"):
+                succeeds = endpoint == "full"
+                run(exe, "--full-appimage", original, "v1.1", f"{url}/{endpoint}", str(len(new)), update.sha(new),
+                    succeeds=succeeds)
+                assert original.read_bytes() == (new if succeeds else old)
+                assert original.stat().st_mode & 0o777 == 0o751
             assert list(work.glob(".lce-image-*")) == []
         finally:
             server.shutdown()
             worker.join()
     print("PASS: AppImage reuses shifted blocks, downloads one changed range, rejects invalid replies and preserves mode")
+    print("PASS: full AppImage download rejects an incorrect hash and atomically replaces a modified image")
 
 
 if __name__ == "__main__":

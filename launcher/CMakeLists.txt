@@ -154,6 +154,13 @@ if(WIN32)
   set_target_properties(LCERebornUpdateHelper PROPERTIES CXX_STANDARD 17
     QT_NO_ENTRYPOINT TRUE
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+  set(embedded_helper "${CMAKE_CURRENT_BINARY_DIR}/LCERebornUpdateHelper.exe")
+  add_custom_command(OUTPUT "${embedded_helper}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:LCERebornUpdateHelper>" "${embedded_helper}"
+    DEPENDS LCERebornUpdateHelper
+    VERBATIM)
+  qt_add_resources(LCERebornLauncher update_helper
+    PREFIX /updater BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES "${embedded_helper}")
   target_link_libraries(LCERebornLauncher PRIVATE winmm shell32)
   set(LCE_LAUNCHER_ICON "${CMAKE_SOURCE_DIR}/resources/launcher/icon.ico")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/LCERebornLauncher.rc" "1 ICON \"${LCE_LAUNCHER_ICON}\"\n")

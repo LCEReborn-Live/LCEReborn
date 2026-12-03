@@ -17,6 +17,7 @@ import sys
 import threading
 import uuid
 import winreg
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import partial_update as update
@@ -258,6 +259,34 @@ def portable_tests(helper, work, source, target, artifact, catalog, entry):
     assert snapshot(root) == expected
     print("PASS: portable skips a version, repeats safely, and keeps all personal files")
 
+def full_portable(exe, work, target, version):
+    root = work / "Full portable"
+    shutil.copytree(target, root)
+    put(root, "saves/world.bin", b"keep this world")
+    put(root, "LCEReborn.exe", b"locally modified binary")
+    (root / "LCERebornUpdateHelper.exe").unlink()
+    before = snapshot(root)
+
+    archive = work / "portable.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
+        for path in target.rglob("*"):
+            if path.is_file():
+                package.write(path, path.relative_to(target).as_posix())
+    digest = update.fingerprint(archive)["sha256"]
+    command = [str(exe), "--portable", str(root), str(archive)]
+    assert subprocess.run([*command, "0" * 64, version], timeout=30).returncode == 1
+    assert snapshot(root) == before
+    with deny_replace(root / "LCEReborn.exe"):
+        assert subprocess.run([*command, digest, version], timeout=30).returncode == 1
+        assert snapshot(root) == before
+    (root / update.LOCAL_MANIFEST).unlink()
+    subprocess.run([*command, digest, version], check=True, timeout=30)
+    expected = snapshot(target)
+    expected["saves/world.bin"] = update.fingerprint(root / "saves/world.bin")
+    assert snapshot(root) == expected
+    assert (root / "saves/world.bin").read_bytes() == b"keep this world"
+    print("PASS: full Windows portable archive repairs missing and modified files, preserves saves and rolls back")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -293,6 +322,7 @@ def main():
     assert "assets/music/unchanged.bin" not in skipped["replace"]
     preview(build / "LCERebornUpdateTransferTest.exe", source, target, artifact, catalog, skipped)
     portable_tests(helper, work, source, target, artifact, catalog, skipped)
+    full_portable(build / "LCERebornUpdateTransferTest.exe", work, target, catalog["version"])
     consecutive = work / "Next версия"
     shutil.copytree(middle, consecutive)
     apply(helper, consecutive, artifact / direct["name"], catalog, direct)

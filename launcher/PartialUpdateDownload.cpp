@@ -97,7 +97,8 @@ void TransferVerified(const QUrl& url, QIODevice& destination, qint64 limit, con
             reply->abort();
     });
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QTimer::singleShot(10 * 60 * 1000, reply, &QNetworkReply::abort);
+    const int maximumMinutes = limit > 256 * 1024 * 1024 ? 120 : 10;
+    QTimer::singleShot(maximumMinutes * 60 * 1000, reply, &QNetworkReply::abort);
     if (!reply->isFinished())
         loop.exec();
     drain();
@@ -240,6 +241,46 @@ QString DownloadPackage(const Offer& offer)
     TransferVerified(offer.packageUrl, package, offer.bytes, offer.packageHash, ValidHost);
     if (!package.flush())
         Fail("The temporary package could not be saved.");
+    package.close();
+    package.setAutoRemove(false);
+    return package.fileName();
+}
+
+FullOffer FindFullOffer(const QUrl& releasePage, FullPackage package)
+{
+    return FindFullOffer(releasePage, package, Read);
+}
+
+FullOffer FindFullOffer(const QUrl& releasePage, FullPackage package,
+                       const std::function<QByteArray(const QUrl&, qint64, const QByteArray&)>& read)
+{
+    const QString tag = releasePage.path().mid(Prefix.size());
+    const QString version = tag.startsWith('v') ? tag.mid(1) : tag;
+    const auto assets = ReadRelease(releasePage, tag, read).value("assets").toArray();
+#ifdef Q_OS_WIN
+    const QString name = package == FullPackage::Installer ? "LCEReborn-Live-Installer-" + version + ".exe"
+                                                          : "LCEReborn-Live-Portable-" + version + ".zip";
+#else
+    const QString arch = QString(Architecture) == "arm64" ? "-ARM64" : "";
+    const QString name = package == FullPackage::AppImage ? "LCEReborn-Live-Linux" + arch + '-' + version + ".AppImage"
+        : "LCEReborn-Live-Linux-Portable" + arch + '-' + version + ".tar.gz";
+#endif
+    const Asset asset = FindAsset(assets, tag, name);
+    return {tag, asset.url, asset.digest, asset.bytes};
+}
+
+QString DownloadFullPackage(const FullOffer& offer, FullPackage kind)
+{
+    const QStorageInfo disk(QDir::tempPath());
+    if (!disk.isValid() || disk.isReadOnly() || offer.bytes > disk.bytesAvailable() - 8 * 1024 * 1024)
+        Fail("There is not enough space for the full download.");
+    const QString name = kind == FullPackage::Installer ? "LCEFull-XXXXXX.exe" : "LCEFull-XXXXXX.archive";
+    QTemporaryFile package(QDir::temp().filePath(name));
+    if (!package.open())
+        Fail("Could not create a temporary file for the full update.");
+    TransferVerified(offer.url, package, offer.bytes, offer.digest, ValidHost);
+    if (!package.flush())
+        Fail("The downloaded package could not be saved.");
     package.close();
     package.setAutoRemove(false);
     return package.fileName();
@@ -393,6 +434,30 @@ void ApplyImage(const ImageOffer& offer)
     });
 }
 
+void ApplyFullImage(const QString& path, const FullOffer& offer)
+{
+    ApplyFullImage(path, offer, [&offer](QIODevice& file) {
+        TransferVerified(offer.url, file, offer.bytes, offer.digest, ValidHost);
+    });
+}
+
+void ApplyFullImage(const QString& path, const FullOffer& offer, const std::function<void(QIODevice&)>& download)
+{
+    const QFileInfo original(path);
+    QFile image(original.canonicalFilePath());
+    const QStorageInfo disk(original.absolutePath());
+    if (original.isSymLink() || !original.isFile() || !original.isExecutable() || !image.open(QIODevice::ReadOnly))
+        Fail("The current AppImage cannot be updated in its folder.");
+    if (!disk.isValid() || disk.isReadOnly() || offer.bytes > disk.bytesAvailable() - 8 * 1024 * 1024)
+        Fail("There is not enough space to stage the full AppImage.");
+    const auto current = ImageHash(image);
+    if (current == offer.digest)
+        return;
+    const ImageOffer replacement{offer.version, image.fileName(), offer.url, current, offer.digest,
+                                 offer.bytes, offer.bytes, {}};
+    ApplyImage(replacement, [&download](QIODevice& file, qint64, qint64) { download(file); });
+}
+
 void ApplyImage(const ImageOffer& offer, const std::function<void(QIODevice&, qint64, qint64)>& download)
 {
     QFile source(offer.path);
@@ -400,6 +465,8 @@ void ApplyImage(const ImageOffer& offer, const std::function<void(QIODevice&, qi
     if (!source.open(QIODevice::ReadOnly) || !target.open())
         Fail("Could not read or stage the AppImage.");
     const auto permissions = source.permissions();
+    if (offer.localOffsets.isEmpty())
+        download(target, 0, offer.size);
     for (qsizetype index = 0; index < offer.localOffsets.size();)
     {
         const qint64 start = index * ImageBlockSize;

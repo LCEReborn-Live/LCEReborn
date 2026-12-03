@@ -41,6 +41,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #ifdef Q_OS_WIN
@@ -344,26 +345,7 @@ void MainWindow::DownloadLauncherUpdate()
     const QString root = QFileInfo(LauncherPaths::InstallDir()).canonicalFilePath();
     const QUrl releasePage(mUpdateReleaseUrl);
     const auto fullUpdate = [this, root, releasePage](const QString& reason) {
-        if (!PartialUpdate::IsOfficialReleasePage(releasePage))
-        {
-            QMessageBox::warning(this, "Update LCEReborn Live", reason);
-            return;
-        }
-#ifdef Q_OS_WIN
-        const QString instructions = !PartialUpdate::InstalledRegistryKey(root).isEmpty()
-            ? "Open the official release page to download the full installer."
-            : "Open the official release page to download the full portable ZIP.";
-#else
-        const QString instructions = LauncherPaths::RunsFromAppImage()
-            ? "Open the official release page to download the full AppImage."
-            : "Open the official release page to download the full portable archive.";
-#endif
-        QMessageBox box(QMessageBox::Information, "Full update available",
-            reason + "\n\n" + instructions, QMessageBox::Cancel, this);
-        auto* download = box.addButton("Open full download", QMessageBox::AcceptRole);
-        box.exec();
-        if (box.clickedButton() == download)
-            QDesktopServices::openUrl(releasePage);
+        DownloadFullUpdate(root, releasePage, reason);
     };
 
     mPartialUpdateBusy = true;
@@ -395,9 +377,6 @@ void MainWindow::DownloadLauncherUpdate()
         check->deleteLater();
         if (!result->error.isEmpty())
         {
-            mPartialUpdateBusy = false;
-            if (mUpdateButton) mUpdateButton->setEnabled(true);
-            SetStatus("Partial update unavailable", GameColours::kWarning);
             fullUpdate(result->error);
             return;
         }
@@ -451,6 +430,12 @@ void MainWindow::DownloadLauncherUpdate()
         });
         connect(download, &QThread::finished, this, [this, download, root, result, fullUpdate] {
             download->deleteLater();
+            if (!result->error.isEmpty())
+            {
+                if (!result->package.isEmpty()) QFile::remove(result->package);
+                fullUpdate(result->error);
+                return;
+            }
 #ifdef Q_OS_WIN
             mPartialUpdateBusy = false;
             if (mUpdateButton) mUpdateButton->setEnabled(true);
@@ -474,14 +459,6 @@ void MainWindow::DownloadLauncherUpdate()
             }
 #else
             if (!result->package.isEmpty()) QFile::remove(result->package);
-            if (!result->error.isEmpty())
-            {
-                mPartialUpdateBusy = false;
-                if (mUpdateButton) mUpdateButton->setEnabled(true);
-                SetStatus("Update failed", GameColours::kWarning);
-                fullUpdate(result->error);
-                return;
-            }
             QMessageBox::information(this, "Update LCEReborn Live", "Update installed. Reopen the launcher.");
             mPartialUpdateBusy = false;
 #endif
@@ -493,6 +470,96 @@ void MainWindow::DownloadLauncherUpdate()
     check->start();
 #endif
 }
+
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+void MainWindow::DownloadFullUpdate(const QString& root, const QUrl& releasePage, const QString& reason)
+{
+    using PartialUpdate::FullPackage;
+    FullPackage kind = FullPackage::Portable;
+#ifdef Q_OS_WIN
+    if (!root.isEmpty() && !PartialUpdate::InstalledRegistryKey(root).isEmpty())
+        kind = FullPackage::Installer;
+#else
+    if (LauncherPaths::RunsFromAppImage())
+        kind = FullPackage::AppImage;
+#endif
+    mLog->AddLauncherMessage(LogLevel::Info, "Downloading the full update. Partial update unavailable: " + reason);
+    SetStatus("Downloading the full update...", GameColours::kWarning);
+    struct Result
+    {
+        PartialUpdate::FullOffer offer;
+        QString package;
+        QString error;
+    };
+    const auto result = std::make_shared<Result>();
+    auto* download = QThread::create([root, releasePage, kind, result] {
+        try
+        {
+            if (root.isEmpty())
+                throw std::runtime_error("The installation folder is unavailable.");
+            PartialUpdate::VerifyProcessesClosed(root);
+            result->offer = PartialUpdate::FindFullOffer(releasePage, kind);
+#ifdef Q_OS_LINUX
+            if (kind == FullPackage::AppImage)
+            {
+                PartialUpdate::ApplyFullImage(qEnvironmentVariable("APPIMAGE"), result->offer);
+                return;
+            }
+#endif
+            result->package = PartialUpdate::DownloadFullPackage(result->offer, kind);
+#ifdef Q_OS_LINUX
+            PartialUpdate::ApplyPortable(root, result->package, result->offer.digest, result->offer.version);
+#endif
+        }
+        catch (const std::exception& error) { result->error = QString::fromUtf8(error.what()); }
+    });
+    connect(download, &QThread::finished, this, [this, download, root, kind, result] {
+        download->deleteLater();
+        mPartialUpdateBusy = false;
+        if (mUpdateButton) mUpdateButton->setEnabled(true);
+#ifdef Q_OS_WIN
+        if (result->error.isEmpty())
+        {
+            const QString pid = QString::number(GetCurrentProcessId());
+            QStringList args;
+            if (kind == FullPackage::Installer)
+            {
+                args = {QDir::toNativeSeparators(result->package),
+                        QDir::toNativeSeparators(QCoreApplication::applicationFilePath()), pid};
+            }
+            else
+            {
+                args = {"--portable", root, pid, QString::fromLatin1(result->offer.digest), result->offer.version,
+                        result->package};
+            }
+            try
+            {
+                PartialUpdate::VerifyProcessesClosed(root);
+                if (!PartialUpdate::StartHelper(root, args))
+                    throw std::runtime_error("Could not start the update helper from this installation.");
+            }
+            catch (const std::exception& error) { result->error = QString::fromUtf8(error.what()); }
+        }
+        if (!result->error.isEmpty() && !result->package.isEmpty())
+            QFile::remove(result->package);
+#else
+        if (!result->package.isEmpty()) QFile::remove(result->package);
+#endif
+        if (!result->error.isEmpty())
+        {
+            SetStatus("Full update failed", GameColours::kWarning);
+            QMessageBox::warning(this, "Update LCEReborn Live", result->error);
+            return;
+        }
+#ifdef Q_OS_LINUX
+        QMessageBox::information(this, "Update LCEReborn Live", "Update installed. Reopen the launcher.");
+#endif
+        mQuitRequested = true;
+        QApplication::quit();
+    });
+    download->start();
+}
+#endif
 
 void MainWindow::ShowPage(int index)
 {

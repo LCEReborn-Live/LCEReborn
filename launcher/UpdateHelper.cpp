@@ -43,7 +43,8 @@ int RunPartial(const QStringList& args)
     const QString operation = args.value(1);
     const bool local = operation == "--apply-local" || operation == "--recover-local";
     const bool recoverOnly = operation == "--recover" || operation == "--recover-local";
-    if (args.size() != (recoverOnly ? 4 : 8))
+    const bool portable = operation == "--portable";
+    if (args.size() != (recoverOnly ? 4 : portable ? 7 : 8))
         return 1;
     const QString root = QFileInfo(args[2]).canonicalFilePath();
     const DWORD pid = args[3].toUInt();
@@ -70,7 +71,9 @@ int RunPartial(const QStringList& args)
                 throw std::runtime_error("An instance of the launcher or updater is still running.");
             PartialUpdate::VerifyProcessesClosed(root);
             PartialUpdate::Recover(root);
-            if (!recoverOnly)
+            if (portable)
+                PartialUpdate::ApplyPortable(root, args[6], args[4].toLatin1(), args[5]);
+            else if (!recoverOnly)
             {
                 const QByteArray hash = args[4].toLatin1(), from = args[5].toLatin1(), to = args[6].toLatin1();
                 if (!PartialUpdate::ValidHash(hash) || !PartialUpdate::ValidHash(from) || !PartialUpdate::ValidHash(to))
@@ -92,10 +95,11 @@ int RunPartial(const QStringList& args)
     {
         if (!recoverOnly)
         {
-            const QFileInfo temporary(args[7]);
+            const QFileInfo temporary(args.last());
             if (temporary.canonicalPath() == QFileInfo(QDir::tempPath()).canonicalFilePath()
-                && temporary.fileName().startsWith("LCEUpdate-") && temporary.suffix() == "lcepatch")
-                QFile::remove(args[7]);
+                && (portable ? temporary.fileName().startsWith("LCEFull-") && temporary.suffix() == "archive"
+                             : temporary.fileName().startsWith("LCEUpdate-") && temporary.suffix() == "lcepatch"))
+                QFile::remove(args.last());
         }
         if (!QFileInfo::exists(QDir(root).filePath(PartialUpdate::JournalName)))
             QProcess::startDetached(QDir(root).filePath("LCERebornLauncher.exe"), {}, root);
@@ -109,6 +113,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     int count = 0;
     wchar_t** args = CommandLineToArgvW(GetCommandLineW(), &count);
     if (args && count > 1 && (wcscmp(args[1], L"--partial") == 0 || wcscmp(args[1], L"--recover") == 0
+                            || wcscmp(args[1], L"--portable") == 0
                             || wcscmp(args[1], L"--apply-local") == 0 || wcscmp(args[1], L"--recover-local") == 0))
     {
         QStringList values;

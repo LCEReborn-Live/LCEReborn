@@ -46,6 +46,9 @@ private:
     void RefreshStatus();
     void Play();
     void DownloadLauncherUpdate();
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+    void DownloadFullUpdate(const QString& root, const QUrl& releasePage, const QString& reason);
+#endif
     void StartGame();
     void RefreshLiveCosmetics(std::function<void()> completion = std::function<void()>());
     void LiveAccount();

@@ -26,7 +26,7 @@
 #include "game/entity/mob/ItemEntity.hpp"
 #include "game/item/Item.hpp"
 #include "game/item/ItemInstance.hpp"
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include <cstdlib>
 #include "game/client/render/TextureUtil.hpp"
 #include "platform/pc/PcPaths.hpp"
@@ -366,24 +366,6 @@ BufferedImage* Textures::readImage(_TEXTURE_NAME textureName, const std::wstring
         const std::wstring basePath = path.empty() ? pack->TexturePack::getPath(titleUpdate, nullptr) : path;
         if (!File(basePath + L"res/" + imageName + L".png").isFile())
         {
-#if LCE_PLATFORM_PC
-            if (name == L"item/bell")
-            {
-                const auto path = PcResourceRoot() + "/textures/village/bell.png";
-                int width = 0;
-                int height = 0;
-                int* pixels = nullptr;
-                if (TextureUtil::LoadTextureData(path.c_str(), &width, &height, &pixels) == 0 && width == 32 && height == 32)
-                {
-                    auto* image = new BufferedImage(width, height, 1);
-                    std::memcpy(image->getData(), pixels, width * height * sizeof(int));
-                    std::free(pixels);
-                    MemSect(0);
-                    return image;
-                }
-                std::free(pixels);
-            }
-#endif
             auto* image = new BufferedImage(16, 16, 0);
             for (int y = 0; y < 16; ++y)
                 for (int x = 0; x < 16; ++x)

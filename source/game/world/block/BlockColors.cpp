@@ -215,10 +215,6 @@ BlockColors* BlockColors::createDefault()
     public:
         virtual int getColor(const BlockState* state, LevelSource* levelSource, const BlockPos* pos, int tintIndex)
         {
-#if defined(_WIN32)
-            if (state->getValue(TallGrassBlock::VARIANT) == TallGrassBlock::Variant::DEAD_BUSH)
-                return 0xFFFFFF;
-#endif
             if (levelSource == NULL || pos == NULL)
             {
                 if (state->getValue(TallGrassBlock::VARIANT) != TallGrassBlock::Variant::DEAD_BUSH)

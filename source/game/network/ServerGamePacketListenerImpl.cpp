@@ -2,6 +2,7 @@
 #include "game/network/ServerGamePacketListenerImpl.hpp"
 #include "game/ui/TwoInputMenu.hpp"
 #include "game/item/ShieldItem.hpp"
+#include "game/core/DamageSource.hpp"
 #include "game/core/EntityType.hpp"
 #include "game/core/GameRules.hpp"
 #include <algorithm>
@@ -296,6 +297,7 @@ void ServerGamePacketListenerImpl::teleport(
     const boost::unordered_set<const ClientboundPlayerPositionPacket::RelativeArgument*>& relativeArguments,
     bool sendPacket, bool includeRotation)
 {
+    mLastGlideMoveTick = -1;
     delete mPendingTeleportPosition;
     mPendingTeleportPosition = sendPacket ? Vec3::newPermanent(x, y, z) : NULL;
     if (sendPacket)
@@ -645,7 +647,12 @@ void ServerGamePacketListenerImpl::handleMovePlayer(boost::shared_ptr<Serverboun
     dz = z - mLastGoodZ;
     if (mPlayer->mOnGround && !packet->isOnGround() && dy > 0.0)
         mPlayer->jumpFromGround();
+    const bool gliding = mPlayer->isFallFlying() && !Minecraft::InMiniGame(eMiniGameId_Glide, true);
     mPlayer->move(eMoverType_Player, dx, dy, dz, false);
+    if (gliding)
+        checkElytraWallImpact(mPlayer->mX - startX, mPlayer->mZ - startZ);
+    else
+        mLastGlideMoveTick = -1;
     mPlayer->mOnGround = packet->isOnGround();
 
     double movedX = x - mPlayer->mX;
@@ -871,6 +878,39 @@ void ServerGamePacketListenerImpl::handleSetCarriedItem(boost::shared_ptr<Server
         mPlayer->resetLastActionTime();
     }
 }
+void ServerGamePacketListenerImpl::checkElytraWallImpact(double movedX, double movedZ)
+{
+    const double previousX = mLastGlideX;
+    const double previousZ = mLastGlideZ;
+    const int previousTick = mLastGlideMoveTick;
+    mLastGlideX = movedX;
+    mLastGlideZ = movedZ;
+    mLastGlideMoveTick = mTickCount;
+
+    if (previousTick < 0 || mTickCount - previousTick > 2 || mPlayer->mNoPhysics)
+        return;
+
+    const float damage = static_cast<float>((std::hypot(previousX, previousZ) - std::hypot(movedX, movedZ)) * 10 - 3);
+    if (damage <= 0.0f)
+        return;
+
+    // Client movement is already clipped. Check for contact in the direction of the lost motion.
+    constexpr double contactTolerance = 0.001;
+    const double probeX = Mth::clamp(previousX - movedX, -contactTolerance, contactTolerance);
+    const double probeZ = Mth::clamp(previousZ - movedZ, -contactTolerance, contactTolerance);
+    const AABB* box = mPlayer->getBoundingBox();
+    auto* collisions = mPlayer->getLevel()->getCollisionAABBs(mPlayer, box->expand(probeX, 0.0, probeZ),
+                                                             true, false, false);
+    for (const AABB* block : *collisions)
+    {
+        if (block->clipXCollide(box, probeX) == probeX && block->clipZCollide(box, probeZ) == probeZ)
+            continue;
+        if (mPlayer->hurt(DamageSource::FLY_INTO_WALL, damage))
+            mPlayer->playSound(mPlayer->getFallDamageSound(static_cast<int>(damage)), 1.0f, 1.0f);
+        break;
+    }
+}
+
 void ServerGamePacketListenerImpl::handleChat(boost::shared_ptr<ClientboundChatPacket> packet)
 {
 }
@@ -966,7 +1006,10 @@ void ServerGamePacketListenerImpl::handlePlayerCommand(boost::shared_ptr<Serverb
         {
             not_null_ptr<ItemInstance> chest = mPlayer->getItemSlot(EquipmentSlot::CHEST);
             if (chest->getItem() == Items::elytra && ElytraItem::isFlyEnabled(chest))
+            {
+                mLastGlideMoveTick = -1;
                 mPlayer->startFallFlying();
+            }
         }
         else if (!Minecraft::GetInstance()->GetMiniGame()->HasFeatureAutoElytraFly())
         {

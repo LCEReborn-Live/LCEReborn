@@ -63,7 +63,6 @@ UIScene_WritableBookMenu::UIScene_WritableBookMenu(int type, void* data, UILayer
     m_pageCount = 0;
     m_caretOffset = 0;
     std::memset(m_reserved, 0, sizeof(m_reserved));
-    m_contentRestricted = false;
 
     wchar_t buttonLabels[4][256];
     swprintf(buttonLabels[0], 256, L"%ls", L10N::GetString(IDS_TITLE_BOOK_SIGN));
@@ -193,57 +192,11 @@ void UIScene_WritableBookMenu::Init()
     {
         CompoundTag* tag = m_book.get()->getTag();
 
-        bool ownedByLocalPlayer = false;
-        if (tag->getString(TAG_OWNER_UUID) != L"")
+        ListTag* pages = tag->getList(TAG_PAGES, Tag::TAG_STRING);
+        if (pages != nullptr && pages->size() > 0)
         {
-            for (int i = 0; i < 4; ++i)
-            {
-                boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = Minecraft::GetInstance()->mLocalPlayers[i];
-                if (localPlayer != NULL && localPlayer.get()->getUUID() == tag->getString(TAG_OWNER_UUID))
-                {
-                    ownedByLocalPlayer = true;
-                    break;
-                }
-            }
-        }
-
-        bool chatCensored = gApp.IsConsoleChatCensored();
-        bool createdByRestrictedPlayer = false;
-        if (tag->contains(TAG_CREATED_BY_RESTRICTED_PLAYER) && tag->getByte(TAG_CREATED_BY_RESTRICTED_PLAYER) != 0)
-            createdByRestrictedPlayer = true;
-        bool createdByHost = true;
-        if (tag->contains(TAG_CREATED_BY_HOST) && tag->getByte(TAG_CREATED_BY_HOST) == 0)
-            createdByHost = false;
-
-        if (!((!chatCensored && !createdByRestrictedPlayer) || ownedByLocalPlayer
-              || (CGameNetworkManager::sInstance.IsHost() && createdByHost)))
-            m_contentRestricted = true;
-
-        if (!m_contentRestricted)
-        {
-            ListTag* pages = tag->getList(TAG_PAGES, Tag::TAG_STRING);
-            if (pages != 0 && pages->size() > 0)
-            {
-                m_pages = pages->copy();
-                int pageCount = m_pages->size();
-                if (pageCount > 0)
-                    m_pageCount = pageCount;
-                else
-                    m_pageCount = 1;
-            }
-        }
-        else
-        {
-            std::wstring censoredText = L"";
-            unsigned int language = XGetLanguage();
-            if (language == XC_LANGUAGE_JAPANESE || language == XC_LANGUAGE_KOREAN || language == XC_LANGUAGE_TCHINESE
-                || language == XC_LANGUAGE_ZH_HANS)
-                censoredText = L"Censored";
-            else
-                censoredText = L10N::GetString(IDS_STRINGVERIFY_CENSORED);
-            m_pages = new ListTag();
-            m_pages->add(new StringTag(censoredText));
-            m_pageCount = 1;
+            m_pages = pages->copy();
+            m_pageCount = m_pages->size();
         }
     }
 
@@ -483,7 +436,7 @@ void UIScene_WritableBookMenu::SaveChanges(bool signing)
         m_book.get()->setTag(new CompoundTag());
     boost::shared_ptr<MultiplayerLocalPlayer>& player = Minecraft::GetInstance()->mLocalPlayers[m_playerId];
     m_book.get()->getTag()->putString(TAG_OWNER_UUID, player.get()->getUUID());
-    m_book.get()->getTag()->putByte(TAG_CREATED_BY_RESTRICTED_PLAYER, gApp.IsConsoleChatCensored());
+    m_book.get()->getTag()->putByte(TAG_CREATED_BY_RESTRICTED_PLAYER, 0);
     m_book.get()->getTag()->putByte(TAG_CREATED_BY_HOST, CGameNetworkManager::sInstance.IsHost());
 
     if (m_pages == 0)

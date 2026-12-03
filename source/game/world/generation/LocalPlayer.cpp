@@ -1491,7 +1491,7 @@ unsigned int LocalPlayer::pickBlock(bool select, bool includeData)
         if (pickedItem && !pickedItem->isEmpty() && includeData && mAbilities.mInstabuild)
         {
             const auto sign = boost::dynamic_pointer_cast<SignBlockEntity>(mLevel->getBlockEntity(pos));
-            if (sign && !sign->IsCensored() && !sign->wasCreatedByRestrictedPlayer())
+            if (sign)
             {
                 auto* text = new CompoundTag();
                 for (int line = 0; line < 4; ++line)

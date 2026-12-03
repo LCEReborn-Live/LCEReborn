@@ -57,7 +57,6 @@ public:
 
 private:
     bool wasShotFromCrossbow() const;
-    bool hasExplosions() const;
     static const EntityDataAccessor<bool>* DATA_SHOT_FROM_CROSSBOW;
 
     int mLife;

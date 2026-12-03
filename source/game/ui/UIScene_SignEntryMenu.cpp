@@ -107,7 +107,7 @@ void UIScene_SignEntryMenu::tick()
         {
             BlockPos pos = m_sign.get()->getBlockPos();
             boost::shared_ptr<Packet> packet(
-                new ServerboundSignUpdatePacket(pos, m_sign.get()->mMessages, gApp.IsConsoleChatCensored()));
+                new ServerboundSignUpdatePacket(pos, m_sign.get()->mMessages, false));
             player.get()->mPacketListener->send(packet);
         }
     }

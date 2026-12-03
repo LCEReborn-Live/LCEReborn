@@ -771,12 +771,6 @@ std::wstring ItemInstance::getHoverName()
     std::wstring ownerUUID = mTag->getString(TAG_OWNER_ID);
     bool restricted = wasCreatedByRestrictedPlayer();
     mCensorshipInfo->set(name, ownerUUID, restricted, mTag->getByte(TAG_CREATED_ON_HOST) != 0);
-    if (mCensorshipInfo->checkParentalFilter() == 0)
-    {
-        not_null_ptr<ItemInstance> self;
-        static_cast<boost::shared_ptr<ItemInstance>&>(self) = shared_from_this();
-        return getItem()->getName(self);
-    }
     return mCensorshipInfo->get();
 }
 

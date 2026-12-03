@@ -106,14 +106,18 @@ public:
     static const EntityDataAccessor<CompoundTag*>* DATA_SHOULDER_LEFT;
     static const EntityDataAccessor<CompoundTag*>* DATA_SHOULDER_RIGHT;
     static const EntityDataAccessor<bool>* DATA_SEATED;
+    static const EntityDataAccessor<bool>* DATA_LYING_DOWN;
     bool isSeated();
-    bool canSit();
+    bool isLyingDown();
+    bool canRest();
     void setSeated(bool seated);
-    void updateSeatedPose();
+    void setLyingDown(bool lyingDown);
+    void updateRestingPose();
     static std::vector<unsigned int> sDlcSkinIds;
 
 private:
-    double mSeatX = 0, mSeatY = 0, mSeatZ = 0;
+    void setRestingPose(bool seated, bool lyingDown);
+    double mRestX = 0, mRestY = 0, mRestZ = 0;
 public:
 
 

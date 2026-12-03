@@ -545,18 +545,6 @@ bool BucketItem::TestUse(Level* level, boost::shared_ptr<Player> player, Interac
     return false;
 }
 
-bool BucketItem::isFishBucketNameCensored(const std::wstring& name, const std::wstring& owner, bool restricted,
-                                          bool host)
-{
-    bool censored = !gApp.IsUUIDLocal(owner) && (gApp.IsConsoleChatCensored() || restricted);
-    bool hidden = !host && censored;
-    if ((CGameNetworkManager::sInstance.IsHost() && hidden) || (!CGameNetworkManager::sInstance.IsHost() && censored))
-    {
-        return true;
-    }
-    return false;
-}
-
 bool BucketItem::readBucketEntitySaveData(boost::shared_ptr<Entity> entity, not_null_ptr<ItemInstance> itemInstance)
 {
     bool result = false;
@@ -569,12 +557,7 @@ bool BucketItem::readBucketEntitySaveData(boost::shared_ptr<Entity> entity, not_
             std::wstring customName = tag->getString(L"CustomName");
             std::wstring ownerUUID = tag->getString(L"OwnerUUID");
             bool restricted = tag->getBoolean(L"CreatedByRestrictedPlayer");
-            bool host = tag->getBoolean(L"CreatedOnHost");
-            bool censored = isFishBucketNameCensored(customName, ownerUUID, restricted, host);
-            if (!censored)
-            {
-                entity->setCustomName(customName, ownerUUID, restricted);
-            }
+            entity->setCustomName(customName, ownerUUID, restricted);
         }
         result = true;
     }
@@ -905,33 +888,16 @@ unsigned int BucketItem::GetUseTooltip(const ItemTooltipDataHolder& tooltipData)
     bool canUse = TestUse(tooltipData.m_pLevel, tooltipData.m_pPlayer, InteractionHand::eInteractionHand_MainHand);
     if (canUse)
     {
-        bool fishBucket = isFishBucket();
-        if (fishBucket)
-        {
-            return IDS_TOOLTIPS_EMPTY;
-        }
-        return IDS_TOOLTIPS_COLLECT;
+        return isFishBucket() ? IDS_TOOLTIPS_EMPTY : IDS_TOOLTIPS_COLLECT;
     }
     return IDS_NONE;
 }
 
 std::wstring BucketItem::getName(not_null_ptr<ItemInstance> itemInstance)
 {
-    CompoundTag* tag = static_cast<CompoundTag*>(itemInstance->getTagElement(ItemInstance::TAG_FISH_BUCKET));
-    bool fishBucket = isFishBucket();
-    std::wstring customName = L"";
-    bool censored = false;
-    if (tag != NULL && tag->contains(L"CustomName") && fishBucket)
-    {
-        customName = tag->getString(L"CustomName");
-        std::wstring ownerUUID = tag->getString(L"OwnerUUID");
-        bool restricted = tag->getBoolean(L"CreatedByRestrictedPlayer");
-        bool host = tag->getBoolean(L"CreatedOnHost");
-        if (fishBucket)
-            censored = isFishBucketNameCensored(customName, ownerUUID, restricted, host);
-    }
-
-    if (fishBucket && !customName.empty() && !censored)
+    auto* tag = static_cast<CompoundTag*>(itemInstance->getTagElement(ItemInstance::TAG_FISH_BUCKET));
+    const std::wstring customName = isFishBucket() && tag ? tag->getString(L"CustomName") : L"";
+    if (!customName.empty())
     {
         std::wstring result = L10N::GetString(static_cast<int>(IDS_DESC_BUCKET_CUSTOM_FISH));
         result = replaceAll(result, L"{*CUSTOM_FISH*}", customName);

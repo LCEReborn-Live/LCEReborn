@@ -370,7 +370,6 @@ public:
     bool LoadBeaconMenu(int player, boost::shared_ptr<Inventory> inventory, boost::shared_ptr<Container> container);
     bool LoadWritingBookMenu(int player, not_null_ptr<ItemInstance> item, bool signing,
                              const BlockPos* lectern = nullptr, int page = 0);
-    bool IsConsoleChatCensored();
     uint32_t IsUUIDLocal(const std::wstring& uuid);
     bool GetTutorialMode(PlayerUID uid);
     bool GetTutorialMode(const boost::shared_ptr<Player>& player);

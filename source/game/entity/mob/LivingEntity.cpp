@@ -3144,41 +3144,15 @@ void LivingEntity::takeFallFlyingCollisionDamage()
         return;
     }
 
-    double xd = mXd;
-    double yd = mYd;
-    double zd = mZd;
-    float xRot = mXRot;
-    float liftFactor = mFallDistance;
-    double horizontalSpeed = 0.0;
-
-    double lookHorizontal = GetLiftForceModifier();
-
-    fallFlyingTravel(xd, yd, zd, getLookAngle(), xRot, liftFactor, horizontalSpeed, lookHorizontal);
-
-    if (mHorizontalCollision)
-    {
-        double speed = sqrt(xd * xd + zd * zd);
-        float damage = (float)((horizontalSpeed - speed) * 10.0 - 3.0);
-
-        if (Minecraft::InMiniGame(eMiniGameId_Glide, true))
-        {
-            damage = TakeGlideCollisionDamage() ? 1.0f : 0.0f;
-        }
-
-        if (hurt(DamageSource::FALL, damage))
-        {
-            playSound(getFallDamageSound((int)damage), 1.0f, 1.0f);
-        }
-    }
-    else if (mVerticalCollision && Minecraft::InMiniGame(eMiniGameId_Glide, true) && TakeGlideCollisionDamage()
-             && hurt(DamageSource::FALL, 1.0f))
+    const bool glideMinigame = Minecraft::InMiniGame(eMiniGameId_Glide, true) && TakeGlideCollisionDamage();
+    if (glideMinigame && (mHorizontalCollision || mVerticalCollision) && hurt(DamageSource::FALL, 1.0f))
     {
         playSound(getFallDamageSound(1), 1.0f, 1.0f);
     }
 
     if (mOnGround)
     {
-        if (Minecraft::InMiniGame(eMiniGameId_Glide, true) && TakeGlideCollisionDamage())
+        if (glideMinigame)
         {
             float health = getHealth();
 

@@ -74,8 +74,6 @@ std::wstring FurnaceBlockEntity::getCustomName()
 
 bool FurnaceBlockEntity::hasCustomName()
 {
-    if (!mName->checkParentalFilter())
-        return false;
     return !mName->raw().empty();
 }
 

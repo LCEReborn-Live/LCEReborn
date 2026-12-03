@@ -32,6 +32,7 @@ public:
     static void addDataWalkers(DataFixerUpper* dataFixerUpper);
     static void staticCtor();
     virtual bool makeStepSound();
+    bool shouldRenderAtSqrDistance(double distanceSqr) override;
     virtual void defineSynchedData();
     not_null_ptr<ItemInstance> getItem();
     void setUnderwaterMovement();

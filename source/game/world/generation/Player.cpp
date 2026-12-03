@@ -126,6 +126,7 @@ const EntityDataAccessor<unsigned char>* Player::DATA_MAIN_HAND = NULL;
 const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_LEFT = NULL;
 const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_RIGHT = NULL;
 const EntityDataAccessor<bool>* Player::DATA_SEATED = NULL;
+const EntityDataAccessor<bool>* Player::DATA_LYING_DOWN = NULL;
 std::vector<unsigned int> Player::sDlcSkinIds;
 
 Player::ChatVisiblity::ChatVisiblity(int id) : mId(id)
@@ -227,6 +228,8 @@ void Player::staticCtor()
                                                       EntityDataSerializers::COMPOUND_TAG);
     DATA_SEATED = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
                                              EntityDataSerializers::BOOLEAN);
+    DATA_LYING_DOWN = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
+                                                EntityDataSerializers::BOOLEAN);
 
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin00000107"));
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin20000107"));
@@ -269,6 +272,7 @@ void Player::defineSynchedData()
     mEntityData->define(DATA_SHOULDER_LEFT, new CompoundTag());
     mEntityData->define(DATA_SHOULDER_RIGHT, new CompoundTag());
     mEntityData->define(DATA_SEATED, false);
+    mEntityData->define(DATA_LYING_DOWN, false);
 }
 
 bool Player::shouldRenderAtSqrDistance(double distance)
@@ -1477,8 +1481,8 @@ float Player::getDestroySpeed(const BlockState* state)
 
 void Player::jumpFromGround()
 {
-    if (!mLevel->mIsClientSide && isSeated())
-        setSeated(false);
+    if (!mLevel->mIsClientSide && (isSeated() || isLyingDown()))
+        setRestingPose(false, false);
     GameMode* gameMode = GetGameMode();
     if (gameMode != NULL)
         gameMode->RecordJump();
@@ -1816,6 +1820,8 @@ NonNullList<not_null_ptr<ItemInstance> > Player::getArmorSlots()
 
 float Player::getEyeHeight()
 {
+    if (isLyingDown())
+        return 0.3f;
     if (isSeated())
         return 1.0f;
     float height = 1.62f;
@@ -2254,7 +2260,7 @@ void Player::_init()
 
 void Player::tick()
 {
-    updateSeatedPose();
+    updateRestingPose();
     // The authoritative server uses the existing sneak and item-use entity flags.
     if (!mLevel->mIsClientSide)
         ShieldItem::updateCrouchBlocking(this);
@@ -2461,7 +2467,12 @@ bool Player::isSeated()
     return mEntityData->get(DATA_SEATED);
 }
 
-bool Player::canSit()
+bool Player::isLyingDown()
+{
+    return mEntityData->get(DATA_LYING_DOWN);
+}
+
+bool Player::canRest()
 {
     return isAlive() && mOnGround && !isSpectator() && !isSleeping() && !isPassenger()
         && !isInWater() && !isInLava() && !mAbilities.mFlying && !isFallFlying() && !isSneaking()
@@ -2470,22 +2481,33 @@ bool Player::canSit()
 
 void Player::setSeated(bool seated)
 {
+    setRestingPose(seated, !seated && isLyingDown());
+}
+
+void Player::setLyingDown(bool lyingDown)
+{
+    setRestingPose(!lyingDown && isSeated(), lyingDown);
+}
+
+void Player::setRestingPose(bool seated, bool lyingDown)
+{
     mEntityData->set(DATA_SEATED, seated, true);
-    if (seated)
+    mEntityData->set(DATA_LYING_DOWN, lyingDown, true);
+    if (seated || lyingDown)
     {
-        mSeatX = mX;
-        mSeatY = mY;
-        mSeatZ = mZ;
+        mRestX = mX;
+        mRestY = mY;
+        mRestZ = mZ;
     }
 }
 
-void Player::updateSeatedPose()
+void Player::updateRestingPose()
 {
-    if (!mLevel->mIsClientSide && isSeated())
+    if (!mLevel->mIsClientSide && (isSeated() || isLyingDown()))
     {
-        const double dx = mX - mSeatX, dy = mY - mSeatY, dz = mZ - mSeatZ;
-        if (!canSit() || dx * dx + dy * dy + dz * dz > 0.0025)
-            setSeated(false);
+        const double dx = mX - mRestX, dy = mY - mRestY, dz = mZ - mRestZ;
+        if (!canRest() || dx * dx + dy * dy + dz * dz > 0.0025)
+            setRestingPose(false, false);
     }
 }
 

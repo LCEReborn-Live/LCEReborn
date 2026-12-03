@@ -37,7 +37,7 @@ long long RandomizableLockableContainerBlockEntity::getLootTableSeed()
 
 bool RandomizableLockableContainerBlockEntity::hasCustomName()
 {
-    return !mCustomName->raw().empty() && mCustomName->checkParentalFilter() != 0;
+    return !mCustomName->raw().empty();
 }
 
 not_null_ptr<ItemInstance> RandomizableLockableContainerBlockEntity::getItem(unsigned int slot)

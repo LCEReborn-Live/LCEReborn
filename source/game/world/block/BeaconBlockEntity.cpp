@@ -118,10 +118,6 @@ std::wstring BeaconBlockEntity::getCustomName()
 
 bool BeaconBlockEntity::hasCustomName()
 {
-    if (!mName->checkParentalFilter())
-    {
-        return false;
-    }
     return mName->raw().length() != 0;
 }
 

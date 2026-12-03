@@ -11,6 +11,7 @@
 #include "game/client/audio/SoundEvents.hpp"
 #include "game/core/DamageSource.hpp"
 #include "game/core/GenericStats.hpp"
+#include "game/core/VideoSettings.hpp"
 #include "game/data/CompoundTag.hpp"
 #include "game/data/DataFixerUpper.hpp"
 #include "game/entity/mob/SynchedEntityData.hpp"
@@ -55,6 +56,12 @@ ItemEntity::ItemEntity(Level* level) : Entity(level, true), mThrower(), mOwner()
 Entity* ItemEntity::create(Level* level)
 {
     return new ItemEntity(level);
+}
+
+bool ItemEntity::shouldRenderAtSqrDistance(double distanceSqr)
+{
+    const double range = 16.0 * VideoSettings::GetRenderDistance();
+    return distanceSqr <= range * range;
 }
 
 void ItemEntity::_init()

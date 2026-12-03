@@ -70,10 +70,6 @@ std::wstring BrewingStandBlockEntity::getCustomName()
 
 bool BrewingStandBlockEntity::hasCustomName()
 {
-    if (!mCustomName->checkParentalFilter())
-    {
-        return false;
-    }
     return !mCustomName->raw().empty();
 }
 

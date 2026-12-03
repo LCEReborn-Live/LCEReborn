@@ -23,7 +23,6 @@ public:
     void _verified(const std::wstring& value, bool censored);
     void _changed();
     void set(const std::wstring& value, const std::wstring& uuid, bool chatCensored, bool uuidLocal);
-    uint32_t checkParentalFilter();
     std::wstring raw();
     void saveToTag(CompoundTag* tag);
     void loadFromTag(CompoundTag* tag);

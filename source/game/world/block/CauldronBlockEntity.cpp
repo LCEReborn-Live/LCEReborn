@@ -63,10 +63,6 @@ std::wstring CauldronBlockEntity::getCustomName()
 
 bool CauldronBlockEntity::hasCustomName()
 {
-    if (!mCustomName->checkParentalFilter())
-    {
-        return false;
-    }
     return mCustomName->raw().size() != 0;
 }
 

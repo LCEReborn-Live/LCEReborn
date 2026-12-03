@@ -554,7 +554,7 @@ void UIScene_AnvilMenu::handleTick()
 
     if (m_pendingName != 0)
     {
-        m_itemName->set(m_pendingName->name, m_pendingName->itemName, gApp.IsConsoleChatCensored(),
+        m_itemName->set(m_pendingName->name, m_pendingName->itemName, false,
                         CGameNetworkManager::sInstance.IsHost());
         delete m_pendingName;
         m_pendingName = 0;
@@ -636,22 +636,17 @@ void UIScene_AnvilMenu::handleDestroy()
 void UIScene_AnvilMenu::updateItemName()
 {
     Slot* slot = m_anvilMenu->getSlot(0);
-    bool censored = gApp.IsConsoleChatCensored();
-    std::wstring name = m_itemName->get();
-    not_null_ptr<ItemInstance> item = slot->getItem();
-    if (m_itemName->checkParentalFilter() == 0 && item.get() != NULL)
-        name = item->getItem()->getName(item);
+    const std::wstring name = m_itemName->raw();
     setEditNameValue(name);
-    m_anvilMenu->setItemName(m_itemName->raw(), censored);
+    m_anvilMenu->setItemName(name, false);
     if (slot->hasItem())
     {
         ByteArrayOutputStream bytes;
         DataOutputStream output(&bytes);
-        output.writeUTF(m_itemName->raw());
-        std::wstring channel = censored ? ServerboundCustomPayloadPacket::SET_RENAME_ITEM_PACKET
-                                        : ServerboundCustomPayloadPacket::SET_ITEM_NAME_PACKET;
+        output.writeUTF(name);
         Minecraft::GetInstance()->getConnection(getPad())->send(boost::shared_ptr<ServerboundCustomPayloadPacket>(
-            new ServerboundCustomPayloadPacket(channel, bytes.toByteArray())));
+            new ServerboundCustomPayloadPacket(ServerboundCustomPayloadPacket::SET_ITEM_NAME_PACKET,
+                                               bytes.toByteArray())));
     }
 }
 

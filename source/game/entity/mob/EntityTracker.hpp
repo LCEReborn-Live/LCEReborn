@@ -45,6 +45,7 @@ private:
         mTrackedEntities;
     boost::unordered_map<int, boost::shared_ptr<TrackedEntity>, IntKeyHash2, IntKeyEq> mEntityMap;
     int mMaxRange;
+    int mItemTrackingRange;
 };
 
 #endif

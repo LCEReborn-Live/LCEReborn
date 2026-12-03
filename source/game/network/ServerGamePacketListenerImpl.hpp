@@ -201,6 +201,10 @@ private:
     double mLastGoodX;
     double mLastGoodY;
     double mLastGoodZ;
+    double mLastGlideX = 0.0;
+    double mLastGlideZ = 0.0;
+    int mLastGlideMoveTick = -1;
+    void checkElytraWallImpact(double movedX, double movedZ);
     boost::weak_ptr<Entity> mLastVehicle;
     double mVehicleFirstGoodX;
     double mVehicleFirstGoodY;

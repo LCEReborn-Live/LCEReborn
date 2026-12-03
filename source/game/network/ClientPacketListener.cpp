@@ -2456,35 +2456,6 @@ void ClientPacketListener::handleChat(boost::shared_ptr<ClientboundChatPacket> p
         break;
     }
 
-    if (gApp.IsConsoleChatCensored() && !gApp.IsUUIDLocal(sourceName) && replaceItem)
-    {
-        replaceItem = false;
-        switch (static_cast<int>(packet->message))
-        {
-        case 49:
-        case 51:
-            text = L10N::GetString(IDS_DEATH_FELL_FINISH);
-            break;
-        case 60:
-            text = L10N::GetString(IDS_DEATH_PLAYER);
-            break;
-        case 61:
-            text = L10N::GetString(IDS_DEATH_ARROW);
-            break;
-        case 62:
-            text = L10N::GetString(IDS_DEATH_FIREBALL);
-            break;
-        case 63:
-            text = L10N::GetString(IDS_DEATH_THROWN);
-            break;
-        case 67:
-            text = L10N::GetString(IDS_DEATH_INDIRECT_MAGIC);
-            break;
-        default:
-            break;
-        }
-    }
-
     if (replacePlayer)
         replacements[L"{*PLAYER*}"] = playerName;
 

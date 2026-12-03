@@ -181,14 +181,6 @@ bool FireworksRocketEntity::wasShotFromCrossbow() const
     return mEntityData->get(DATA_SHOT_FROM_CROSSBOW);
 }
 
-bool FireworksRocketEntity::hasExplosions() const
-{
-    auto item = mEntityData->get(DATA_ITEM);
-    auto* fireworks = static_cast<CompoundTag*>(item->getTagElement(FireworksItem::TAG_FIREWORKS));
-    auto* explosions = fireworks ? fireworks->fjSafeGetListTag(FireworksItem::TAG_EXPLOSIONS, Tag::TAG_COMPOUND) : nullptr;
-    return explosions && !explosions->isEmpty();
-}
-
 bool FireworksRocketEntity::isAttachedToEntity()
 {
     return mEntityData->get(DATA_ATTACHED_TO_ENTITY) >= 0;
@@ -320,7 +312,8 @@ void FireworksRocketEntity::tick()
     Entity::tick();
 
     const bool crossbow = wasShotFromCrossbow();
-    bool crossbowImpact = false;
+    const bool directional = Minecraft::GetInstance()->GetMiniGame()->HasFeatureDirectionalFireworks();
+    bool impact = false;
     if (isAttachedToEntity())
     {
         boost::shared_ptr<LivingEntity> attached = mAttachedToEntity.lock();
@@ -357,14 +350,14 @@ void FireworksRocketEntity::tick()
         {
             const std::vector<boost::shared_ptr<Entity>> ignored = {mOwner};
             HitResult* hit = ProjectileUtil::forwardsRaycast(shared_from_this(), true, &ignored, nullptr);
-            if (hit && (hit->mType == HitResult::ENTITY || (hit->mType == HitResult::BLOCK && hasExplosions())))
+            if (hit && (hit->mType == HitResult::ENTITY || hit->mType == HitResult::BLOCK))
             {
                 setPos(hit->mLocation->x, hit->mLocation->y, hit->mLocation->z);
-                crossbowImpact = true;
+                impact = true;
             }
             delete hit;
         }
-        if (!crossbow && !Minecraft::GetInstance()->GetMiniGame()->HasFeatureDirectionalFireworks())
+        if (!crossbow && !directional)
         {
             if (mDirectionalX == 0 && mDirectionalY == 0 && mDirectionalZ == 0)
             {
@@ -378,8 +371,11 @@ void FireworksRocketEntity::tick()
             }
         }
 
-        if (!crossbowImpact)
+        if (!impact)
+        {
             move(eMoverType_Self, mXd, mYd, mZd, false);
+            impact = mCollision && !directional;
+        }
     }
 
     double facingX = mXd;
@@ -508,7 +504,7 @@ void FireworksRocketEntity::tick()
         }
     }
 
-    if (!mLevel->mIsClientSide && (crossbowImpact || mLife > mLifetime))
+    if (!mLevel->mIsClientSide && (impact || mLife > mLifetime))
     {
         dealExplosionDamage();
         remove();

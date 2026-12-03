@@ -22,11 +22,13 @@
 #include "game/server/ServerPlayer.hpp"
 #include "game/world/generation/PlayerList.hpp"
 #include "game/world/chunk/LevelChunk.hpp"
+#include "game/world/chunk/PlayerChunkMap.hpp"
 
 EntityTracker::EntityTracker(ServerLevel* level) : mTrackedEntities(), mEntityMap()
 {
     mLevel = level;
     mMaxRange = level->getServer()->getPlayers()->getMaxRange();
+    mItemTrackingRange = PlayerChunkMap::convertChunkRangeToBlock(level->getSimulationDistance());
 }
 
 unsigned int EntityTracker::truncate(double value)
@@ -106,7 +108,7 @@ void EntityTracker::addEntity(boost::shared_ptr<Entity> entity)
     else if (eTYPE_DERIVED_FROM(EntityType::THROWN_TRIDENT, entity->GetType()))
         addEntity(entity, 64, 10, true);
     else if (eTYPE_DERIVED_FROM(EntityType::ITEM_ENTITY, entity->GetType()))
-        addEntity(entity, 64, 20, true);
+        addEntity(entity, mItemTrackingRange, 20, true);
     else if (eTYPE_DERIVED_FROM(EntityType::MINECART, entity->GetType()))
         addEntity(entity, 80, 3, true);
     else if (eTYPE_DERIVED_FROM(EntityType::BOAT, entity->GetType()))
@@ -178,12 +180,21 @@ void EntityTracker::removePlayer(boost::shared_ptr<Entity> entity)
 
 void EntityTracker::tick(boost::shared_ptr<ServerPlayer> player)
 {
+    const int itemRange = PlayerChunkMap::convertChunkRangeToBlock(mLevel->getSimulationDistance());
+    const bool itemRangeChanged = mItemTrackingRange != itemRange;
+    mItemTrackingRange = itemRange;
+
     std::vector<boost::shared_ptr<ServerPlayer> > movedPlayers;
     for (boost::unordered_set<boost::shared_ptr<TrackedEntity>,
                               boost::hash<boost::shared_ptr<TrackedEntity> > >::iterator it = mTrackedEntities.begin();
          it != mTrackedEntities.end(); ++it)
     {
         boost::shared_ptr<TrackedEntity> tracker = *it;
+        if (itemRangeChanged && eTYPE_DERIVED_FROM(EntityType::ITEM_ENTITY, tracker->getEntity()->GetType()))
+        {
+            tracker->mRange = mItemTrackingRange;
+            tracker->resetPlayerVisibility();
+        }
         tracker->tick(this, &mLevel->mPlayers);
         if (tracker->mPlayerEntitiesUpdated && tracker->mEntity->GetType() == EntityType::SERVER_PLAYER)
             movedPlayers.push_back(boost::static_pointer_cast<ServerPlayer>(tracker->mEntity));

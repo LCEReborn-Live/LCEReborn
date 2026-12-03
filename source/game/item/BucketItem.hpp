@@ -54,7 +54,6 @@ public:
     HitResult* ScanForHitResultEntities(boost::shared_ptr<Player> player, Level* level, const HitResult* result);
     HitResult* GetPlayerHitResult(boost::shared_ptr<Player> player, Level* level, bool useLiquids);
     bool TestUse(Level* level, boost::shared_ptr<Player> player, InteractionHand::EInteractionHand hand);
-    bool isFishBucketNameCensored(const std::wstring& name, const std::wstring& owner, bool restricted, bool host);
     bool readBucketEntitySaveData(boost::shared_ptr<Entity> entity, not_null_ptr<ItemInstance> itemInstance);
     bool emptyBucket(boost::shared_ptr<Player> player, Level* level, const BlockPos& pos,
                      not_null_ptr<ItemInstance> itemInstance);

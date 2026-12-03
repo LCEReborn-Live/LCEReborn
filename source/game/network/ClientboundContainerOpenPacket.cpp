@@ -116,32 +116,12 @@ int ClientboundContainerOpenPacket::getType()
 
 bool ClientboundContainerOpenPacket::hasCustomName()
 {
-    if (mHasCustomName)
-    {
-        bool censored = gApp.IsConsoleChatCensored() || mNameData.createdByRestrictedPlayer;
-        if (!censored || gApp.IsUUIDLocal(mNameData.ownerUuid)
-            || (CGameNetworkManager::sInstance.IsHost() && mNameData.createdOnHost))
-        {
-            return true;
-        }
-    }
-    return false;
+    return mHasCustomName;
 }
 
 std::wstring ClientboundContainerOpenPacket::getTitle()
 {
-    if (hasCustomName())
-    {
-        bool canShow = (!gApp.IsConsoleChatCensored() && !mNameData.createdByRestrictedPlayer)
-                       || gApp.IsUUIDLocal(mNameData.ownerUuid)
-                       || (CGameNetworkManager::sInstance.IsHost() && mNameData.createdOnHost);
-        if (!canShow)
-        {
-            return L"";
-        }
-        return mNameData.name;
-    }
-    return L"";
+    return mHasCustomName ? mNameData.name : L"";
 }
 
 int ClientboundContainerOpenPacket::getSize()

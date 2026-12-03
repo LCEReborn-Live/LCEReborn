@@ -4012,41 +4012,7 @@ bool Entity::wasNamedOnHost()
 
 bool Entity::hasCustomName()
 {
-    bool named = !Entity::getCustomName().empty();
-
-    if (!named)
-    {
-        return false;
-    }
-
-    bool restrictedCase = false;
-
-    if (!gApp.IsUUIDLocal(Entity::getOwnerUUID()))
-    {
-        if (gApp.IsConsoleChatCensored() || mEntityData->get(DATA_NAMED_BY_RESTRICTED_PLAYER))
-        {
-            restrictedCase = true;
-        }
-    }
-
-    bool hostRestrictedCase = false;
-
-    if (!mEntityData->get(DATA_CREATED_ON_HOST) && restrictedCase)
-    {
-        hostRestrictedCase = true;
-    }
-
-    if (CGameNetworkManager::sInstance.IsHost() && hostRestrictedCase)
-    {
-        return false;
-    }
-
-    if (!CGameNetworkManager::sInstance.IsHost() && restrictedCase)
-    {
-        return false;
-    }
-
-    return true;
+    return !Entity::getCustomName().empty();
 }
 
 void Entity::setCustomNameVisible(bool customNameVisible)

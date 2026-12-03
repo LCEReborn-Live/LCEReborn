@@ -2,9 +2,6 @@
 
 #include <cwchar>
 
-#include "game/core/CConsoleMinecraftApp.hpp"
-#include "game/core/CMinecraftApp.hpp"
-#include "game/network/CGameNetworkManager.hpp"
 #include "game/core/L10N.hpp"
 
 static const std::wstring PENDING_FALLBACK;
@@ -131,18 +128,6 @@ void CensoredString::set(const std::wstring& value, const std::wstring& uuid, bo
         _verified(value, false);
     }
     _changed();
-}
-
-uint32_t CensoredString::checkParentalFilter()
-{
-    uint32_t isLocal = gApp.IsUUIDLocal(m_uuid);
-    bool censored = !isLocal && (gApp.IsConsoleChatCensored() || m_chatCensored);
-    bool blocked = !m_uuidLocal && censored;
-    if (CGameNetworkManager::sInstance.IsHost() && blocked)
-        return 0;
-    if (!CGameNetworkManager::sInstance.IsHost() && censored)
-        return 0;
-    return 1;
 }
 
 std::wstring CensoredString::raw()

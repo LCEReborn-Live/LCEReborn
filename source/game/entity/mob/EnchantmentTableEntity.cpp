@@ -52,8 +52,6 @@ std::wstring EnchantmentTableEntity::getCustomName()
 
 bool EnchantmentTableEntity::hasCustomName()
 {
-    if (mCustomName->checkParentalFilter() == 0)
-        return false;
     return !mCustomName->raw().empty();
 }
 

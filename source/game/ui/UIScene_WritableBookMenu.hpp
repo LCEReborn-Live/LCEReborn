@@ -97,7 +97,6 @@ private:
     std::wstring m_titleText;
     std::wstring m_signText;
     bool m_closeRequested;
-    bool m_contentRestricted;
     unsigned short m_unusedWord;
     int m_caretOffset;
     bool m_canEdit;

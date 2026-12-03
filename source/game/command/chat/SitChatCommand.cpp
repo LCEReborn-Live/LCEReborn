@@ -17,7 +17,7 @@ bool SitChatCommand::run(const CommandSource& source, const Words& words)
         source.player->setSeated(false);
         Tell(source, L"You stood up.");
     }
-    else if (source.player->canSit())
+    else if (source.player->canRest())
     {
         source.player->setSeated(true);
         Tell(source, L"You are sitting. Move, jump, sneak or use /sit to stand up.");

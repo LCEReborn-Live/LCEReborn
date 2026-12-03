@@ -53,8 +53,6 @@ std::wstring BannerBlockEntity::getCustomName()
 
 bool BannerBlockEntity::hasCustomName()
 {
-    if (!mCustomName->checkParentalFilter())
-        return false;
     return !mCustomName->raw().empty();
 }
 

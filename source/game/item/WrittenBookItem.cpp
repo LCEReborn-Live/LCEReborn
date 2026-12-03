@@ -70,37 +70,6 @@ std::wstring WrittenBookItem::getName(not_null_ptr<ItemInstance> itemInstance)
     {
         CompoundTag* tag = itemInstance->getTag();
 
-        bool ownedByLocalPlayer = false;
-        if (tag->getString(TAG_OWNER_UUID) != L"")
-        {
-            for (int i = 0; i < 4; ++i)
-            {
-                boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = Minecraft::GetInstance()->mLocalPlayers[i];
-                if (localPlayer != NULL && localPlayer->getUUID() == tag->getString(TAG_OWNER_UUID))
-                {
-                    ownedByLocalPlayer = true;
-                    break;
-                }
-            }
-        }
-
-        bool chatCensored = gApp.IsConsoleChatCensored();
-        bool createdByRestrictedPlayer = false;
-        if (tag->contains(TAG_CREATED_BY_RESTRICTED_PLAYER))
-        {
-            if (tag->getByte(TAG_CREATED_BY_RESTRICTED_PLAYER) != 0)
-                createdByRestrictedPlayer = true;
-        }
-        bool createdByHost = true;
-        if (tag->contains(TAG_CREATED_BY_HOST) && tag->getByte(TAG_CREATED_BY_HOST) == 0)
-            createdByHost = false;
-
-        if ((chatCensored || createdByRestrictedPlayer) && !ownedByLocalPlayer
-            && (!CGameNetworkManager::sInstance.IsHost() || !createdByHost))
-        {
-            return Item::getName(itemInstance);
-        }
-
         std::wstring title = tag->getString(TAG_TITLE);
         if (!title.empty())
             return title;

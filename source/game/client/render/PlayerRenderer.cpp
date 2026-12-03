@@ -188,7 +188,7 @@ void PlayerRenderer::setModelProperties(boost::shared_ptr<Player> player, float 
         model->mHat->mShow = false;
     }
     model->mSitting = player->isSeated()
-        || ((player->getSkinAdjustments().mAnimFlags & 8) != 0 && player->isIdle());
+        || (!player->isLyingDown() && (player->getSkinAdjustments().mAnimFlags & 8) != 0 && player->isIdle());
 }
 
 void PlayerRenderer::hideAdditionalModelParts(boost::shared_ptr<Player> player)
@@ -441,6 +441,13 @@ void PlayerRenderer::setupRotations(boost::shared_ptr<LivingEntity>& entity, flo
         GlStateManager::rotatef(player->getSleepRotation(), 0.0f, 1.0f, 0.0f);
         GlStateManager::rotatef(getFlipDegrees(entity), 0.0f, 0.0f, 1.0f);
         GlStateManager::rotatef(270.0f, 0.0f, 1.0f, 0.0f);
+    }
+    else if (!mDispatcher->mRenderLeash && player->isAlive() && player->isLyingDown())
+    {
+        GlStateManager::rotatef(180.0f - rotationYaw, 0.0f, 1.0f, 0.0f);
+        // Center the horizontal model and lift it so its back rests above the ground.
+        GlStateManager::translatef(0.0f, 0.27f, -0.7f);
+        GlStateManager::rotatef(90.0f, 1.0f, 0.0f, 0.0f);
     }
     else if (!mDispatcher->mRenderLeash && player->isFallFlying())
     {

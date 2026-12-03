@@ -19,6 +19,7 @@
 #include "game/command/chat/HelpChatCommand.hpp"
 #include "game/command/chat/KickChatCommand.hpp"
 #include "game/command/chat/KillChatCommand.hpp"
+#include "game/command/chat/LayChatCommand.hpp"
 #include "game/command/chat/ListChatCommand.hpp"
 #include "game/command/chat/MeChatCommand.hpp"
 #include "game/command/chat/MessageChatCommand.hpp"
@@ -87,6 +88,7 @@ std::vector<ChatCommand*>& Storage()
                                          new ToggleDownfallChatCommand(),
                                          new SeedChatCommand(),
                                          new SitChatCommand(),
+                                         new LayChatCommand(),
                                          new SummonChatCommand(),
                                          new SetBlockChatCommand(),
                                          new FillChatCommand(),

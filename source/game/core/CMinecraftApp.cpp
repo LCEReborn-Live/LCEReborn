@@ -2379,12 +2379,6 @@ bool CMinecraftApp::LoadWritingBookMenu(int player, not_null_ptr<ItemInstance> i
     return gConsoleUIController.NavigateToScene(player, EUIScene_WritableBookMenu, &data, EUILayer_Scene,
                                                 EUIGroup_PlayerDefault);
 }
-bool CMinecraftApp::IsConsoleChatCensored()
-{
-    bool chatRestricted = false;
-    gProfile->GetChatAndContentRestrictions(0, false, &chatRestricted, NULL, NULL);
-    return GameSettings::GetGameSettings(gProfile->GetPrimaryPad(), eGameSetting_GameChat) == 0;
-}
 uint32_t CMinecraftApp::IsUUIDLocal(const std::wstring& uuid)
 {
     for (int playerIndex = 0; playerIndex < 4; ++playerIndex)

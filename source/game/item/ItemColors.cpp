@@ -218,8 +218,10 @@ ItemColors* ItemColors::createDefault(BlockColors* blockColors)
     colors->registerColor(new Bed_ItemColor(), arrayWithLength<Item*>(bed, 1));
     Item* horseArmor[] = {Items::leatherHorseArmor};
     colors->registerColor(new LeatherHorseArmor_ItemColor(), arrayWithLength<Item*>(horseArmor, 1));
+#if !defined(_WIN32)
     Block* tallGrass[] = {Blocks::tallgrass};
     colors->registerColor(new TallGrass_ItemColor(), arrayWithLength<Block*>(tallGrass, 1));
+#endif
     return colors;
 }
 

@@ -1,8 +1,7 @@
 #include "game/core/DLCSkinFile.hpp"
 
-#include <cstdio>
-#include <cstring>
 #include <cwchar>
+#include <sstream>
 
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/CConsoleMinecraftApp.hpp"
@@ -71,127 +70,124 @@ void DLCSkinFile::addParameter(DLCManager::EDLCParameterType parameter, const st
         break;
     case DLCManager::eDLCParameterType_Box:
     {
-        wchar_t partName[11] = {};
-        SKIN_BOX* box = new SKIN_BOX;
-        memset(box, 0, sizeof(SKIN_BOX));
-        swscanf(value.c_str(), L"%10ls%f%f%f%f%f%f%f%f%u%u%f", partName, &box->x, &box->y, &box->z, &box->width,
-                &box->height, &box->depth, &box->xTexOffs, &box->yTexOffs, &box->armourFlags, &box->mirror,
-                &box->delta);
-        if (wcscmp(partName, L"HEAD") == 0)
-            box->id = 1;
-        else if (wcscmp(partName, L"BODY") == 0)
-            box->id = 2;
-        else if (wcscmp(partName, L"ARM0") == 0)
-            box->id = 3;
-        else if (wcscmp(partName, L"ARM1") == 0)
-            box->id = 4;
-        else if (wcscmp(partName, L"LEG0") == 0)
-            box->id = 5;
-        else if (wcscmp(partName, L"LEG1") == 0)
-            box->id = 6;
-        else if (wcscmp(partName, L"HEADWEAR") == 0)
-            box->id = 7;
-        else if (wcscmp(partName, L"JACKET") == 0)
-            box->id = 8;
-        else if (wcscmp(partName, L"SLEEVE0") == 0)
-            box->id = 9;
-        else if (wcscmp(partName, L"SLEEVE1") == 0)
-            box->id = 10;
-        else if (wcscmp(partName, L"PANTS0") == 0)
-            box->id = 11;
-        else if (wcscmp(partName, L"PANTS1") == 0)
-            box->id = 12;
-        else if (wcscmp(partName, L"WAIST") == 0)
-            box->id = 13;
-        else if (wcscmp(partName, L"LEGGING0") == 0)
-            box->id = 14;
-        else if (wcscmp(partName, L"LEGGING1") == 0)
-            box->id = 15;
-        else if (wcscmp(partName, L"SOCK0") == 0)
-            box->id = 16;
-        else if (wcscmp(partName, L"SOCK1") == 0)
-            box->id = 17;
-        else if (wcscmp(partName, L"BOOT0") == 0)
-            box->id = 18;
-        else if (wcscmp(partName, L"BOOT1") == 0)
-            box->id = 19;
-        else if (wcscmp(partName, L"ARMARMOR1") == 0)
-            box->id = 20;
-        else if (wcscmp(partName, L"ARMARMOR0") == 0)
-            box->id = 21;
-        else if (wcscmp(partName, L"BODYARMOR") == 0)
-            box->id = 22;
-        else if (wcscmp(partName, L"BELT") == 0)
-            box->id = 23;
-        if (box->id != 0)
-            mAdditionalBoxes.push_back(box);
-        else
-            delete box;
+        std::wistringstream input(value);
+        std::wstring partName;
+        SKIN_BOX box{};
+        if (!(input >> partName >> box.x >> box.y >> box.z >> box.width >> box.height >> box.depth
+                    >> box.xTexOffs >> box.yTexOffs))
+            break;
+        input >> box.armourFlags >> box.mirror >> box.delta;
+        if (partName == L"HEAD")
+            box.id = 1;
+        else if (partName == L"BODY")
+            box.id = 2;
+        else if (partName == L"ARM0")
+            box.id = 3;
+        else if (partName == L"ARM1")
+            box.id = 4;
+        else if (partName == L"LEG0")
+            box.id = 5;
+        else if (partName == L"LEG1")
+            box.id = 6;
+        else if (partName == L"HEADWEAR")
+            box.id = 7;
+        else if (partName == L"JACKET")
+            box.id = 8;
+        else if (partName == L"SLEEVE0")
+            box.id = 9;
+        else if (partName == L"SLEEVE1")
+            box.id = 10;
+        else if (partName == L"PANTS0")
+            box.id = 11;
+        else if (partName == L"PANTS1")
+            box.id = 12;
+        else if (partName == L"WAIST")
+            box.id = 13;
+        else if (partName == L"LEGGING0")
+            box.id = 14;
+        else if (partName == L"LEGGING1")
+            box.id = 15;
+        else if (partName == L"SOCK0")
+            box.id = 16;
+        else if (partName == L"SOCK1")
+            box.id = 17;
+        else if (partName == L"BOOT0")
+            box.id = 18;
+        else if (partName == L"BOOT1")
+            box.id = 19;
+        else if (partName == L"ARMARMOR1")
+            box.id = 20;
+        else if (partName == L"ARMARMOR0")
+            box.id = 21;
+        else if (partName == L"BODYARMOR")
+            box.id = 22;
+        else if (partName == L"BELT")
+            box.id = 23;
+        if (box.id != 0)
+            mAdditionalBoxes.push_back(new SKIN_BOX(box));
     }
     break;
     case DLCManager::eDLCParameterType_Offset:
     {
+        std::wistringstream input(value);
+        std::wstring partName;
+        wchar_t axis;
         float offset;
-        wchar_t partName[11];
-        if (swscanf(value.c_str(), L"%10ls Y %f", partName, &offset) != 2)
+        if (!(input >> partName >> axis >> offset) || axis != L'Y')
             break;
-        if (wcscmp(partName, L"HEAD") == 0)
+        if (partName == L"HEAD")
             mSkinAdjustments.mHeadY = offset;
-        else if (wcscmp(partName, L"BODY") == 0)
+        else if (partName == L"BODY")
             mSkinAdjustments.mBodyY = offset;
-        else if (wcscmp(partName, L"ARM0") == 0)
+        else if (partName == L"ARM0")
             mSkinAdjustments.mArm0Y = offset;
-        else if (wcscmp(partName, L"ARM1") == 0)
+        else if (partName == L"ARM1")
             mSkinAdjustments.mArm1Y = offset;
-        else if (wcscmp(partName, L"LEG0") == 0)
+        else if (partName == L"LEG0")
             mSkinAdjustments.mLeg0Y = offset;
-        else if (wcscmp(partName, L"LEG1") == 0)
+        else if (partName == L"LEG1")
             mSkinAdjustments.mLeg1Y = offset;
-        else if (wcscmp(partName, L"TOOL0") == 0)
+        else if (partName == L"TOOL0")
             mSkinAdjustments.mTool0Y = offset;
-        else if (wcscmp(partName, L"TOOL1") == 0)
+        else if (partName == L"TOOL1")
             mSkinAdjustments.mTool1Y = offset;
-        else if (wcscmp(partName, L"HELMET") == 0)
+        else if (partName == L"HELMET")
             mSkinAdjustments.mHelmetY = offset;
-        else if (wcscmp(partName, L"SHOULDER0") == 0)
+        else if (partName == L"SHOULDER0")
             mSkinAdjustments.mShoulder0Y = offset;
-        else if (wcscmp(partName, L"SHOULDER1") == 0)
+        else if (partName == L"SHOULDER1")
             mSkinAdjustments.mShoulder1Y = offset;
-        else if (wcscmp(partName, L"CHEST") == 0)
+        else if (partName == L"CHEST")
             mSkinAdjustments.mChestY = offset;
-        else if (wcscmp(partName, L"WAIST") == 0)
+        else if (partName == L"WAIST")
             mSkinAdjustments.mWaistY = offset;
-        else if (wcscmp(partName, L"PANTS0") == 0)
+        else if (partName == L"PANTS0")
             mSkinAdjustments.mPants0Y = offset;
-        else if (wcscmp(partName, L"PANTS1") == 0)
+        else if (partName == L"PANTS1")
             mSkinAdjustments.mPants1Y = offset;
-        else if (wcscmp(partName, L"BOOT0") == 0)
+        else if (partName == L"BOOT0")
             mSkinAdjustments.mBoot0Y = offset;
-        else if (wcscmp(partName, L"BOOT1") == 0)
+        else if (partName == L"BOOT1")
             mSkinAdjustments.mBoot1Y = offset;
     }
     break;
     case DLCManager::eDLCParameterType_Anim:
-        swscanf(value.c_str(), L"%X", &mSkinAdjustments.mAnimFlags);
+        mSkinAdjustments.mAnimFlags = static_cast<unsigned int>(std::wcstoul(value.c_str(), nullptr, 16));
         {
             unsigned int skinId = CMinecraftApp::getSkinIdFromPath(m_path);
             gApp.SetSkinAdjustments(skinId, mSkinAdjustments);
         }
         break;
     case DLCManager::eDLCParameterType_GameFlags:
-        swscanf(value.c_str(), L"%X", &mSkinAdjustments.mGameFlags);
+        mSkinAdjustments.mGameFlags = static_cast<unsigned int>(std::wcstoul(value.c_str(), nullptr, 16));
         {
             unsigned int skinId = CMinecraftApp::getSkinIdFromPath(m_path);
             gApp.SetSkinAdjustments(skinId, mSkinAdjustments);
         }
         break;
     case DLCManager::eDLCParameterType_XMLVersion:
-    {
-        int xmlVersion;
-        swscanf(value.c_str(), L"%i", &xmlVersion);
-        mSkinAdjustments.mXMLVersion = xmlVersion;
-    }
-    break;
+        mSkinAdjustments.mXMLVersion = static_cast<unsigned int>(std::wcstoul(value.c_str(), nullptr, 0));
+        break;
     default:
         break;
     }

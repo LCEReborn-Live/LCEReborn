@@ -62,8 +62,14 @@ static int PollSkinSettingsRegression()
         auto* firstSkin = first->addFile(DLCManager::eDLCType_Skin, L"dlcskin00981202.png");
         auto* secondSkin = static_cast<DLCSkinFile*>(second->addFile(DLCManager::eDLCType_Skin, L"dlcskin00981203.png"));
         secondSkin->addParameter(DLCManager::eDLCParameterType_Box, L"UNKNOWNBOX 0 0 0 2 2 2 0 0 0 0");
-        secondSkin->addParameter(DLCManager::eDLCParameterType_Box, L"HEAD 0 0 0 2 2 2 0 0 0 0");
-        if (secondSkin->getAdditionalBoxes()->size() != 1)
+        secondSkin->addParameter(DLCManager::eDLCParameterType_Box, L"HEAD -1.5 0 0 2 2 2 24 0");
+        secondSkin->addParameter(DLCManager::eDLCParameterType_Offset, L"HEAD Y -0.5");
+        secondSkin->addParameter(DLCManager::eDLCParameterType_XMLVersion, L"3");
+        const auto* boxes = secondSkin->getAdditionalBoxes();
+        const auto adjustments = secondSkin->getSkinAdjustments();
+        if (boxes->size() != 1 || boxes->front()->x != -1.5f || boxes->front()->width != 2
+            || boxes->front()->xTexOffs != 24 || boxes->front()->delta != 0.0f
+            || adjustments.mHeadY != -0.5f || adjustments.mXMLVersion != 3)
             return 11;
 
         static SKIN_BOX unknownBox{};
@@ -162,8 +168,15 @@ static int PollReportedSkinRegression()
     if (frame >= 20 && openedAt == 0 && gApp.DLCInstallProcessCompleted())
     {
         const std::wstring skinPath = L"dlcskin00006127.png";
-        if (!gApp.mDLCManager.getPackContainingSkin(skinPath))
+        auto* pack = gApp.mDLCManager.getPackContainingSkin(skinPath);
+        if (!pack)
             return 1;
+        auto* chris = static_cast<DLCSkinFile*>(pack->getSkinFile(L"dlcskin00006100.png"));
+        auto* golem = static_cast<DLCSkinFile*>(pack->getSkinFile(skinPath));
+        if (!chris || chris->getSkinAdjustments().mAnimFlags != 0x40000
+            || !golem || golem->getSkinAdjustments().mAnimFlags != 0x48449010
+            || golem->getSkinAdjustments().mXMLVersion != 1 || golem->getAdditionalBoxesCount() != 3)
+            return 5;
         GameSettings::SetPlayerSkin(0, skinPath);
         if (!gConsoleUIController.NavigateToScene(0, EUIScene_SkinSelectMenu, nullptr,
                                                  EUILayer_Scene, EUIGroup_PlayerDefault))

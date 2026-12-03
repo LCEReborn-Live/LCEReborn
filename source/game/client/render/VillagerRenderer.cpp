@@ -258,24 +258,13 @@ VillagerRenderer::VillagerRenderer(EntityRenderDispatcher* dispatcher)
 void VillagerRenderer::setupForTexturePack(TexturePack* pack)
 {
     mUseTu80Appearance = pack == TexturePackRepository::defaultTexturePack && pack->HasCustomModel(L"villager_v2");
-    mMasonOutfits.assign(sizeof(BIOMES) / sizeof(*BIOMES), false);
+    mAvailableOutfits.clear();
     if (mUseTu80Appearance)
     {
         const std::wstring path = pack->getPath(true, NULL) + L"res/";
-        constexpr auto jobCount = sizeof(JOBS) / sizeof(*JOBS);
-        for (size_t i = 0; i < tu80Textures().size(); ++i)
-        {
-            const bool found = File(path + tu80Textures()[i].getPath() + L".png").exists();
-            if (i % jobCount == Mason)
-            {
-                mMasonOutfits[i / jobCount] = found;
-            }
-            else if (!found)
-            {
-                mUseTu80Appearance = false;
-                break;
-            }
-        }
+        for (const auto& outfit : tu80Textures())
+            mAvailableOutfits.push_back(File(path + outfit.getPath() + L".png").isFile());
+        mUseTu80Appearance = mAvailableOutfits[Unskilled];
     }
     MobRenderer::setupForTexturePack(pack);
     mHeadLayer->mHead = static_cast<VillagerModel*>(getModel())->mHead;
@@ -346,11 +335,13 @@ const ResourceLocation* VillagerRenderer::getTextureLocation(boost::shared_ptr<E
     {
         constexpr auto jobCount = sizeof(JOBS) / sizeof(*JOBS);
         const auto biome = getOutfitBiome(*villager);
-        auto job = getOutfitJob(*villager);
-        if (job == Mason && !mMasonOutfits[biome])
-            job = Unskilled;
-        const auto index = biome * jobCount + job;
-        return &tu80Textures()[index];
+        const auto biomeIndex = biome * jobCount;
+        const auto index = biomeIndex + getOutfitJob(*villager);
+        if (mAvailableOutfits[index])
+            return &tu80Textures()[index];
+        if (mAvailableOutfits[biomeIndex + Unskilled])
+            return &tu80Textures()[biomeIndex + Unskilled];
+        return &tu80Textures()[Unskilled];
     }
     switch (villager->getProfession())
     {

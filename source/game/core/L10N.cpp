@@ -14,6 +14,30 @@ extern CConsoleMinecraftApp gApp;
 
 const wchar_t* ExtraString(int id)
 {
+    if (XGetLanguage() == XC_LANGUAGE_SPANISH)
+    {
+        switch (id)
+        {
+        case IDS_LCE_LECTERN: return L"Atril";
+        case IDS_LCE_DESC_LECTERN: return L"Sirve para leer un libro y emite un pulso de redstone al pasar la página.";
+        case IDS_LCE_BELL: return L"Campana";
+        case IDS_LCE_DESC_BELL: return L"Hazla sonar para avisar a los aldeanos cercanos.";
+        case IDS_LCE_TILE_BARREL: return L"Barril";
+        case IDS_LCE_DESC_BARREL: return L"Almacena 27 pilas de objetos y se abre aunque haya bloques encima.";
+        case IDS_LCE_TILE_CARTOGRAPHY_TABLE: return L"Mesa de cartografía";
+        case IDS_LCE_DESC_CARTOGRAPHY_TABLE: return L"Crea, copia, amplía y bloquea mapas.";
+        case IDS_LCE_CARTOGRAPHY_MAP: return L"Mapa";
+        case IDS_LCE_CARTOGRAPHY_MATERIAL: return L"Material";
+        case IDS_LCE_CARTOGRAPHY_ZOOM: return L"Ampliar";
+        case IDS_LCE_CARTOGRAPHY_COPY: return L"Copiar";
+        case IDS_LCE_CARTOGRAPHY_LOCK: return L"Bloquear";
+        case IDS_LCE_CARTOGRAPHY_EMPTY: return L"Mapa vacío";
+        case IDS_LCE_TILE_BLAST_FURNACE: return L"Alto horno";
+        case IDS_LCE_DESC_BLAST_FURNACE: return L"Funde minerales y equipo de metal al doble de velocidad.";
+        case IDS_LCE_TILE_SMOKER: return L"Ahumador";
+        case IDS_LCE_DESC_SMOKER: return L"Cocina alimentos el doble de rápido que un horno.";
+        }
+    }
     if (id >= IDS_LCE_WOOD_SIGN_FIRST && id <= IDS_LCE_WOOD_SIGN_LAST)
     {
         static const wchar_t* english[] = {L"Spruce Sign", L"Birch Sign", L"Jungle Sign", L"Acacia Sign",

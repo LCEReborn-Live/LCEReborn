@@ -1,5 +1,6 @@
 #include "game/client/render/BlockEntityRenderDispatcher.hpp"
 
+#include <algorithm>
 #include <boost/unordered_map.hpp>
 
 #include "game/client/render/BannerRenderer.hpp"
@@ -25,13 +26,16 @@
 #include "game/client/render/TheEndGatewayRenderer.hpp"
 #include "game/client/render/TheEndPortalRenderer.hpp"
 #include "game/core/GlStateManager.hpp"
+#include "game/core/Direction.hpp"
 #include "game/core/HitResult.hpp"
 #include "game/core/Lighting.hpp"
 #include "game/core/Minecraft.hpp"
 #include "game/entity/mob/Entity.hpp"
 #include "game/minigame/MiniGameDef.hpp"
 #include "game/world/Level.hpp"
+#include "game/world/block/BedBlock.hpp"
 #include "game/world/block/BlockEntity.hpp"
+#include "game/world/block/DirectionProperty.hpp"
 
 BlockEntityRenderDispatcher* BlockEntityRenderDispatcher::instance = NULL;
 double BlockEntityRenderDispatcher::xOff = 0.0;
@@ -176,15 +180,34 @@ void BlockEntityRenderDispatcher::render(boost::shared_ptr<BlockEntity> blockEnt
     if (blockEntity->distanceToSqr(mX, mY, mZ) < blockEntity->getViewDistance())
     {
         Lighting::turnOn();
-        int lightColor = mLevel->getLightColor(blockEntity->getBlockPos(), 0, -1);
-        int u = lightColor % 65536;
-        int v = lightColor / 65536;
+        const BlockPos position = blockEntity->getBlockPos();
+        const int lightColor = mLevel->getLightColor(position, 0, -1);
+        int u = lightColor & 0xffff;
+        int v = lightColor >> 16;
+        // The head renders both bed halves, so it needs the light from both positions.
+        if (eTYPE_DERIVED_FROM(BlockEntityType::BED, blockEntity->GetType()))
+        {
+            const auto* state = mLevel->getBlockState(position);
+            if (dynamic_cast<BedBlock*>(state->getBlock()) && state->getValue(BedBlock::PART) == &gBedHead)
+            {
+                const auto* facing = state->getValue(BedBlock::FACING_PROPERTY);
+                const BlockPos foot = position.relative(facing->getOpposite());
+                const auto* footState = mLevel->getBlockState(foot);
+                if (footState->getBlock() == state->getBlock()
+                    && footState->getValue(BedBlock::PART) == &gBedFoot
+                    && footState->getValue(BedBlock::FACING_PROPERTY) == facing)
+                {
+                    const int footLight = mLevel->getLightColor(foot, 0, -1);
+                    u = std::max(u, footLight & 0xffff);
+                    v = std::max(v, footLight >> 16);
+                }
+            }
+        }
         GlStateManager::multiTexCoord2f(u / 1.0f, v / 1.0f);
         if (bTranslucent)
         {
             GlStateManager::color4f(1.0f, 1.0f, 1.0f, 1.0f);
         }
-        BlockPos position = blockEntity->getBlockPos();
         render(blockEntity, (double)position.x - xOff, (double)position.y - yOff, (double)position.z - zOff,
                partialTicks, breakProgress, bTranslucent, 1.0f, true);
     }

@@ -22,7 +22,7 @@
 #include "game/world/block/Block.hpp"
 #include "game/world/generation/GlideRingGenerator.hpp"
 #include "game/client/render/TextureUtil.hpp"
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
 #include "platform/pc/PcPaths.hpp"
 #endif
 
@@ -1244,6 +1244,23 @@ void TextureAtlas::stitch()
     MemSect(0);
     if (!image || AtlasCellSize(*image) == 0)
         return;
+#if LCE_PLATFORM_PC
+    if (mIconType == 0)
+    {
+        int width = 0;
+        int height = 0;
+        int* pixels = nullptr;
+        const auto path = PcResourceRoot() + "/textures/village/terrain.png";
+        if (TextureUtil::LoadTextureData(path.c_str(), &width, &height, &pixels) == 0 && width == 256 && height == 640)
+        {
+            BufferedImage fallback(width, height, 1);
+            std::memcpy(fallback.getData(), pixels, width * height * sizeof(int));
+            if (auto combined = FillMissingAtlasCells(*image, fallback))
+                image = std::move(combined);
+        }
+        std::free(pixels);
+    }
+#endif
     const int height = image->getHeight();
     const int width = image->getWidth();
     const int cellSize = width / 16;
@@ -1289,19 +1306,21 @@ void TextureAtlas::stitch()
     }
     mStitchedTexture = TextureManager::getInstance()->createTexture(mName, 1, width, height, 0, mSingleImage);
     mStitchedTexture->transferFromImage(image.get());
-    image.reset();
     TextureManager::getInstance()->registerName(mName, mStitchedTexture);
     for (boost::unordered_map<std::wstring, TextureAtlasSprite*>::iterator it = mSprites.begin(); it != mSprites.end();
          ++it)
     {
         TextureAtlasSprite* sprite = it->second;
         SpriteCell cell = mSpriteCells[it->first];
-        if (mIconType == 0 && cell.row == 34 && height < 35 * cellSize)
+        const bool missingBlockCell = mIconType == 0 && cell.row >= 31
+            && (height < (cell.row + 1) * cellSize
+                || !AtlasCellHasPixels(image->getData(), width, cellSize, cell.row, cell.column));
+        if (missingBlockCell && cell.row == 34)
             cell = mSpriteCells.at(cell.column >= 13 ? L"ladder" : cell.column == 12 ? L"fire_0"
                                 : cell.column >= 9 ? L"planks_oak" : cell.column < 2 ? L"reeds"
                                 : cell.column == 2 ? L"flower_oxeye_daisy"
                                 : cell.column == 3 ? L"flower_blue_orchid" : L"flower_rose");
-        if (mIconType == 0 && height < (cell.row + 1) * cellSize
+        if (missingBlockCell
             && (it->first == L"bamboo_stalk" || it->first == L"bamboo_small_leaves"
                 || it->first == L"bamboo_large_leaves"))
             cell = mSpriteCells.at(L"reeds");
@@ -1318,12 +1337,12 @@ void TextureAtlas::stitch()
             cell = mSpriteCells.at(L"fireball");
         if (mIconType == 1 && cell.row == 17 && height < 18 * cellSize && it->first == L"bell")
             cell = mSpriteCells.at(L"ingotGold");
-        if (mIconType == 0 && cell.row == 39 && height < 40 * cellSize)
+        if (missingBlockCell && cell.row == 39)
         {
             const wchar_t* fallback[] = {L"stonebrick", L"stoneslab_top", L"stonebrick", L"iron_block"};
             cell = mSpriteCells.at(fallback[cell.column]);
         }
-        if (mIconType == 0 && cell.row == 38 && height < 39 * cellSize)
+        if (missingBlockCell && cell.row == 38)
         {
             const wchar_t* fallback[] = {L"workbench_side", L"stoneslab_side", L"stoneslab_top", L"log_big_oak"};
             if (cell.column < 2)
@@ -1331,7 +1350,7 @@ void TextureAtlas::stitch()
             else
                 cell = mSpriteCells.at(fallback[cell.column - 12]);
         }
-        if (mIconType == 0 && cell.row == 37 && height < 38 * cellSize)
+        if (missingBlockCell && cell.row == 37)
         {
             const wchar_t* fallback[] = {L"workbench_front", L"planks_birch", L"workbench_top", L"planks_birch",
                                          L"workbench_side", L"stoneslab_side", L"stoneslab_top", L"furnace_side",
@@ -1339,13 +1358,13 @@ void TextureAtlas::stitch()
                                          L"dirt", L"dirt_podzol_top", L"planks_oak", L"workbench_side"};
             cell = mSpriteCells.at(fallback[cell.column]);
         }
-        if (mIconType == 0 && cell.row == 35 && height < 36 * cellSize)
+        if (missingBlockCell && cell.row == 35)
         {
             const wchar_t* fallback[] = {L"furnace_front", L"furnace_front_lit", L"furnace_side", L"furnace_top"};
             cell = mSpriteCells.at(cell.column <= 2 ? L"noteblock"
                                  : cell.column == 6 ? L"iron_block" : fallback[cell.column - 9]);
         }
-        if (mIconType == 0 && cell.row == 36 && height < 37 * cellSize)
+        if (missingBlockCell && cell.row == 36)
         {
             const wchar_t* fallback[] = {L"workbench_front", L"workbench_side", L"workbench_side", L"workbench_top"};
             const wchar_t* smithing[] = {L"planks_big_oak", L"workbench_front", L"iron_block"};
@@ -1372,6 +1391,7 @@ void TextureAtlas::stitch()
         sprite->init(mStitchedTexture, 0, cell.column * cellSize, cell.row * cellSize,
                      cell.width * cellSize, cell.height * cellSize, false);
     }
+    image.reset();
     MemSect(52);
     for (boost::unordered_map<std::wstring, TextureAtlasSprite*>::iterator it = mSprites.begin(); it != mSprites.end();
          ++it)

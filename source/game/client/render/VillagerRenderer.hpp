@@ -32,7 +32,7 @@ public:
 private:
     CustomHeadLayer* mHeadLayer;
     bool mUseTu80Appearance = false;
-    std::vector<bool> mMasonOutfits;
+    std::vector<bool> mAvailableOutfits;
 };
 
 class WanderingTraderRenderer : public MobRenderer

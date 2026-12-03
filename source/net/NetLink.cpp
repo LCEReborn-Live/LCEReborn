@@ -548,7 +548,7 @@ void Link::WriteLoop()
 {
     while (true)
     {
-        std::vector<unsigned char> frame;
+        std::vector<unsigned char> batch;
         bool shutdownNow = false;
         EnterCriticalSection(&m_lock);
         if (m_stop)
@@ -558,9 +558,19 @@ void Link::WriteLoop()
         }
         if (m_connected && !m_outbox.empty())
         {
-            frame.swap(m_outbox.front().bytes);
+            batch.swap(m_outbox.front().bytes);
             m_peakQueueAge = std::max(m_peakQueueAge, NowMs() - m_outbox.front().queuedAt);
             m_outbox.pop_front();
+#if LCE_PLATFORM_SWITCH
+            // Several complete TCP frames can share one BSD service call.
+            constexpr size_t maxBatchBytes = 16 * 1024;
+            while (!m_outbox.empty() && batch.size() + m_outbox.front().bytes.size() <= maxBatchBytes)
+            {
+                const auto& next = m_outbox.front().bytes;
+                batch.insert(batch.end(), next.begin(), next.end());
+                m_outbox.pop_front();
+            }
+#endif
         }
         else if (m_connected && m_flushThenClose)
         {
@@ -571,15 +581,15 @@ void Link::WriteLoop()
 
         if (shutdownNow)
             return;
-        if (frame.empty())
+        if (batch.empty())
         {
             m_wake->WaitForSignal(100);
             continue;
         }
         const auto sendStart = NowMs();
-        bool sent = m_socket.SendAll(&frame[0], frame.size());
+        bool sent = m_socket.SendAll(batch.data(), batch.size());
         EnterCriticalSection(&m_lock);
-        m_queuedBytes -= frame.size();
+        m_queuedBytes -= batch.size();
         m_peakSendTime = std::max(m_peakSendTime, NowMs() - sendStart);
         LeaveCriticalSection(&m_lock);
         if (!sent)

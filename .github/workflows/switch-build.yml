@@ -116,7 +116,7 @@ jobs:
       - name: Build the complete single-file Switch client
         id: full-nro
         if: github.event_name != 'pull_request'
-        run:
+        run: |
           python3 tools/bundled_assets.py
           cmake -S . -B build/switch -DLCE_SWITCH_ASSETS_DIR="$PWD/assets"
           cmake --build build/switch --target LCEReborn_full_nro --parallel 4

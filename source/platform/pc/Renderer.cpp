@@ -10,6 +10,12 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if LCE_PLATFORM_SWITCH
+#include <algorithm>
+#include <iterator>
+#include <limits>
+#include <list>
+#endif
 
 #include "game/core/VideoSettings.hpp"
 #include "platform/FileApi.hpp"
@@ -541,6 +547,27 @@ struct Renderer::Context
     bool mPixelConstantsDirty;
 };
 
+#if LCE_PLATFORM_SWITCH
+namespace
+{
+struct TerrainVertex
+{
+    unsigned char compact[16];
+    short y;
+    short z;
+};
+static_assert(sizeof(TerrainVertex) == 20);
+
+struct TerrainPage
+{
+    GLuint buffer = 0;
+    GLuint vertexArray = 0;
+    unsigned int capacity = 0;
+    std::map<unsigned int, unsigned int> freeRanges;
+};
+}
+#endif
+
 class Renderer::CommandBuffer
 {
 public:
@@ -649,6 +676,10 @@ public:
     GLuint mQuadBuffer;
     GLuint mQuadTexture;
     GLuint mVertexTexture;
+#if LCE_PLATFORM_SWITCH
+    TerrainPage* mTerrainPage = nullptr;
+    unsigned int mTerrainFirstVertex = 0;
+#endif
 };
 
 class Renderer::Device
@@ -768,6 +799,26 @@ public:
     void ExecuteTextureLevel(Texture& texture, int level, int width, int height, const void* pixels);
     bool PrepareDraw(Renderer& renderer, Context& context, bool cacheTerrainRaster = false);
     void DrawRange(int primitiveType, unsigned int firstVertex, unsigned int count);
+#if LCE_PLATFORM_SWITCH
+    bool UploadTerrain(CommandBuffer& buffer);
+    void ReleaseTerrain(TerrainPage* page, unsigned int first, unsigned int count);
+    void DrawTerrain(Renderer& renderer, Context& context, const CommandBuffer& buffer);
+    void FlushTerrain();
+
+    using MultiDrawFunction = void (LCE_GL_APIENTRY*)(GLenum, const GLsizei*, GLenum, const void* const*, GLsizei,
+                                                     const GLint*);
+    MultiDrawFunction mMultiDrawTerrain = nullptr;
+    std::list<TerrainPage> mTerrainPages;
+    std::vector<TerrainVertex> mTerrainUpload;
+    TerrainPage* mPendingTerrainPage = nullptr;
+    std::vector<GLsizei> mTerrainCounts;
+    std::vector<GLint> mTerrainStarts;
+    std::vector<const void*> mTerrainIndices;
+    bool mBatchTerrain = false;
+    bool mTerrainDrawPrepared = false;
+    unsigned int mTerrainDraws = 0;
+    unsigned int mTerrainMeshes = 0;
+#endif
     void DrawStream(Renderer& renderer, Context& context, const void* vertices, unsigned int size,
                     unsigned int stride, int layout, int primitiveType, unsigned int count);
     void DrawScreenQuad(int vertexShader, int pixelShader, const float* quad, float flipY, float gamma);
@@ -970,6 +1021,9 @@ void Renderer::Device::Invalidate()
 
 void Renderer::Device::Create(int width, int height)
 {
+#if LCE_PLATFORM_SWITCH
+    mMultiDrawTerrain = reinterpret_cast<MultiDrawFunction>(PcWindowGetProcAddress("glMultiDrawElementsBaseVertex"));
+#endif
     mThread = std::this_thread::get_id();
     mReady = true;
 
@@ -1022,6 +1076,13 @@ void Renderer::Device::Destroy()
         return;
     }
 
+#if LCE_PLATFORM_SWITCH
+    for (const TerrainPage& page : mTerrainPages)
+    {
+        Gl::DeleteVertexArrays(1, &page.vertexArray);
+        Gl::DeleteBuffers(1, &page.buffer);
+    }
+#endif
     DestroyTargets();
 
     for (int level = 0; level < THUMBNAIL_LEVELS; ++level)
@@ -2056,6 +2117,175 @@ void Renderer::Device::DrawRange(int primitiveType, unsigned int firstVertex, un
     }
 }
 
+#if LCE_PLATFORM_SWITCH
+bool Renderer::Device::UploadTerrain(CommandBuffer& buffer)
+{
+    if (mMultiDrawTerrain == nullptr || buffer.mVertices == nullptr)
+        return false;
+
+    // The original terrain draw applies the last recorded translation to all its vertices.
+    const auto matrix = std::find_if(buffer.mCommands.rbegin(), buffer.mCommands.rend(), [](const auto& command) {
+        return command.mType == CommandBuffer::eCommandType_Matrix;
+    });
+    if (matrix == buffer.mCommands.rend())
+        return false;
+
+    const float y = matrix->mMatrix[13];
+    const float z = matrix->mMatrix[14];
+    constexpr float minOffset = std::numeric_limits<short>::min();
+    constexpr float maxOffset = std::numeric_limits<short>::max();
+    if (!(y >= minOffset && y <= maxOffset && z >= minOffset && z <= maxOffset)
+        || floorf(y) != y || floorf(z) != z)
+        return false;
+
+    const unsigned int compactStride = VERTEX_STRIDES[C4JRender::eVertexType_Terrain];
+    const unsigned int count = buffer.mVerticesUsed / compactStride;
+    if (count == 0 || count % 4 != 0 || buffer.mVerticesUsed % compactStride != 0)
+        return false;
+    unsigned int covered = 0;
+    for (const auto& command : buffer.mCommands)
+    {
+        if (command.mType != CommandBuffer::eCommandType_Vertices)
+            continue;
+        if (command.mVertices.mOffset != covered)
+            return false;
+        covered += command.mVertices.mCount * compactStride;
+    }
+    if (covered != buffer.mVerticesUsed)
+        return false;
+
+    TerrainPage* page = nullptr;
+    unsigned int first = 0;
+    for (auto& candidate : mTerrainPages)
+    {
+        const auto range = std::find_if(candidate.freeRanges.begin(), candidate.freeRanges.end(),
+                                        [count](const auto& entry) { return entry.second >= count; });
+        if (range == candidate.freeRanges.end())
+            continue;
+        page = &candidate;
+        first = range->first;
+        if (range->second > count)
+            candidate.freeRanges.emplace(first + count, range->second - count);
+        candidate.freeRanges.erase(range);
+        break;
+    }
+
+    if (page == nullptr)
+    {
+        constexpr unsigned int verticesPerPage = 2 * 1024 * 1024 / sizeof(TerrainVertex);
+        page = &mTerrainPages.emplace_back();
+        page->capacity = std::max(count, verticesPerPage);
+        if (page->capacity > count)
+            page->freeRanges.emplace(count, page->capacity - count);
+        Gl::GenBuffers(1, &page->buffer);
+        Gl::BindBuffer(Gl::ARRAY_BUFFER, page->buffer);
+        Gl::BufferData(Gl::ARRAY_BUFFER, page->capacity * sizeof(TerrainVertex), nullptr, Gl::STATIC_DRAW);
+        Gl::GenVertexArrays(1, &page->vertexArray);
+        BindVertexArray(page->vertexArray);
+        Gl::EnableVertexAttribArray(0);
+        Gl::VertexAttribIPointer(0, 4, Gl::SHORT, sizeof(TerrainVertex), nullptr);
+        Gl::EnableVertexAttribArray(1);
+        Gl::VertexAttribIPointer(1, 4, Gl::SHORT, sizeof(TerrainVertex), reinterpret_cast<const void*>(8));
+        Gl::EnableVertexAttribArray(2);
+        Gl::VertexAttribIPointer(2, 2, Gl::SHORT, sizeof(TerrainVertex),
+                                 reinterpret_cast<const void*>(offsetof(TerrainVertex, y)));
+        Gl::BindBuffer(Gl::ELEMENT_ARRAY_BUFFER, mQuadIndexBuffer);
+    }
+
+    mTerrainUpload.resize(count);
+    for (unsigned int index = 0; index < count; ++index)
+    {
+        auto& vertex = mTerrainUpload[index];
+        memcpy(vertex.compact, buffer.mVertices + index * compactStride, compactStride);
+        vertex.y = static_cast<short>(y);
+        vertex.z = static_cast<short>(z);
+    }
+    Gl::BindBuffer(Gl::ARRAY_BUFFER, page->buffer);
+    Gl::BufferSubData(Gl::ARRAY_BUFFER, first * sizeof(TerrainVertex), count * sizeof(TerrainVertex),
+                      mTerrainUpload.data());
+    buffer.mTerrainPage = page;
+    buffer.mTerrainFirstVertex = first;
+    free(buffer.mVertices);
+    buffer.mVertices = nullptr;
+    return true;
+}
+
+void Renderer::Device::ReleaseTerrain(TerrainPage* page, unsigned int first, unsigned int count)
+{
+    auto next = page->freeRanges.lower_bound(first);
+    if (next != page->freeRanges.begin())
+    {
+        const auto previous = std::prev(next);
+        if (previous->first + previous->second == first)
+        {
+            first = previous->first;
+            count += previous->second;
+            page->freeRanges.erase(previous);
+        }
+    }
+    if (next != page->freeRanges.end() && first + count == next->first)
+    {
+        count += next->second;
+        page->freeRanges.erase(next);
+    }
+    if (count == page->capacity && mTerrainPages.size() > 1)
+    {
+        QueueBufferDelete(page->buffer, page->vertexArray);
+        for (auto entry = mTerrainPages.begin(); entry != mTerrainPages.end(); ++entry)
+        {
+            if (&*entry == page)
+            {
+                mTerrainPages.erase(entry);
+                return;
+            }
+        }
+    }
+    page->freeRanges.emplace(first, count);
+}
+
+void Renderer::Device::DrawTerrain(Renderer& renderer, Context& context, const CommandBuffer& buffer)
+{
+    if (!mTerrainDrawPrepared)
+    {
+        context.mLastQuadUniform[2] = 0;
+        context.mLastQuadUniform[3] = 0;
+        if (!PrepareDraw(renderer, context, true))
+            return;
+        mTerrainDrawPrepared = mBatchTerrain;
+    }
+
+    // Only consecutive meshes from the same page share a call, preserving the pass's draw order.
+    if (mPendingTerrainPage != buffer.mTerrainPage)
+    {
+        FlushTerrain();
+        mPendingTerrainPage = buffer.mTerrainPage;
+    }
+    const unsigned int count = buffer.mVerticesUsed / VERTEX_STRIDES[C4JRender::eVertexType_Terrain];
+    mTerrainStarts.push_back(static_cast<GLint>(buffer.mTerrainFirstVertex));
+    mTerrainCounts.push_back(static_cast<GLsizei>(count / 4 * 6));
+    mTerrainIndices.push_back(nullptr);
+    ++mTerrainMeshes;
+    if (!mBatchTerrain)
+        FlushTerrain();
+}
+
+void Renderer::Device::FlushTerrain()
+{
+    if (mTerrainCounts.empty())
+        return;
+
+    EnsureQuadIndices(static_cast<unsigned int>(*std::max_element(mTerrainCounts.begin(), mTerrainCounts.end())) / 6);
+    BindVertexArray(mPendingTerrainPage->vertexArray);
+    mMultiDrawTerrain(Gl::TRIANGLES, mTerrainCounts.data(), Gl::UNSIGNED_INT, mTerrainIndices.data(),
+                      static_cast<GLsizei>(mTerrainCounts.size()), mTerrainStarts.data());
+    ++mTerrainDraws;
+    mTerrainCounts.clear();
+    mTerrainStarts.clear();
+    mTerrainIndices.clear();
+    mPendingTerrainPage = nullptr;
+}
+#endif
+
 void Renderer::Device::DrawStream(Renderer& renderer, Context& context, const void* vertices, unsigned int size,
                                   unsigned int stride, int layout, int primitiveType, unsigned int count)
 {
@@ -2942,6 +3172,15 @@ void Renderer::Present()
     mCurrentVertexShader = -1;
     ++mFrameCount;
 
+#if LCE_PLATFORM_SWITCH
+    if (mFrameCount % 300 == 0 && mDevice->mTerrainMeshes != 0)
+    {
+        LOG_INFO(sLog, "Terrain submission: %u meshes in %u calls over 300 frames", mDevice->mTerrainMeshes,
+                 mDevice->mTerrainDraws);
+        mDevice->mTerrainMeshes = 0;
+        mDevice->mTerrainDraws = 0;
+    }
+#endif
     context.mDynamicVertexOffset = 0;
 
     mCommandBufferVertsDrawnLastFrame = mCommandBufferVertsDrawn;
@@ -5200,6 +5439,21 @@ void Renderer::CBuffEnd()
     LeaveCriticalSection(&mCommandBufferMutex);
 }
 
+#if LCE_PLATFORM_SWITCH
+void Renderer::CBuffBeginTerrain()
+{
+    mDevice->mBatchTerrain = true;
+    mDevice->mTerrainDrawPrepared = false;
+}
+
+void Renderer::CBuffEndTerrain()
+{
+    mDevice->FlushTerrain();
+    mDevice->mBatchTerrain = false;
+    mDevice->mTerrainDrawPrepared = false;
+}
+#endif
+
 bool Renderer::CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask)
 {
     EnterCriticalSection(&mCommandBufferMutex);
@@ -5433,6 +5687,11 @@ Renderer::CommandBuffer::~CommandBuffer()
     Device* device = gRendererInstance->mDevice;
     if (device != NULL)
     {
+#if LCE_PLATFORM_SWITCH
+        if (mTerrainPage != nullptr)
+            device->ReleaseTerrain(mTerrainPage, mTerrainFirstVertex,
+                                   mVerticesUsed / VERTEX_STRIDES[C4JRender::eVertexType_Terrain]);
+#endif
         if (device->IsGlThread())
         {
             if (mVertexTexture != 0)
@@ -5514,6 +5773,24 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
 
     Renderer* renderer = gRendererInstance;
     Device* device = renderer->mDevice;
+#if LCE_PLATFORM_SWITCH
+    if (device != nullptr)
+    {
+        if (vertexType == C4JRender::eVertexType_Terrain && primitiveType == C4JRender::ePrimitiveType_Quads
+            && !mRecordState && (mTerrainPage != nullptr || device->UploadTerrain(*this)))
+        {
+            device->DrawTerrain(*renderer, context, *this);
+            renderer->mCommandBufferVertsDrawn += mVerticesUsed / VERTEX_STRIDES[C4JRender::eVertexType_Terrain];
+            mLastRenderedFrame = renderer->mFrameCount;
+            return;
+        }
+        if (device->mBatchTerrain)
+        {
+            device->FlushTerrain();
+            device->mTerrainDrawPrepared = false;
+        }
+    }
+#endif
     static thread_local std::vector<unsigned int> batchOffset;
     static thread_local std::vector<int> batchCount;
     batchOffset.clear();

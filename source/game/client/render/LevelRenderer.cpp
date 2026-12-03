@@ -1582,6 +1582,7 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
     int visibleCount = 0;
     setupCameraInsideAreas(camera);
     const bool restrictView = !mCameraInsideAreas.empty() && Minecraft::InMiniGame(eMiniGameId_Glide, true);
+    gRenderer->CBuffBeginTerrain();
     for (unsigned int index : mVisibleChunkIndices[userIndex])
     {
         ClipChunk* chunk = &mClipChunks[userIndex][index];
@@ -1597,6 +1598,7 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
             running = false;
         ++visibleCount;
     }
+    gRenderer->CBuffEndTerrain();
 #else
     ClipChunk* chunk = mClipChunks[userIndex].data;
     int visibleCount = 0;

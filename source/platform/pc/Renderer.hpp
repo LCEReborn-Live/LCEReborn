@@ -63,6 +63,10 @@ public:
     virtual int CBuffSize(int id);
     virtual void CBuffEnd();
     virtual bool CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask);
+#if LCE_PLATFORM_SWITCH
+    void CBuffBeginTerrain();
+    void CBuffEndTerrain();
+#endif
     virtual void CBuffTick();
     virtual void CBuffDeferredModeStart();
     virtual void CBuffDeferredModeEnd();

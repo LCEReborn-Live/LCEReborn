@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #if LCE_PLATFORM_SWITCH
 #include <chrono>
+#include <poll.h>
 #include <switch.h>
 #else
 #include <ifaddrs.h>
@@ -275,6 +276,24 @@ Address FromNative(const NativeAddress& address)
 
 bool WaitFor(NativeSocket socket, bool write, int timeoutMs)
 {
+#if LCE_PLATFORM_SWITCH
+    using namespace std::chrono;
+    const auto deadline = steady_clock::now() + milliseconds(timeoutMs);
+    // Keep the BSD service free for other sockets while waiting for readiness.
+    pollfd descriptor{socket, static_cast<short>(write ? POLLOUT : POLLIN), 0};
+    for (;;)
+    {
+        const int ready = poll(&descriptor, 1, 0);
+        if (ready > 0)
+            return (descriptor.revents & POLLNVAL) == 0;
+        if (ready < 0 && errno != EINTR)
+            return false;
+        const auto remaining = duration_cast<nanoseconds>(deadline - steady_clock::now());
+        if (remaining <= nanoseconds::zero())
+            return false;
+        svcSleepThread(remaining < milliseconds(4) ? remaining.count() : 4000000);
+    }
+#else
     fd_set set;
     FD_ZERO(&set);
     FD_SET(socket, &set);
@@ -286,6 +305,7 @@ bool WaitFor(NativeSocket socket, bool write, int timeoutMs)
     timeout.tv_usec = (timeoutMs % 1000) * 1000;
     int ready = select((int)socket + 1, write ? 0 : &set, write ? &set : 0, &errors, &timeout);
     return ready > 0;
+#endif
 }
 
 int SendNative(NativeSocket socket, const void* data, int size)
@@ -491,14 +511,7 @@ void Startup()
     gStarted = WSAStartup(MAKEWORD(2, 2), &data) == 0;
     gConnected = gStarted;
 #elif LCE_PLATFORM_SWITCH
-    SocketInitConfig config = *socketGetDefaultInitConfig();
-    // Accept and receive waits hold BSD sessions. Keep sessions available
-    // for sends while the listener, discovery and game links are polling.
-    config.num_bsd_sessions = 12;
-    Result result = socketInitialize(&config);
-    if (R_FAILED(result))
-        result = socketInitializeDefault();
-    gStarted = R_SUCCEEDED(result);
+    gStarted = R_SUCCEEDED(socketInitializeDefault());
     gConnected = gStarted;
 #else
     gStarted = true;

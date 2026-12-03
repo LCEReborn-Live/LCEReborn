@@ -25,7 +25,9 @@ const Logger sLog("Window");
 SDL_Window* sWindow = NULL;
 SDL_GLContext sContext = NULL;
 bool sShown = false;
+#if !LCE_PLATFORM_SWITCH
 bool sFullscreen = false;
+#endif
 bool sVSync = true;
 PcDropHandler sDropHandler = NULL;
 void* sDropContext = NULL;
@@ -67,10 +69,12 @@ void LoadDisplaySettings()
         int setting = 0;
         if (!(name >> key) || !(value >> setting))
             continue;
-        if (key == "Fullscreen")
-            sFullscreen = setting != 0;
-        else if (key == "VSync")
+        if (key == "VSync")
             sVSync = setting != 0;
+#if !LCE_PLATFORM_SWITCH
+        else if (key == "Fullscreen")
+            sFullscreen = setting != 0;
+#endif
     }
 }
 
@@ -82,7 +86,9 @@ void SaveDisplaySettings()
         LOG_WARN(sLog, "Display settings could not be written to %s", DisplaySettingsPath().c_str());
         return;
     }
+#if !LCE_PLATFORM_SWITCH
     file << "Fullscreen = " << (sFullscreen ? 1 : 0) << "\n";
+#endif
     file << "VSync = " << (sVSync ? 1 : 0) << "\n";
 }
 
@@ -92,6 +98,7 @@ void ApplyVSync()
         LOG_WARN(sLog, "SDL_GL_SetSwapInterval failed: %s", SDL_GetError());
 }
 
+#if !LCE_PLATFORM_SWITCH
 bool IsFullscreenToggle(const SDL_Event& event)
 {
     if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP)
@@ -101,6 +108,7 @@ bool IsFullscreenToggle(const SDL_Event& event)
     return (event.key.scancode == SDL_SCANCODE_RETURN || event.key.scancode == SDL_SCANCODE_KP_ENTER)
            && (event.key.mod & SDL_KMOD_ALT) != 0;
 }
+#endif
 
 void SetWindowIcon()
 {
@@ -184,11 +192,13 @@ bool PcWindowCreate(int width, int height)
     SDL_GL_MakeCurrent(sWindow, sContext);
     LoadDisplaySettings();
     ApplyVSync();
+#if !LCE_PLATFORM_SWITCH
     if (sFullscreen && !SDL_SetWindowFullscreen(sWindow, true))
     {
         LOG_WARN(sLog, "SDL_SetWindowFullscreen failed: %s", SDL_GetError());
         sFullscreen = false;
     }
+#endif
     sShown = false;
 #if LCE_PLATFORM_SWITCH
     SwitchLogStartupStage("SDL window and OpenGL context ready");
@@ -266,12 +276,14 @@ void PcPumpEvents()
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             PcRequestExit();
             break;
+#if !LCE_PLATFORM_SWITCH
         case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
             sFullscreen = true;
             break;
         case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
             sFullscreen = false;
             break;
+#endif
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             if (g_pInput != NULL)
             {
@@ -290,17 +302,20 @@ void PcPumpEvents()
             break;
         }
 
+#if !LCE_PLATFORM_SWITCH
         if (IsFullscreenToggle(event))
         {
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
                 PcWindowSetFullscreen(!sFullscreen);
             continue;
         }
+#endif
 
         PcInputHandleEvent(event);
     }
 }
 
+#if !LCE_PLATFORM_SWITCH
 bool PcWindowIsFullscreen()
 {
     return sFullscreen;
@@ -318,6 +333,7 @@ void PcWindowSetFullscreen(bool fullscreen)
     sFullscreen = fullscreen;
     SaveDisplaySettings();
 }
+#endif
 
 bool PcWindowIsVSync()
 {

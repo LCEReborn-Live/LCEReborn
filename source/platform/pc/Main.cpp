@@ -29,7 +29,9 @@
 #include "game/item/FireworksRecipe.hpp"
 #include "game/client/render/Textures.hpp"
 #include "game/client/audio/SoundEngine.hpp"
+#if !LCE_PLATFORM_SWITCH
 #include "platform/pc/shaderpack/ShaderPackManager.hpp"
+#endif
 #include "game/core/LeaderboardManager.hpp"
 #include "game/client/render/Renderer.hpp"
 #include "game/core/CriticalSection.hpp"
@@ -225,7 +227,9 @@ int main(int argc, char** argv)
     WiiULiveSignIn::RestoreSavedSession();
 #endif
     gStorage->ReadFromProfile(0, 0);
+#if !LCE_PLATFORM_SWITCH
     ShaderPackManager::Get().Initialise();
+#endif
 
     float timingColour = 0.0f;
 #if !LCE_PLATFORM_SWITCH

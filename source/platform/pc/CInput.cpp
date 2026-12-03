@@ -1830,11 +1830,18 @@ int CInput::PromptJoypad(int pad)
 
 bool CInput::UseKeyboardPrompts(int pad)
 {
+#if LCE_PLATFORM_SWITCH
+    return false;
+#else
     return PromptJoypad(pad) == kKeyboardJoypad;
+#endif
 }
 
 int CInput::PadFamily(int joypad)
 {
+#if LCE_PLATFORM_SWITCH
+    return EPcPadFamily_Nintendo;
+#else
     SDL_Gamepad* gamepad = joypad > 0 && joypad < JOYPAD_COUNT ? joypads[joypad].gamepad : 0;
     switch (gamepad != 0 ? SDL_GetGamepadType(gamepad) : SDL_GAMEPAD_TYPE_UNKNOWN)
     {
@@ -1855,6 +1862,7 @@ int CInput::PadFamily(int joypad)
     default:
         return EPcPadFamily_Generic;
     }
+#endif
 }
 
 int CInput::PadElement(int joypad, unsigned int button)
@@ -1889,6 +1897,22 @@ int CInput::PadElement(int joypad, unsigned int button)
         }
     }
 
+#if LCE_PLATFORM_SWITCH
+    // SDL's Switch driver maps the face buttons by position.
+    switch (button)
+    {
+    case EPcButton_Face1:
+        return EPcPadElement_FaceA;
+    case EPcButton_Face2:
+        return EPcPadElement_FaceB;
+    case EPcButton_Face3:
+        return EPcPadElement_FaceY;
+    case EPcButton_Face4:
+        return EPcPadElement_FaceX;
+    default:
+        return -1;
+    }
+#else
     int family = PadFamily(joypad);
     SDL_Gamepad* gamepad = joypad > 0 && joypad < JOYPAD_COUNT ? joypads[joypad].gamepad : 0;
     SDL_GamepadButtonLabel label = SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
@@ -1942,6 +1966,7 @@ int CInput::PadElement(int joypad, unsigned int button)
     default:
         return -1;
     }
+#endif
 }
 
 bool CInput::IsJoyCon(int pad)
@@ -1957,10 +1982,9 @@ bool CInput::IsJoyCon(int pad)
 
 int CInput::GetPromptStyle(int pad)
 {
-    int joypad = PromptJoypad(pad);
-    if (joypad != kKeyboardJoypad)
+    if (!UseKeyboardPrompts(pad))
     {
-        return EPromptStyle_Gamepad + PadFamily(joypad);
+        return EPromptStyle_Gamepad + PadFamily(PromptJoypad(pad));
     }
     return menuDrawsPointer ? EPromptStyle_Pointer : EPromptStyle_Keyboard;
 }
@@ -1969,9 +1993,9 @@ int CInput::GetPromptImages(int pad, const int* actions, int actionCount, unsign
                             int maxImages)
 {
     int count = 0;
-    int joypad = PromptJoypad(pad);
-    if (joypad != kKeyboardJoypad)
+    if (!UseKeyboardPrompts(pad))
     {
+        int joypad = PromptJoypad(pad);
         EPcPadFamily family = static_cast<EPcPadFamily>(PadFamily(joypad));
         unsigned int handled = 0;
         for (int bit = 0; bit < 32 && count < maxImages; ++bit)

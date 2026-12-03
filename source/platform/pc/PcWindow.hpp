@@ -13,8 +13,10 @@ bool PcWindowIsMinimized();
 void PcWindowGetDrawableSize(int* width, int* height);
 void* PcWindowGetProcAddress(const char* name);
 void PcPumpEvents();
+#if !LCE_PLATFORM_SWITCH
 bool PcWindowIsFullscreen();
 void PcWindowSetFullscreen(bool fullscreen);
+#endif
 bool PcWindowIsVSync();
 void PcWindowSetVSync(bool enabled);
 SDL_Window* PcWindowHandle();

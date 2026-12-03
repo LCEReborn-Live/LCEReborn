@@ -99,7 +99,7 @@ Link::~Link()
         delete m_writer;
     }
     m_socket.Close();
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_peakQueuedFrames != 0)
         NET_LOG_INFO("Link %u peak pending: %u frames, %u bytes, queue=%lldms socket=%lldms", m_systemId,
                       static_cast<unsigned int>(m_peakQueuedFrames), static_cast<unsigned int>(m_peakQueuedBytes),

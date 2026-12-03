@@ -186,7 +186,7 @@ list(FILTER LCE_PLATFORM_SOURCES EXCLUDE REGEX "/platform/pc/audio/")
 # Each program's entry point: the game's Main.cpp and the dedicated server's ServerMain.cpp.
 list(FILTER LCE_PLATFORM_SOURCES EXCLUDE REGEX "/platform/pc/(Server)?Main\\.cpp$")
 if(NINTENDO_SWITCH)
-  list(FILTER LCE_PLATFORM_SOURCES EXCLUDE REGEX "/platform/pc/(PcCrashReport|PcDiscord|PcServer|PcStopSignals)\\.cpp$")
+  list(FILTER LCE_PLATFORM_SOURCES EXCLUDE REGEX "/platform/pc/(PcCrashReport|PcDiscord|PcServer|PcShaderMenu|PcStopSignals)\\.cpp$")
   list(APPEND LCE_PLATFORM_SOURCES
     "${LCE_SOURCE}/platform/switch/SwitchRuntime.cpp"
     "${LCE_SOURCE}/platform/switch/SwitchDesktopServices.cpp"

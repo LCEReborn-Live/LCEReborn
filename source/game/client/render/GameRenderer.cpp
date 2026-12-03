@@ -477,9 +477,10 @@ int GameRenderer::runUpdate(void*)
         const auto batchStart = System::processTimeInNanoSecs();
 #endif
         int passCount = 0;
+        int updated;
         do
         {
-            const int updated = minecraft->mLevelRenderer->updateDirtyChunks(dirtyChunkBuffer);
+            updated = minecraft->mLevelRenderer->updateDirtyChunks(dirtyChunkBuffer);
             LevelRenderer::sChunkUpdates += static_cast<unsigned int>(updated);
             ++passCount;
             if (updated == 0)
@@ -543,6 +544,10 @@ int GameRenderer::runUpdate(void*)
         IntCache::Reset();
 
         sRenderUpdateEvents->Set(1);
+#if LCE_PLATFORM_SWITCH
+        if (updated == 0)
+            C4JThread::Sleep(1);
+#endif
     }
 
     ShutdownManager::HasFinished(ShutdownManager::eThreadId_RenderUpdate);
@@ -3051,7 +3056,7 @@ void GameRenderer::renderEyePass(int eyeIndex, float partialTick, long long, boo
 
     Camera::prepare(mMinecraft->mPlayer, getCameraThirdPerson() == 2);
 
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     const bool shaderPass = eyeIndex == 2 && ShaderPackBridge::BeginWorld(this, partialTick);
     if (shaderPass)
         ShaderPackBridge::RenderShadows(levelRenderer, partialTick);
@@ -3150,7 +3155,7 @@ void GameRenderer::renderEyePass(int eyeIndex, float partialTick, long long, boo
     }
 
     InfoBarManager::StartTimingCategory(InfoBarManager::eTimingCagegory_TerrainTransparent);
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (shaderPass)
     {
         GlStateManager::matrixMode(1);
@@ -3262,7 +3267,7 @@ void GameRenderer::renderEyePass(int eyeIndex, float partialTick, long long, boo
 #endif
     renderSnowAndRain(partialTick);
     GlStateManager::disableFog();
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (shaderPass)
     {
         ShaderPackBridge::EndWorld();

@@ -22,10 +22,12 @@ int UIMoreOptionsPage::SettingsPlayer(UIScene_CustomMenu& menu)
 
 void UIMoreOptionsPage::Build(UIScene_CustomMenu& menu)
 {
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     menu.AddCheckbox(eItem_Fullscreen, L"Fullscreen", PcWindowIsFullscreen(),
                      L"Fills the whole screen with the game. Turn it off to play in a window you can move and resize. "
                      L"F11 switches between the two at any time.");
+#endif
+#if LCE_PLATFORM_PC
     menu.AddCheckbox(eItem_VSync, L"V-Sync", PcWindowIsVSync(),
                      L"Matches the frame rate to your display's refresh rate, which stops screen tearing. "
                      L"Turn it off for the lowest input delay.");
@@ -60,9 +62,12 @@ void UIMoreOptionsPage::Build(UIScene_CustomMenu& menu)
                    L"builds chunks more slowly. The original game blends 3x3.");
     menu.AddButton(eItem_DebugOverlay, L"Debug Overlay",
                    L"Choose what the debug overlay shows down the left of the screen: each line is always shown, "
-                   L"shown while it is open, or off. F3 opens it on a keyboard, and both sticks pressed together "
-                   L"on a controller.");
-#if LCE_PLATFORM_PC
+                   L"shown while it is open, or off. Press both sticks to open it."
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                   L" On a keyboard, press F3."
+#endif
+    );
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     menu.AddButton(eItem_Shaders, L"Shaders",
                    L"Choose a shader pack and change its settings. Shader packs made for OptiFine and Iris are "
                    L"supported; put them in the shaderpacks folder.");
@@ -74,7 +79,7 @@ void UIMoreOptionsPage::OnPress(UIScene_CustomMenu& menu, int id)
     if (id == eItem_DebugOverlay)
         gConsoleUIController.NavigateToScene(menu.GetPlayer(), EUIScene_DebugOverlayMenu, NULL, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     if (id == eItem_Shaders)
         gConsoleUIController.NavigateToScene(menu.GetPlayer(), EUIScene_ShaderMenu, NULL, EUILayer_Scene,
                                              EUIGroup_PlayerDefault);
@@ -85,10 +90,12 @@ void UIMoreOptionsPage::OnToggle(UIScene_CustomMenu&, int id, bool checked)
 {
     switch (id)
     {
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     case eItem_Fullscreen:
         PcWindowSetFullscreen(checked);
         break;
+#endif
+#if LCE_PLATFORM_PC
     case eItem_VSync:
         PcWindowSetVSync(checked);
         break;

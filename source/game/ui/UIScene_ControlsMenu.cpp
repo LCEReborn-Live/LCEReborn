@@ -767,7 +767,7 @@ void UIScene_ControlsMenu::ClearMapping(int player, EControl control)
 
 bool UIScene_ControlsMenu::UsesKeyboard(int player)
 {
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     return g_pInput->UsesKeyboard(player);
 #else
     return false;

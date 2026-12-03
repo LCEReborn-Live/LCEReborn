@@ -43,11 +43,21 @@ jobs:
           python -u tools/tests/test_partial_update.py --build build/update-pc --out build/update-check --inno $inno 2>&1 |
             Tee-Object -FilePath build/partial-update-check.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile the Windows installer with test payload
+        shell: pwsh
+        run: |
+          $inno = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $inno) { $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe' }
+          Copy-Item -LiteralPath build/update-check/1.4.2 -Destination build/installer-files -Recurse
+          $output = (Resolve-Path build/update-check).Path
+          & $inno /Qp /DAppVersion=1.4.2 "/O$output" tools/installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-partial-update-test
           path: |
             build/update-check/packages/
+            build/update-check/LCEReborn-Live-Installer-1.4.2.exe
             build/partial-update-check.log
           if-no-files-found: warn

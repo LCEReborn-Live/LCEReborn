@@ -20,7 +20,16 @@ ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2/fast
 SolidCompression=yes
+#if Ver >= EncodeVer(6,6,0)
+WizardStyle=modern dynamic
+#else
 WizardStyle=modern
+#endif
+DisableWelcomePage=no
+#if Ver >= EncodeVer(6,5,2)
+WizardImageFile=..\resources\launcher\setup-side.png
+WizardSmallImageFile=..\resources\launcher\icon.png
+#endif
 UninstallDisplayIcon={app}\LCERebornLauncher.exe
 
 [Tasks]

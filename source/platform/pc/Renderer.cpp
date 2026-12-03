@@ -564,6 +564,10 @@ struct TerrainPage
     GLuint vertexArray = 0;
     unsigned int capacity = 0;
     std::map<unsigned int, unsigned int> freeRanges;
+    std::vector<GLsizei> drawCounts;
+    std::vector<GLint> drawStarts;
+    std::vector<const void*> drawIndices;
+    unsigned int maxQuads = 0;
 };
 }
 #endif
@@ -811,10 +815,9 @@ public:
     std::list<TerrainPage> mTerrainPages;
     std::vector<TerrainVertex> mTerrainUpload;
     TerrainPage* mPendingTerrainPage = nullptr;
-    std::vector<GLsizei> mTerrainCounts;
-    std::vector<GLint> mTerrainStarts;
-    std::vector<const void*> mTerrainIndices;
+    std::vector<TerrainPage*> mTerrainDrawPages;
     bool mBatchTerrain = false;
+    bool mGroupTerrainPages = false;
     bool mTerrainDrawPrepared = false;
     unsigned int mTerrainDraws = 0;
     unsigned int mTerrainMeshes = 0;
@@ -2254,16 +2257,17 @@ void Renderer::Device::DrawTerrain(Renderer& renderer, Context& context, const C
         mTerrainDrawPrepared = mBatchTerrain;
     }
 
-    // Only consecutive meshes from the same page share a call, preserving the pass's draw order.
-    if (mPendingTerrainPage != buffer.mTerrainPage)
-    {
+    TerrainPage& page = *buffer.mTerrainPage;
+    if (!mGroupTerrainPages && mPendingTerrainPage != nullptr && mPendingTerrainPage != &page)
         FlushTerrain();
-        mPendingTerrainPage = buffer.mTerrainPage;
-    }
-    const unsigned int count = buffer.mVerticesUsed / VERTEX_STRIDES[C4JRender::eVertexType_Terrain];
-    mTerrainStarts.push_back(static_cast<GLint>(buffer.mTerrainFirstVertex));
-    mTerrainCounts.push_back(static_cast<GLsizei>(count / 4 * 6));
-    mTerrainIndices.push_back(nullptr);
+    if (page.drawCounts.empty())
+        mTerrainDrawPages.push_back(&page);
+    mPendingTerrainPage = &page;
+    const unsigned int quads = buffer.mVerticesUsed / (4 * VERTEX_STRIDES[C4JRender::eVertexType_Terrain]);
+    page.drawStarts.push_back(static_cast<GLint>(buffer.mTerrainFirstVertex));
+    page.drawCounts.push_back(static_cast<GLsizei>(quads * 6));
+    page.drawIndices.push_back(nullptr);
+    page.maxQuads = std::max(page.maxQuads, quads);
     ++mTerrainMeshes;
     if (!mBatchTerrain)
         FlushTerrain();
@@ -2271,17 +2275,19 @@ void Renderer::Device::DrawTerrain(Renderer& renderer, Context& context, const C
 
 void Renderer::Device::FlushTerrain()
 {
-    if (mTerrainCounts.empty())
-        return;
-
-    EnsureQuadIndices(static_cast<unsigned int>(*std::max_element(mTerrainCounts.begin(), mTerrainCounts.end())) / 6);
-    BindVertexArray(mPendingTerrainPage->vertexArray);
-    mMultiDrawTerrain(Gl::TRIANGLES, mTerrainCounts.data(), Gl::UNSIGNED_INT, mTerrainIndices.data(),
-                      static_cast<GLsizei>(mTerrainCounts.size()), mTerrainStarts.data());
-    ++mTerrainDraws;
-    mTerrainCounts.clear();
-    mTerrainStarts.clear();
-    mTerrainIndices.clear();
+    for (TerrainPage* page : mTerrainDrawPages)
+    {
+        EnsureQuadIndices(page->maxQuads);
+        BindVertexArray(page->vertexArray);
+        mMultiDrawTerrain(Gl::TRIANGLES, page->drawCounts.data(), Gl::UNSIGNED_INT, page->drawIndices.data(),
+                          static_cast<GLsizei>(page->drawCounts.size()), page->drawStarts.data());
+        ++mTerrainDraws;
+        page->drawCounts.clear();
+        page->drawStarts.clear();
+        page->drawIndices.clear();
+        page->maxQuads = 0;
+    }
+    mTerrainDrawPages.clear();
     mPendingTerrainPage = nullptr;
 }
 #endif
@@ -5443,6 +5449,9 @@ void Renderer::CBuffEnd()
 void Renderer::CBuffBeginTerrain()
 {
     mDevice->mBatchTerrain = true;
+    // Standard alpha blending needs the original submission order, including the water passes.
+    mDevice->mGroupTerrainPages = !getContext().mGpu.mBlendEnable
+                                  || mDevice->mTarget == RenderTarget_OrderIndependentAlpha;
     mDevice->mTerrainDrawPrepared = false;
 }
 
@@ -5450,6 +5459,7 @@ void Renderer::CBuffEndTerrain()
 {
     mDevice->FlushTerrain();
     mDevice->mBatchTerrain = false;
+    mDevice->mGroupTerrainPages = false;
     mDevice->mTerrainDrawPrepared = false;
 }
 #endif

@@ -27,6 +27,8 @@ WizardStyle=modern
 #endif
 DisableWelcomePage=no
 #if Ver >= EncodeVer(6,5,2)
+; Mount Rainier from the North, NPS/C. Meleedy. Public domain.
+; https://npgallery.nps.gov/AssetDetail/a43ca0e1-9a02-4c05-85b9-e877c1afcca8
 WizardImageFile=..\resources\launcher\setup-side.png
 WizardSmallImageFile=..\resources\launcher\icon.png
 #endif

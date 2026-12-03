@@ -296,9 +296,9 @@ void BufferBuilder::tex2(int brightness)
 
 void BufferBuilder::normal(float x, float y, float z)
 {
-    unsigned char normalX = (unsigned char)(x * 127.0f);
-    unsigned char normalY = (unsigned char)(y * 127.0f);
-    unsigned char normalZ = (unsigned char)(z * 127.0f);
+    const int normalX = static_cast<int>(x * 127.0f) & 0xff;
+    const int normalY = static_cast<int>(y * 127.0f) & 0xff;
+    const int normalZ = static_cast<int>(z * 127.0f) & 0xff;
 
     mHasNormal = true;
     mNormal = normalX | (normalY << 8) | (normalZ << 16);

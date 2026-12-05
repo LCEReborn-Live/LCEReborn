@@ -2633,9 +2633,10 @@ void Minecraft::run_middle()
                 bool pressed = g_pInput->ButtonPressed(pad, 0xff, 0);
                 if (!locked && connected && pressed)
                 {
-                    if (!gConsoleUIController.PressStartPlaying(freeSlot))
+                    if (!gConsoleUIController.PressStartPlaying(freeSlot)
+                        || !g_pInput->ButtonPressed(pad, EControllerActions_Pause, 0))
                     {
-                        gConsoleUIController.ShowPressStart(freeSlot);
+                        gConsoleUIController.ShowPressStart(freeSlot, pad);
                     }
                     else if (!gApp.IsDrcPreventingSplitscreen()
                              && g_pInput->ButtonPressed(pad, EControllerActions_Pause, 0))

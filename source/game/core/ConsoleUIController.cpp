@@ -379,6 +379,8 @@ constexpr int kNintendoSkinSlot = 9;
 constexpr int kNintendoSkinIndex = -2;
 constexpr int kPs3SkinSlot = 11;
 constexpr int kPs3SkinIndex = -3;
+constexpr int kPs3PromptSkinSlot = 12;
+constexpr int kPs3PromptSkinIndex = -4;
 
 intptr_t loadControllerSkin(const char* name, int fileIndex)
 {
@@ -419,6 +421,11 @@ fuiFile* ConsoleUIController::getPs3ControllerSkin()
 {
     return reinterpret_cast<fuiFile*>(m_skinScenes[kPs3SkinSlot]);
 }
+
+fuiFile* ConsoleUIController::getPs3PromptSkin()
+{
+    return reinterpret_cast<fuiFile*>(m_skinScenes[kPs3PromptSkinSlot]);
+}
 #endif
 
 void ConsoleUIController::loadSkins()
@@ -444,6 +451,7 @@ void ConsoleUIController::loadSkins()
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     m_skinScenes[kNintendoSkinSlot] = loadControllerSkin("switch-signin.fui", kNintendoSkinIndex);
     m_skinScenes[kPs3SkinSlot] = loadControllerSkin("ps3-signin.fui", kPs3SkinIndex);
+    m_skinScenes[kPs3PromptSkinSlot] = loadControllerSkin("skinPS3.fui", kPs3PromptSkinIndex);
 #endif
 }
 
@@ -1479,12 +1487,19 @@ bool ConsoleUIController::PressStartPlaying(unsigned int playerId)
 
 void ConsoleUIController::ShowPressStart(unsigned int playerId)
 {
+    ShowPressStart(playerId, -1);
+}
+
+void ConsoleUIController::ShowPressStart(unsigned int playerId, int inputPad)
+{
+    if (m_rawPadMenus != 0)
+        return;
     unsigned int mask = 1 << playerId;
     if ((m_pressStartBlocked & mask) == 0 && gStorage->GetSaveState() != C4JStorage::ESaveGame_SaveIncompleteWaiting)
     {
         m_pressStartPlaying |= mask;
         if (m_groups[EUIGroup_Fullscreen]->getPressStartToPlay() != 0)
-            m_groups[EUIGroup_Fullscreen]->getPressStartToPlay()->showPressStart((int)playerId, true);
+            m_groups[EUIGroup_Fullscreen]->getPressStartToPlay()->showPressStart((int)playerId, true, inputPad);
     }
 }
 
@@ -2174,7 +2189,10 @@ void ConsoleUIController::SetRawPadMenuOpen(int pad, bool open)
     if (pad < 4 || pad >= 9)
         return;
     if (open)
+    {
         m_rawPadMenus |= 1u << pad;
+        HidePressStart();
+    }
     else
         m_rawPadMenus &= ~(1u << pad);
 }

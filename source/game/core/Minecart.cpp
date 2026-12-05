@@ -389,7 +389,7 @@ void Minecart::tick()
                 if (mLerpOnRails)
                 {
                     if (Vec3* onRail = getRailLerpPosition(Vec3(mX, mY, mZ), Vec3(mLerpX, mLerpY, mLerpZ),
-                                                          1.0 / mLerpSteps))
+                                                          1.0 / mLerpSteps, true))
                     {
                         x = onRail->x;
                         y = onRail->y;
@@ -872,7 +872,7 @@ Vec3* Minecart::getRenderRailPosition(double fraction) const
     return mLerpOnRails ? getRailLerpPosition(Vec3(mXOld, mYOld, mZOld), Vec3(mX, mY, mZ), fraction) : nullptr;
 }
 
-Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction) const
+Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction, bool followMotion) const
 {
     // A normal position update covers only a few rails. Do not follow a long detour
     // when a cart leaves the track or an update crosses a gap.
@@ -940,6 +940,7 @@ Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fra
 
     Vec3 best;
     double bestLength = maxDistance;
+    bool bestFollowsMotion = false;
     bool found = false;
     for (int direction = 0; direction < 2; ++direction)
     {
@@ -953,7 +954,7 @@ Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fra
             Vec3 boundary = current.ends[side];
             points[count] = boundary;
             length += boundary.distanceTo(&points[count - 1]);
-            if (length >= bestLength)
+            if (length >= (followMotion ? maxSegments : maxDistance))
                 break;
 
             const int* exit = EXITS[current.shape][side];
@@ -974,8 +975,16 @@ Vec3* Minecart::getRailLerpPosition(const Vec3& from, const Vec3& to, double fra
             {
                 points[count + 1] = last;
                 length += boundary.distanceTo(&last);
-                if (length >= bestLength)
+                const Vec3& exitPoint = neighbor.ends[1 - entrance];
+                const double arrivalMotion = (exitPoint.x - boundary.x) * mLerpXd
+                                           + (exitPoint.z - boundary.z) * mLerpZd;
+                // On a loop a delayed sample can be closer along the backwards arc.
+                const bool followsMotion = followMotion && arrivalMotion > 0.01;
+                if (length >= (followsMotion ? maxSegments : maxDistance)
+                    || (bestFollowsMotion && !followsMotion)
+                    || (bestFollowsMotion == followsMotion && length >= bestLength))
                     break;
+                bestFollowsMotion = followsMotion;
                 bestLength = length;
                 found = true;
                 double remaining = length * fraction;
@@ -1177,18 +1186,28 @@ void Minecart::lerpTo(double x, double y, double z, float yRot, float xRot, int 
     {
         y = Mth::ceil(y, 0.1);
     }
+    mLerpYRot = yRot;
+    mLerpXRot = xRot;
+    int interpolationSteps = steps + 2;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const Vec3 target(x, y, z);
+    mLerpOnRails = mLevel->mIsClientSide && !teleport && steps > 0
+        && getRailLerpPosition(Vec3(mX, mY, mZ), target, 0.0, true);
+    if (mLerpOnRails)
+        interpolationSteps = steps;
+    else if (mLevel->mIsClientSide && !teleport && mLerpSteps > 0 && steps > 0
+             && std::abs(mY - y) <= 0.25 && std::hypot(mX - x, mZ - z) <= 2.0
+             && !getPos(mX, mY, mZ)
+             && getRailLerpPosition(Vec3(mLerpX, mLerpY, mLerpZ), target, 1.0))
+    {
+        // After the track loads, repeated updates can otherwise keep the cart inside a bend.
+        interpolationSteps = 1;
+    }
+#endif
     mLerpX = x;
     mLerpY = y;
     mLerpZ = z;
-    mLerpYRot = yRot;
-    mLerpXRot = xRot;
-    mLerpSteps = steps + 2;
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    mLerpOnRails = mLevel->mIsClientSide && !teleport && steps > 0
-        && getRailLerpPosition(Vec3(mX, mY, mZ), Vec3(x, y, z), 0.0);
-    if (mLerpOnRails)
-        mLerpSteps = steps;
-#endif
+    mLerpSteps = interpolationSteps;
     mXd = mLerpXd;
     mYd = mLerpYd;
     mZd = mLerpZd;

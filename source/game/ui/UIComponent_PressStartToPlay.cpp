@@ -189,7 +189,7 @@ void UIComponent_PressStartToPlay::RefreshJoinText()
         int pad = m_playerId;
 #if LCE_PLATFORM_PC
         // A free local-player slot is not the device asking to join.
-        pad = g_pInput->LastInputPad();
+        pad = m_joinPad >= 0 ? m_joinPad : g_pInput->LastInputPad();
         if (g_pInput->IsPadLocked(pad) || !g_pInput->IsPadConnected(pad))
             for (int candidate = 4; candidate < 9; ++candidate)
                 if (!g_pInput->IsPadLocked(candidate) && g_pInput->IsPadConnected(candidate))
@@ -208,10 +208,12 @@ void UIComponent_PressStartToPlay::RefreshJoinText()
     }
 }
 
-void UIComponent_PressStartToPlay::showPressStart(int player, bool show)
+void UIComponent_PressStartToPlay::showPressStart(int player, bool show, int inputPad)
 {
     if (gConsoleUIController.IsSceneInStack(0xff, EUIScene_MessageBox))
         return;
+    if (show)
+        m_joinPad = inputPad;
     m_showPressStart[player] = show;
     if (!gConsoleUIController.IsExpectingOrReloadingSkin() && hasMovie())
     {

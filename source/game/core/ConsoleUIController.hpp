@@ -135,6 +135,7 @@ public:
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     fuiFile* getPlayStationControllerSkin();
     fuiFile* getPs3ControllerSkin();
+    fuiFile* getPs3PromptSkin();
     fuiFile* getNintendoControllerSkin();
 #endif
     void getRenderDimensions(C4JRender::eViewportType viewport, int& width, int& height);
@@ -223,6 +224,7 @@ public:
     virtual void ShowSavingMessage(unsigned int playerId, C4JStorage::ESavingMessage message);
     virtual bool PressStartPlaying(unsigned int playerId);
     virtual void ShowPressStart(unsigned int playerId);
+    void ShowPressStart(unsigned int playerId, int inputPad);
     virtual void ShowChestRefillAnimation(bool show);
     virtual void SetWinUserIndex(unsigned int userIndex);
     virtual void ShowTimedSplash(unsigned int playerId, const std::wstring& text, unsigned int durationMs);
@@ -302,7 +304,7 @@ private:
     int m_touchX;
     int m_touchY;
     bool m_rebuildingTouchBoxes;
-    intptr_t m_skinScenes[12] = {};
+    intptr_t m_skinScenes[13] = {};
     bool m_menuDisplayed[4];
     bool m_menuDisplayPending[4];
     int m_menuDisplayDelay[4];

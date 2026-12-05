@@ -110,7 +110,11 @@ void EntityTracker::addEntity(boost::shared_ptr<Entity> entity)
     else if (eTYPE_DERIVED_FROM(EntityType::ITEM_ENTITY, entity->GetType()))
         addEntity(entity, mItemTrackingRange, 20, true);
     else if (eTYPE_DERIVED_FROM(EntityType::MINECART, entity->GetType()))
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        addEntity(entity, 80, 1, true);
+#else
         addEntity(entity, 80, 3, true);
+#endif
     else if (eTYPE_DERIVED_FROM(EntityType::BOAT, entity->GetType()))
         addEntity(entity, 80, 3, true);
     else if (eTYPE_DERIVED_FROM(EntityType::SQUID, entity->GetType()))

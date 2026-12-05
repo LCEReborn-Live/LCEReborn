@@ -4,6 +4,8 @@
 #include "worldgen_runtime_check.hpp"
 #include "game/core/Minecart.hpp"
 #include "game/entity/mob/EntityTracker.hpp"
+#include "game/entity/mob/TrackedEntity.hpp"
+#include "game/network/ClientboundAddEntityPacket.hpp"
 #include "game/world/block/RailBlock.hpp"
 
 inline int RunMinecartRailRegression()
@@ -22,7 +24,9 @@ inline int RunMinecartRailRegression()
     for (auto* world : {host, client})
     {
         static_cast<ServerChunkCache*>(world->getChunkSource())->create(x >> 4, z >> 4);
-        world->setBlock(BlockPos(x + 1, y, z + 1), Blocks::redstone_block->defaultBlockState(),
+        world->setBlock(BlockPos(x + 1, y - 1, z + 1), Blocks::stone->defaultBlockState(),
+                        Block::UPDATE_CLIENTS, false);
+        world->setBlock(BlockPos(x + 1, y, z + 1), Blocks::redstone_torch->getBlockState(5),
                         Block::UPDATE_CLIENTS, false);
         for (int dz = 0; dz < 3; ++dz)
         {
@@ -43,12 +47,20 @@ inline int RunMinecartRailRegression()
     const auto authoritative = Minecart::createMinecart(host, x + 1.5, y + 0.0625, z + 0.5, Minecart::Type::RIDEABLE);
     const auto replica = Minecart::createMinecart(client, x + 1.5, y + 0.0625, z + 0.5, Minecart::Type::RIDEABLE);
     authoritative->mXd = 0.4;
+    TrackedEntity tracker(authoritative, 80, 80, 3, true);
     int hostWithoutRail = 0, clientWithoutRail = 0, framesWithoutRail = 0;
     bool visited[2][2] = {};
     double maxSeparation = 0.0;
     for (int tick = 0; tick < 120; ++tick)
     {
         authoritative->tick();
+        if (tick == 0)
+        {
+            const auto spawn = boost::dynamic_pointer_cast<ClientboundAddEntityPacket>(tracker.getAddEntityPacket());
+            if (!spawn || tracker.mXp == static_cast<int>(EntityTracker::truncate(authoritative->mX))
+                || spawn->getX() != tracker.mXp || spawn->getY() != tracker.mYp || spawn->getZ() != tracker.mZp)
+                return 5;
+        }
         if (tick % 3 == 0)
         {
             const auto encode = [](double coord) { return static_cast<int>(EntityTracker::truncate(coord)) / 32.0; };
@@ -79,6 +91,22 @@ inline int RunMinecartRailRegression()
     if (hostWithoutRail || clientWithoutRail || framesWithoutRail ||
         !visited[0][0] || !visited[0][1] || !visited[1][0] || !visited[1][1])
         return 1;
+
+    // The nearest arc is backwards when the next update arrives past half a lap.
+    replica->setPos(x + 1.5, y + 0.0625, z + 0.5);
+    replica->lerpMotion(0.0, 0.0, -0.4);
+    replica->lerpTo(x + 0.5, y + 0.078125, z + 1.5, 0.0f, 0.0f, 3, false);
+    replica->tick();
+    if (replica->mX <= x + 1.5)
+        return 6;
+
+    const auto lateReplica = Minecart::createMinecart(client, x + 1.5, y + 0.0625, z + 1.5, Minecart::Type::RIDEABLE);
+    lateReplica->lerpTo(x + 1.5, y + 0.078125, z + 0.5, 0.0f, 0.0f, 3, false);
+    lateReplica->tick();
+    lateReplica->lerpTo(x + 2.5, y + 0.078125, z + 1.25, 0.0f, 0.0f, 3, false);
+    lateReplica->tick();
+    if (!lateReplica->getPos(lateReplica->mX, lateReplica->mY, lateReplica->mZ))
+        return 7;
 
     const BlockPos slope(4, y, 4);
     client->setBlock(slope.below(), Blocks::stone->defaultBlockState(), Block::UPDATE_CLIENTS, false);

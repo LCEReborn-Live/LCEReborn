@@ -38,7 +38,7 @@ public:
     void ShowChestRefillAnimation(bool show, int yOffset);
     void showPlayerDisplayName(bool show);
     void SetText(UIString text, bool multiLine);
-    void showPressStart(int player, bool show);
+    void showPressStart(int player, bool show, int inputPad = -1);
     void registerTexture(int achievement);
     void ShowAchievementToast(const Toast& toast);
     static int AvatarReturned(void* context, unsigned char* data, unsigned int size);
@@ -62,6 +62,7 @@ public:
 private:
     void RefreshJoinText();
     std::wstring m_joinText;
+    int m_joinPad = -1;
     void PollLiveSocial();
     long long m_nextLivePoll = 0;
     unsigned long long m_lastLiveNotification = 0;

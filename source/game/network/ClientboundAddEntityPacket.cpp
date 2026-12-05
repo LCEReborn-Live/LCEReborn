@@ -30,6 +30,13 @@ ClientboundAddEntityPacket::ClientboundAddEntityPacket(boost::shared_ptr<Entity>
                                                        int xRot, int xa, int ya, int za)
 {
     _init(entity, type, data, xa, ya, za, yRot, xRot);
+    if (type == MINECART)
+    {
+        // Subsequent movement packets are relative to the tracker position.
+        mX = xa;
+        mY = ya;
+        mZ = za;
+    }
 }
 
 ClientboundAddEntityPacket::ClientboundAddEntityPacket(boost::shared_ptr<Entity> entity, int type, int data,

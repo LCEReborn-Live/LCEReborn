@@ -11,6 +11,7 @@ enum EPcPadFamily
     EPcPadFamily_PlayStation5,
     EPcPadFamily_Nintendo,
     EPcPadFamily_Generic,
+    EPcPadFamily_Xbox360,
     EPcPadFamily_Count
 };
 

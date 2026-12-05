@@ -11,6 +11,12 @@
 #include <string>
 #include <vector>
 
+#if !LCE_PLATFORM_SWITCH
+#include "game/core/ConsoleUIController.hpp"
+#include "game/ui/fuiBitmap.hpp"
+#include "game/ui/fuiFile.hpp"
+#include "game/ui/fuiSymbol.hpp"
+#endif
 #include "platform/pc/KeyboardMouse.hpp"
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcPaths.hpp"
@@ -131,6 +137,38 @@ bool LoadImage(const std::string& name, Image* image)
     stbi_image_free(pixels);
     return true;
 }
+
+#if !LCE_PLATFORM_SWITCH
+bool LoadPs3Button(EPcPadElement element, Image* image)
+{
+    static const char* const symbols[] = {
+        "ActionBottom", "ActionRight", "ActionLeft", "ActionTop",
+        "ActionBottom", "ActionRight", "ActionLeft", "ActionTop",
+        "ShoulderL", "ShoulderR", "TriggerL", "TriggerR",
+        "LeftStick", "RightStick", "LeftStickButton", "RightStickButton",
+        "SystemStart", "SystemSelect", "DPadUp", "DPadDown", "DPadLeft", "DPadRight"
+    };
+    static_assert(sizeof(symbols) / sizeof(*symbols) == EPcPadElement_Count, "Missing PS3 prompt");
+
+    const auto* skin = gConsoleUIController.getPs3PromptSkin();
+    const auto* symbol = skin ? skin->findSymbol(symbols[element]) : nullptr;
+    if (!symbol || symbol->objectType != eFuiObjectType_Bitmap || symbol->objectIndex >= skin->header.bitmapCount)
+        return false;
+
+    const auto& bitmap = skin->bitmaps[symbol->objectIndex];
+    const auto imageBytes = skin->header.dataLength - (skin->imageData - skin->data);
+    if (bitmap.imageDataOffset > imageBytes || bitmap.imageDataSize > imageBytes - bitmap.imageDataOffset)
+        return false;
+
+    unsigned char* pixels = stbi_load_from_memory(skin->imageData + bitmap.imageDataOffset, bitmap.imageDataSize,
+                                                  &image->width, &image->height, nullptr, 4);
+    if (!pixels)
+        return false;
+    image->rgba.assign(pixels, pixels + image->width * image->height * 4);
+    stbi_image_free(pixels);
+    return true;
+}
+#endif
 
 bool LoadFont()
 {
@@ -437,7 +475,7 @@ PadButton DescribePadButton(EPcPadFamily family, EPcPadElement element)
     bool playStation = family == EPcPadFamily_PlayStation3 || family == EPcPadFamily_PlayStation4
                        || family == EPcPadFamily_PlayStation5;
     Colour face = playStation ? MakeColour(46, 46, 54) : MakeColour(60, 60, 60);
-    bool coloured = family == EPcPadFamily_Xbox;
+    bool coloured = family == EPcPadFamily_Xbox || family == EPcPadFamily_Xbox360;
     switch (element)
     {
     case EPcPadElement_FaceA:
@@ -475,7 +513,9 @@ PadButton DescribePadButton(EPcPadFamily family, EPcPadElement element)
     case EPcPadElement_Start:
         if (family == EPcPadFamily_Nintendo)
             return Button(EShape_Round, "", ESymbol_Plus, face, kPadLabel);
-        if (family == EPcPadFamily_PlayStation3)
+        if (family == EPcPadFamily_PlayStation4 || family == EPcPadFamily_PlayStation5)
+            return Button(EShape_Pill, "Options", ESymbol_None, face, kPadLabel);
+        if (family == EPcPadFamily_PlayStation3 || family == EPcPadFamily_Xbox360 || family == EPcPadFamily_Generic)
             return Button(EShape_Pill, "Start", ESymbol_None, face, kPadLabel);
         return Button(EShape_Pill, "", ESymbol_Menu, face, kPadLabel);
     case EPcPadElement_Back:
@@ -485,6 +525,8 @@ PadButton DescribePadButton(EPcPadFamily family, EPcPadElement element)
             return Button(EShape_Round, "", ESymbol_Minus, face, kPadLabel);
         case EPcPadFamily_PlayStation3:
             return Button(EShape_Pill, "Select", ESymbol_None, face, kPadLabel);
+        case EPcPadFamily_Xbox360:
+            return Button(EShape_Pill, "Back", ESymbol_None, face, kPadLabel);
         case EPcPadFamily_PlayStation4:
             return Button(EShape_Pill, "Share", ESymbol_None, face, kPadLabel);
         case EPcPadFamily_PlayStation5:
@@ -620,8 +662,16 @@ bool Compose(int art, Image* image)
     int pad = art - PC_PROMPT_ART_PAD_BASE;
     if (pad >= 0 && pad < EPcPadFamily_Count * EPcPadElement_Count)
     {
-        *image = ComposePadButton(static_cast<EPcPadFamily>(pad / EPcPadElement_Count),
-                                  static_cast<EPcPadElement>(pad % EPcPadElement_Count));
+        const auto family = static_cast<EPcPadFamily>(pad / EPcPadElement_Count);
+        const auto element = static_cast<EPcPadElement>(pad % EPcPadElement_Count);
+#if !LCE_PLATFORM_SWITCH
+        if (family == EPcPadFamily_PlayStation3 && LoadPs3Button(element, image))
+            return true;
+#endif
+        if (art == PcPadPromptArt(EPcPadFamily_PlayStation4, EPcPadElement_Start)
+            && LoadImage("ps4-options.png", image))
+            return true;
+        *image = ComposePadButton(family, element);
         return true;
     }
     return false;
@@ -653,7 +703,7 @@ int PcPadPromptArt(EPcPadFamily family, EPcPadElement element)
 std::string PcPromptArtText(int art)
 {
     if (art >= 0 && art < PcKeyboardMouse::INPUT_COUNT)
-        return PcKeyboardMouse::InputName(art);
+        return KeyLabel(art);
     const int pad = art - PC_PROMPT_ART_PAD_BASE;
     if (pad < 0 || pad >= EPcPadFamily_Count * EPcPadElement_Count)
         return std::string();

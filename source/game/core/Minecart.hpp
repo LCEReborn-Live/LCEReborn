@@ -123,7 +123,7 @@ public:
 protected:
     static const int EXITS[10][2][3];
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    Vec3* getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction) const;
+    Vec3* getRailLerpPosition(const Vec3& from, const Vec3& to, double fraction, bool followMotion = false) const;
 #endif
 
     bool mFlipped;

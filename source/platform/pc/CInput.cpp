@@ -1839,6 +1839,7 @@ int CInput::PadFamily(int joypad)
     switch (gamepad != 0 ? SDL_GetGamepadType(gamepad) : SDL_GAMEPAD_TYPE_UNKNOWN)
     {
     case SDL_GAMEPAD_TYPE_XBOX360:
+        return EPcPadFamily_Xbox360;
     case SDL_GAMEPAD_TYPE_XBOXONE:
         return EPcPadFamily_Xbox;
     case SDL_GAMEPAD_TYPE_PS3:

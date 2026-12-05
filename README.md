@@ -3,7 +3,7 @@
 ![LCEReborn Live banner](docs/assets/lcereborn-live-banner.png)
 
 
-**Legacy Console Edition with Live accounts and online play on Windows, Linux, Nintendo Switch (Beta), and Wii U (Beta).**
+**Legacy Console Edition with Live accounts and online play on Windows, Linux, Wii U, and Nintendo Switch (Beta).**
 
 [English](#en) · [Русский](#ru) · [Website](https://lcereborn.xyz) · [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI)
 
@@ -12,61 +12,53 @@
 <a id="en"></a>
 
 ## English
-   
-**LCEReborn Live** adds Live accounts, friends, online worlds and mini-games to LCEReborn. The game is based on the reconstructed Minecraft: Wii U Edition source for the Aquatic Update 1.13.
 
-### PC features
+**LCEReborn Live** brings Live accounts, friends, online worlds, and mini-games to Legacy Console Edition. It builds on the reconstructed Minecraft: Wii U Edition code for Aquatic Update 1.13 and includes Village & Pillage content adapted from the PS4 Legacy Edition update.
 
-- Browser-based Live sign-in with a persistent launcher session.
-- In-game **LCE Live** menu for friends, friend requests, invitations, presence, and available worlds.
-- View friends' shared achievements in their in-game profiles. Existing achievements sync when their owner plays while signed in to Live.
-- Manage your account and friends on the [Live website](https://lcereborn.xyz); a link to an available friend's world opens the launcher.
-- Invitation and friend request notifications in game or in the launcher; the launcher can stay in the system tray for background notifications.
-- Battle, Tumble and Glide activity indicators for friends on the website.
-- Live matchmaking for Battle, Tumble, Glide, and Build games with compatible open sessions.
-- Direct connections with NAT traversal when possible, with relay fallback.
-- Live account skins and capes in game.
-- The original LCE leaderboard menu with global, friends, and personal score filters.
-- A launcher news feed for both LCEReborn Live and original LCEReborn releases.
-- Partial updates on Windows and Linux when the release provides a compatible manifest.
-- A focused mini-game Join tab for Battle, Tumble, and Glide matchmaking.
-- Wii U-style open-mic Game Chat in online play, with local microphone noise suppression, automatic voice activity detection and no push-to-talk key.
-- Keyboard, mouse, and controller support; single-player and split-screen play.
+### Gameplay
+
+- Play Survival or Creative alone, in local split screen, or online. Join compatible open sessions for Battle, Tumble, Glide, and Build. Leaderboards show global results, friends' scores, and personal records.
+- Village & Pillage adds villages by biome, villager jobs and trading levels, the Wandering Trader, pillager outposts and raids, crossbows, cats, and pandas. Workstations include the cartography table, grindstone, stonecutter, smoker, and blast furnace. [Village & Pillage release notes](docs/releases/v1.3.0.md)
+- The PC version supports keyboard and mouse, controller-specific button hints, and Java-style inventory controls, including dragging stacks, number-key swaps, offhand shortcuts, and Creative hotbar presets. [PC controls](docs/pc-input.md) · [Inventory controls](docs/java-inventory-controls.md)
+- **Old Textures** ships with the PC and Wii U packages. PC players can also use OptiFine and Iris shader packs in single-player view. [PC graphics and packs](docs/pc-platform.md)
+
+### Launcher and Live
+
+- Sign in through your browser. The in-game **LCE Live** menu shows friends, invites, available worlds, and achievements your friends share. Live also syncs your achievements and supports account skins and capes. A friend's join link on the Live website opens the launcher. [Live website](https://lcereborn.xyz)
+- The launcher shows formatted release notes and artwork from LCEReborn Live and upstream LCEReborn. It can receive notifications in the system tray and offers partial updates on Windows and Linux when compatible manifests are available. Supported Linux desktops store the Live session in the keyring. Discord Rich Presence shows your current activity and skin. [Launcher guide](docs/pc-launcher.md) · [Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 
 ### Install on PC
 
 Hosting a world? Separate **Windows and Linux dedicated-server packages** are also produced for releases. See [server setup](docs/dedicated-server.md).
 
-1. Download the installer, portable archive, or Linux AppImage from the [releases page](https://github.com/LCEReborn-Live/LCEReborn/releases/latest).
+1. Choose the Windows x64 installer or portable ZIP, or the Linux x64/ARM64 AppImage or portable archive. [Latest stable release](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 2. Start the launcher. All game assets are included; no separate download or import is needed.
-3. Sign in to Live from the launcher, choose a profile, and select **Play**.
+3. Choose a profile and select **Play**. For Live features, sign in from the launcher.
 
 The PC package includes prepared game data and stores your saves locally. [Bundled game data](docs/game-downloads.md)
 
-### Install on Nintendo Switch or Wii U (Beta)
+### Install on Wii U or Nintendo Switch
 
-Download the full build for your console from [Releases](https://github.com/LCEReborn-Live/LCEReborn/releases). Both full builds include the base game data and Update 688.
+The full console packages include prepared game data. The stable release includes Wii U alongside the PC builds. The Nintendo Switch Beta has its own download.
 
 | Platform | File | How to start |
 | --- | --- | --- |
-| Nintendo Switch | `LCEReborn-Full.nro` | Copy it to `switch/` on the SD card and open it from the Homebrew Menu in application mode. In an emulator, put the NRO on its virtual SD card. [Switch guide](docs/switch-building.md) |
-| Wii U | `LCEReborn-WiiU-Full-Beta-*.wuhb` | Copy it to `wiiu/apps/` on an Aroma SD card, or open it in Cemu with `python tools/launch_cemu.py --bundle "<file>.wuhb"`. [Wii U guide](docs/building.md) |
+| Wii U | Complete `.wuhb` bundle | Copy it to `wiiu/apps/` on an Aroma SD card, or run `python tools/launch_cemu.py "<path to Cemu>" --bundle "<file>.wuhb"`. [Stable release](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [Wii U guide](docs/building.md) |
+| Nintendo Switch (Beta) | `LCEReborn-Full.nro` | Copy it to `switch/` on the SD card and launch from the Homebrew Menu in application mode. An emulator uses its virtual SD card. [Switch Beta download](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) · [Switch guide](docs/switch-building.md) |
 
 Open **LCE Live** in the game's main menu and enter the displayed code on your phone or PC. Your sign-in is saved for the next launch. Friends can see **Playing on Nintendo Switch** or **Playing on Wii U** when you're in a world or mini-game. [Enter your code](https://lcereborn.xyz/authorize)
 
-Relay crossplay, movement corrections and full online Battle, Tumble and Glide rounds are still being tested on consoles. [Release notes](docs/releases/v1.2.7.md)
-
 ### Live networking
 
-Sign in to Live in the launcher, add friends by username in the in-game LCE Live menu or on the website, and open a world with online play enabled. Friends' available worlds appear in game automatically. Mini-game matchmaking searches visible Live sessions for a compatible open game. The client uses a direct connection when NAT traversal succeeds and falls back to the relay otherwise. Matchmaking currently searches open games; it does not keep players in a waiting queue.
+To host for friends, open a world with online play enabled. Available friends' worlds appear in the **LCE Live** menu. On PC, the Live client tries direct TCP, then ICE/STUN peer-to-peer, then the relay. [PC networking](docs/p2p-build.md)
 
-The launcher News page combines LCEReborn Live release notes with the original LCEReborn release feed. When a newer stable Live release is available, the launcher checks for a partial update and offers a full download if needed. In an online game, enabling **Game Chat** opens the default microphone and sends speech to the other players; silence is filtered automatically.
-
-The game host limits each player's voice stream to 75 packets and 16384 audio bytes per second, with a short burst allowance. Server operators can set `LCE_VOICE_MAX_PACKETS_PER_SECOND` and `LCE_VOICE_MAX_BYTES_PER_SECOND` before starting the game or dedicated server.
+Enable **Voice Chat** in the audio settings during online play to use the default microphone with noise suppression and automatic voice detection. Hosts can adjust per-player voice traffic limits with `LCE_VOICE_MAX_PACKETS_PER_SECOND` and `LCE_VOICE_MAX_BYTES_PER_SECOND`. [Dedicated server guide](docs/dedicated-server.md)
 
 ### Build from source
 
 See the build guides for [Windows and Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md), and [Wii U](docs/building.md). Release build details are in [`docs/live-release.md`](docs/live-release.md). The separate server and website are maintained in [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
+
+The `main` branch also includes fixes made after v1.3.7 for minecart motion on powered loops in multiplayer and split-screen join prompts on PC. [Changes since v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
 
 ## Disclaimers
 
@@ -86,57 +78,52 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 ## Русский
 
-**LCEReborn Live** добавляет в LCEReborn аккаунты Live, друзей, сетевые миры и мини-игры. Основа игры — восстановленный исходный код Minecraft: Wii U Edition на версии Aquatic Update 1.13.
+**LCEReborn Live** добавляет в Legacy Console Edition аккаунты Live, друзей, сетевые миры и мини-игры. Игра основана на восстановленном коде Minecraft: Wii U Edition версии Aquatic Update 1.13 и включает контент Village & Pillage из обновления PS4 Legacy Edition.
 
-### Возможности на ПК
+### Игровые возможности
 
-- Вход в Live через браузер с сохранением сессии в лаунчере.
-- Меню **LCE Live** в игре: друзья, заявки, приглашения, статусы и доступные миры.
-- Просмотр достижений друзей в их игровых профилях. Полученные ранее достижения синхронизируются, когда их владелец запускает игру с входом в Live.
-- Управление аккаунтом и друзьями на [сайте Live](https://lcereborn.xyz); ссылка на доступный мир друга открывает лаунчер.
-- Уведомления о приглашениях и заявках в игре или лаунчере; лаунчер может оставаться в системном трее и получать уведомления в фоне.
-- Индикаторы активности друзей в Battle, Tumble и Glide на сайте.
-- Подключение напрямую с обходом NAT, когда это возможно, и через relay в остальных случаях.
-- Скины и плащи Live-аккаунта в игре.
-- Оригинальное меню таблиц рекордов LCE с глобальными результатами, результатами друзей и личным рекордом.
-- Лента новостей с релизами LCEReborn Live и оригинального LCEReborn.
-- Частичные обновления на Windows и Linux, когда для релиза опубликован совместимый манифест.
-- Вкладка Join с поиском игр Battle, Tumble и Glide.
-- Голосовой Game Chat в стиле Wii U: открытый микрофон в сетевой игре с шумоподавлением и автоматическим определением речи, без кнопки PTT.
-- Клавиатура, мышь и геймпады; одиночная игра и разделённый экран.
+- Выживание и творческий режим в одиночку, на разделённом экране или по сети. Поиск открытых сессий Battle, Tumble, Glide и Build. В таблицах рекордов доступны общие результаты, результаты друзей и личные рекорды.
+- Village & Pillage добавляет деревни по биомам, профессии и уровни торговли жителей, странствующего торговца, аванпосты и рейды разбойников, арбалеты, кошек и панд. Среди новых рабочих блоков — стол картографа, точило, камнерез, коптильня и плавильная печь. [Заметки к Village & Pillage](docs/releases/v1.3.0.md)
+- На ПК есть клавиатура и мышь, подсказки для разных геймпадов и управление инвентарём в стиле Java Edition. Можно распределять стопки перетаскиванием, менять предметы клавишами 1–9, переключать вторую руку и сохранять наборы хотбара в творческом режиме. [Управление на ПК](docs/pc-input.md) · [Управление инвентарём](docs/java-inventory-controls.md)
+- Набор **Old Textures** входит в сборки для ПК и Wii U. На ПК с одним игроком на экране можно использовать шейдерпаки OptiFine и Iris. [Графика и наборы ресурсов на ПК](docs/pc-platform.md)
+
+### Лаунчер и Live
+
+- Вход через браузер. В меню **LCE Live** видны друзья, приглашения, доступные миры и достижения, которыми поделились друзья. Live синхронизирует ваши достижения и поддерживает скины и плащи аккаунта. Ссылка для входа в мир друга с сайта открывает лаунчер. [Сайт Live](https://lcereborn.xyz)
+- В лаунчере есть новости с иллюстрациями о релизах LCEReborn Live и оригинального LCEReborn, фоновые уведомления в трее и частичные обновления для Windows и Linux при наличии совместимого манифеста. В поддерживаемых средах Linux сессия Live хранится в системной связке ключей. Discord Rich Presence показывает, где вы играете, и отображает ваш скин. [Инструкция по лаунчеру](docs/pc-launcher.md) · [Заметки к релизу](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 
 ### Установка на ПК
 
 Для хостинга мира также собираются отдельные **dedicated-серверы для Windows и Linux**. Подробнее: [настройка сервера](docs/dedicated-server.md).
 
-1. Скачайте установщик, portable-архив или Linux AppImage со [страницы релизов](https://github.com/LCEReborn-Live/LCEReborn/releases/latest).
+1. Выберите установщик или портативный ZIP для Windows x64 либо AppImage или портативный архив для Linux x64/ARM64. [Последний стабильный релиз](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 2. Запустите лаунчер. Все игровые ассеты уже включены; отдельное скачивание или импорт не нужны.
-3. Войдите в Live через кнопку в лаунчере, выберите профиль и нажмите **Play**.
+3. Выберите профиль и нажмите **Play**. Для функций Live войдите в аккаунт в лаунчере.
 
 Игровые данные уже включены в сборку. Сохранения хранятся локально. [Игровые ассеты](docs/game-downloads.md)
 
-### Установка на Nintendo Switch и Wii U (Beta)
+### Установка на Wii U и Nintendo Switch
 
-Скачайте полный файл для своей консоли со [страницы релизов](https://github.com/LCEReborn-Live/LCEReborn/releases). В оба полных файла входят данные базовой игры и Update 688.
+Полные консольные пакеты включают подготовленные игровые данные. Стабильный релиз включает Wii U и сборки для ПК. Для Nintendo Switch Beta есть отдельная ссылка.
 
 | Платформа | Файл | Как запустить |
 | --- | --- | --- |
-| Nintendo Switch | `LCEReborn-Full.nro` | Скопируйте файл в `switch/` на SD-карте и запустите его из Homebrew Menu в режиме приложения. В эмуляторе используйте виртуальную SD-карту. [Инструкция для Switch](docs/switch-building.md) |
-| Wii U | `LCEReborn-WiiU-Full-Beta-*.wuhb` | Скопируйте файл в `wiiu/apps/` на SD-карте для Aroma или запустите его в Cemu командой `python tools/launch_cemu.py --bundle "<файл>.wuhb"`. [Инструкция для Wii U](docs/building.md) |
+| Wii U | Полный пакет `.wuhb` | Скопируйте файл в `wiiu/apps/` на SD-карте для Aroma или выполните `python tools/launch_cemu.py "<путь к Cemu>" --bundle "<файл>.wuhb"`. [Стабильный релиз](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [Инструкция для Wii U](docs/building.md) |
+| Nintendo Switch (Beta) | `LCEReborn-Full.nro` | Скопируйте файл в `switch/` на SD-карте и запустите через Homebrew Menu в режиме приложения. Для эмулятора используйте виртуальную SD-карту. [Скачать Switch Beta](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) · [Инструкция для Switch](docs/switch-building.md) |
 
 Откройте **LCE Live** в главном меню игры и введите код с экрана на телефоне или ПК. Вход сохранится после перезапуска. Когда вы в мире или мини-игре, друзья увидят **Playing on Nintendo Switch** или **Playing on Wii U**. [Ввести код](https://lcereborn.xyz/authorize)
 
-На консолях ещё проверяем кроссплей через Relay, откаты позиции и прохождение полных онлайн-раундов Battle, Tumble и Glide. [Заметки к релизу](docs/releases/v1.2.7.md)
-
 ### Сеть Live
 
-Войдите в Live в лаунчере, добавьте друзей по имени пользователя в игровом меню LCE Live или на сайте и откройте мир с включённой сетевой игрой. Доступные миры друзей появляются в игре автоматически. Поиск мини-игр ищет совместимые открытые сессии без очереди ожидания. Прямое соединение используется, когда удаётся пройти NAT; иначе подключение идёт через relay.
+Чтобы друзья могли подключиться, откройте мир с включённой сетевой игрой. Доступные миры друзей появятся в меню **LCE Live**. На ПК клиент пробует прямое TCP-подключение, затем P2P через ICE/STUN и, если нужно, подключение через ретранслятор. [Сеть на ПК](docs/p2p-build.md)
 
-Вкладка News объединяет заметки о релизах LCEReborn Live и ленту оригинального LCEReborn. Когда выходит стабильная версия Live, лаунчер ищет частичное обновление и при необходимости предлагает скачать полный пакет. Включите **Game Chat** в настройках звука во время сетевой игры: микрофон будет открыт, тишина автоматически отфильтровывается.
+Чтобы включить голосовой чат в сетевой игре, выберите **Voice Chat** в настройках звука. Игра использует микрофон по умолчанию, подавляет шум и автоматически определяет речь. Хост может настроить ограничения голосового трафика на игрока через `LCE_VOICE_MAX_PACKETS_PER_SECOND` и `LCE_VOICE_MAX_BYTES_PER_SECOND`. [Инструкция по выделенному серверу](docs/dedicated-server.md)
 
 ### Сборка из исходников
 
 Инструкции по сборке есть для [Windows и Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md) и [Wii U](docs/building.md). Сведения о сборке релизов находятся в [`docs/live-release.md`](docs/live-release.md). Сервер и сайт находятся в отдельном репозитории [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
+
+В ветке `main` после v1.3.7 исправлены движение вагонетки на кольце с энергорельсами в мультиплеере и подсказки входа в разделённый экран на ПК. [Изменения после v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
 
 ### Отдельная благодарность
 

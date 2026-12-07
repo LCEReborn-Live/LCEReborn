@@ -1,78 +1,114 @@
-name: Publish existing release artifacts
+name: Build and attach Linux x64 Developer client
 
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: Successful build workflow run ID
-        required: true
-        type: string
       tag:
-        description: Release tag to publish
+        description: Existing prerelease tag
         required: true
         type: string
 
 permissions:
-  actions: read
   contents: write
 
 jobs:
-  publish:
+  linux-developer:
     runs-on: ubuntu-24.04
-    concurrency:
-      group: release-description-${{ inputs.tag }}
-      queue: max
+    timeout-minutes: 80
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LCE_RELEASE_TAG: ${{ inputs.tag }}
     steps:
-      - name: Check out release notes
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download Windows build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Windows
-          path: build/release-assets/windows
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download Linux build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Linux
-          path: build/release-assets/linux
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
+      - name: Verify prerelease and tagged source
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
-          if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
-          notes="docs/releases/$RELEASE_TAG.md"
-          title="LCEReborn Live $RELEASE_TAG"
-          if [[ -f "$notes" ]]; then
-            heading="$(head -n 1 "$notes")"
-            if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
-            if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-            fi
-          elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
-          fi
+          [[ "$LCE_RELEASE_TAG" == '1.8.0-alpha1.2' ]]
+          gh api "repos/$GH_REPO/git/ref/tags/$LCE_RELEASE_TAG" | jq -e \
+            '.object.sha == "ab270c8e7b2ca4f6e74999f9ece902b58664add1"'
+          gh api "repos/$GH_REPO/releases/tags/$LCE_RELEASE_TAG" | jq -e \
+            '.id == 472283708 and .draft == false and .prerelease == true'
 
-  release-banner:
-    needs: publish
-    uses: ./.github/workflows/release-banner.yml
-    with:
-      release_tag: ${{ inputs.tag }}
+      - name: Check out the tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.tag) }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: actions/cache/restore@v5
+        with:
+          path: build/deps
+          key: linux-build-deps-${{ hashFiles('tools/build/deps.json') }}
+
+      - uses: actions/cache/restore@v5
+        with:
+          path: build/linux-ccache
+          key: linux-clang-v1-${{ runner.arch }}-${{ hashFiles('tools/build/Dockerfile.linux') }}-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: linux-clang-v1-${{ runner.arch }}-${{ hashFiles('tools/build/Dockerfile.linux') }}-
+
+      - name: Build and verify the Linux x64 Developer launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == 'ab270c8e7b2ca4f6e74999f9ece902b58664add1' ]]
+          python tools/bundled_assets.py
+          python tools/build/deps.py build/deps
+          python tools/build/layout.py build/deps build/third_party
+          python - <<'PY'
+          from pathlib import Path
+
+          source = Path('tools/build_linux.py').read_text()
+          flag = '-DCMAKE_BUILD_TYPE=Release'
+          assert source.count(flag) == 1
+          source = source.replace(flag, flag + ' -DLCE_BUILD_NETWORK_DEVELOPER_TOOLS=ON')
+          build = '"cmake --build /build"]'
+          assert source.count(build) == 1
+          source = source.replace(build, '"cmake --build /build", "python3 /src/tools/verify_linux_developer_ci.py"]')
+          Path('tools/build_linux_developer_ci.py').write_text(source)
+          Path('tools/verify_linux_developer_ci.py').write_text("""
+          from pathlib import Path
+          binary = Path('/build/LCERebornLauncher').read_bytes()
+          for value in ('Force ICE only', 'developer/forceIce', 'LCE_NETWORK_DEVELOPER_BUILD'):
+              assert any(value.encode(encoding) in binary for encoding in ('utf-8', 'utf-16le')), value
+          print('Verified Force ICE only and its runtime flags in the built Linux launcher.')
+          """.lstrip())
+          PY
+          git diff --exit-code
+          python tools/build_linux_developer_ci.py --compiler-cache --test-updates
+          ln -s ../build/live-p2p/node_modules live/node_modules
+          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs tools/tests/network_routing_test.mjs
+
+      - name: Attach and verify the two Linux x64 Developer client packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          attach() {
+            local extension="$1" dest="$2" label="$3"
+            local files=(build/LCEReborn-linux-*"$extension")
+            [[ ${#files[@]} == 1 ]]
+            mv -- "${files[0]}" "build/$dest"
+            local digest="sha256:$(sha256sum "build/$dest" | cut -d ' ' -f 1)"
+            for attempt in 1 2 3; do
+              if gh release upload "$LCE_RELEASE_TAG" "build/$dest#$label" --repo "$GH_REPO"; then break; fi
+              if [[ "$attempt" == 3 ]]; then return 1; fi
+              sleep 5
+            done
+            gh api "repos/$GH_REPO/releases/tags/$LCE_RELEASE_TAG" | jq -e --arg name "$dest" --arg digest "$digest" \
+              '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest) | .name'
+          }
+          attach '.AppImage' "LCEReborn-Live-Linux-x64-Developer-$LCE_RELEASE_TAG.AppImage" 'Linux x64 Developer AppImage (Force ICE only)'
+          attach '.tar.gz' "LCEReborn-Live-Linux-x64-Portable-Developer-$LCE_RELEASE_TAG.tar.gz" 'Linux x64 Developer portable (Force ICE only)'

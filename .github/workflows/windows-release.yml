@@ -164,6 +164,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python -m unittest discover -s tools/tests -p test_installer_art.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = Get-ChildItem build -Filter 'LCEReborn-pc-*.zip' | Select-Object -First 1
           if (-not $archive) { throw 'The portable package ZIP was not created' }
           $version = if ($env:LCE_RELEASE_TAG) { $env:LCE_RELEASE_TAG.TrimStart('v') } else { '0.1.0' }

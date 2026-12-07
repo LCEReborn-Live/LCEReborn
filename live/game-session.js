@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { GameBridge } from './game-bridge.js';
 import { SocialBridge } from './social-bridge.js';
+import { shutdownNativeIceDiagnostics } from './ice-diagnostics.js';
 
 // One instance per launched game. The launcher sends credentials over stdin.
 console.log = () => {};
@@ -269,5 +270,10 @@ input.once('line', async line => {
 });
 input.on('close', async () => {
   closing = true;
-  await Promise.all(stops.map(stop => stop()));
+  try {
+    await Promise.allSettled(stops.map(stop => stop()));
+  } finally {
+    try { shutdownNativeIceDiagnostics(); }
+    catch { console.error('Live: native network diagnostics shutdown failed'); }
+  }
 });

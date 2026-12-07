@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { shutdownNativeIceDiagnostics } from '../../live/ice-diagnostics.js';
 
 const settings = process.env;
 const { LAB_API_URL: apiUrl, LAB_TOKEN: token, LAB_OWNER: owner } = settings;
@@ -134,4 +135,6 @@ try {
   // Errors may contain endpoint addresses or response strings.
   diagnostic('lab_failed', { category: error.code === 'ABORT_ERR' ? 'deadline' : 'peer_error' });
   process.exitCode = 1;
+} finally {
+  shutdownNativeIceDiagnostics();
 }

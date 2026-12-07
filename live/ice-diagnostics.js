@@ -42,7 +42,7 @@ export function classifyIceLog(text) {
   return null;
 }
 
-const loggers = new WeakMap();
+const loggers = new Map();
 
 export function trackNativeIce(native, report, reportShared = report) {
   if (typeof native.initLogger !== 'function') return () => {};
@@ -69,4 +69,14 @@ export function trackNativeIce(native, report, reportShared = report) {
   const peer = { report, reportShared };
   state.peers.add(peer);
   return () => state.peers.delete(peer);
+}
+
+// The native logger holds a libuv reference for the life of the addon. Only
+// call this after the owner of the Node process has stopped all game bridges.
+export function shutdownNativeIceDiagnostics() {
+  for (const [native, state] of loggers) {
+    state.peers.clear();
+    native.cleanup?.();
+  }
+  loggers.clear();
 }

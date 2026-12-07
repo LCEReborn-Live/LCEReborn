@@ -64,3 +64,9 @@ Native dependency sources and notices are recorded in `tools/package/p2p/`.
 To update the addon, update the exact package version and lock, review its
 native dependency notices, prepare each target again, and run the native
 smoke test on Windows x64, Linux x64 and Linux ARM64.
+
+## Network diagnostics
+
+Set `LIVE_P2P_DEBUG=1` before starting the client or dedicated host. The bridge emits `[live-network]` JSON lines to stdout with candidate categories, RTC state, route choice, elapsed times and sanitized failure codes. These events deliberately omit SDP, candidate addresses, and credentials. Export only these lines for troubleshooting; other application logs may contain identifying data.
+
+Direct TCP has a 350 ms head start, followed by concurrent ICE. The ICE route has a 16-second cap within the existing 25-second join budget. Relay remains the fallback. Run `node --test tools/tests/network_routing_test.mjs tools/tests/rtc_stream_test.mjs` before packaging; test actual connections across separate NATs as well.

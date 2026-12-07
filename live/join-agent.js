@@ -79,10 +79,12 @@ function connectionPurpose(client, signal) {
       settled = true;
       clearTimeout(timer);
       client.removeListener('readable', readable);
+      client.removeListener('end', ended);
       signal.removeEventListener('abort', aborted);
       resolvePurpose(value);
     };
     const aborted = () => finish('unknown');
+    const ended = () => finish('empty');
     const readable = () => {
       if (settled) return;
       // Peek the available chunk as a whole so a one-byte classification does
@@ -94,8 +96,9 @@ function connectionPurpose(client, signal) {
     };
     const timer = setTimeout(() => finish('unknown'), 500);
     client.on('readable', readable);
+    client.once('end', ended);
     signal.addEventListener('abort', aborted, { once: true });
-    if (signal.aborted) aborted(); else readable();
+    if (signal.aborted) aborted(); else if (client.readableEnded) ended(); else readable();
   });
 }
 
@@ -169,7 +172,12 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
     client.on('error', () => {});
     client.once('close', () => { if (!bridge) cancel(); });
     try {
-      const [{ ownerId, endpoints, p2p }, purpose] = await Promise.all([candidates(signal), connectionPurpose(client, signal)]);
+      const classified = connectionPurpose(client, signal).then(purpose => {
+        if (purpose === 'empty') cancel();
+        return purpose;
+      });
+      const [{ ownerId, endpoints, p2p }, purpose] = await Promise.all([candidates(signal), classified]);
+      if (signal.aborted || client.destroyed) return;
       let lastError;
       let fallbackReason = p2p?.version === 1 ? 'direct_unavailable' : 'p2p_not_advertised';
       // Native server-list probes are tiny and frequent. Avoid negotiating a

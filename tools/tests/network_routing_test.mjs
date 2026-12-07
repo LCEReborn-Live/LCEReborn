@@ -44,9 +44,13 @@ for (const forceIce of [false, true]) test(forceIce ? 'developer ICE test bypass
   });
   const apiPort = await listen(api);
   let bridge, player;
+  const previousDev = process.env.LCE_NETWORK_DEVELOPER_BUILD;
+  const previousRoute = process.env.LIVE_FORCE_ROUTE;
+  process.env.LCE_NETWORK_DEVELOPER_BUILD = '1';
+  process.env.LIVE_FORCE_ROUTE = forceIce ? 'ice' : 'auto';
   try {
     bridge = await startJoin({ apiUrl: 'http://127.0.0.1:' + apiPort, token: 'b'.repeat(64), owner: 'host',
-      localPort: 0, forceIce, p2pConnect: async () => {
+      localPort: 0, p2pConnect: async () => {
         const stream = net.connect(gamePort, '127.0.0.1');
         remember(stream);
         await once(stream, 'connect');
@@ -66,6 +70,10 @@ for (const forceIce of [false, true]) test(forceIce ? 'developer ICE test bypass
       assert.equal(directClosed, true);
     }
   } finally {
+    if (previousDev === undefined) delete process.env.LCE_NETWORK_DEVELOPER_BUILD;
+    else process.env.LCE_NETWORK_DEVELOPER_BUILD = previousDev;
+    if (previousRoute === undefined) delete process.env.LIVE_FORCE_ROUTE;
+    else process.env.LIVE_FORCE_ROUTE = previousRoute;
     for (const socket of sockets) socket.destroy();
     if (bridge) bridge.stop();
     for (const server of [api, direct, game, relay]) { server.closeAllConnections?.(); server.close(); }
@@ -113,7 +121,7 @@ test('relay waits for both direct failures and a late ICE peer is closed', { tim
   let bridge;
   try {
     bridge = await startJoin({ apiUrl: 'http://127.0.0.1:' + apiPort, token: 'b'.repeat(64), owner: 'host',
-      localPort: 0, forceIce: false, p2pTimeoutMs: 650, p2pConnect: ({ signal }) => {
+      localPort: 0, p2pTimeoutMs: 650, p2pConnect: ({ signal }) => {
         signal.addEventListener('abort', () => { iceAborted = true; }, { once: true });
         return late;
       } });

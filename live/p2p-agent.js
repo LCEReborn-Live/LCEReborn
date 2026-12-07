@@ -1,15 +1,18 @@
 import net from 'node:net';
+import { createHash } from 'node:crypto';
+import { developerDiagnostics, developerIceDisabled } from './network-developer.js';
 import { createRtcPeer } from './rtc-stream.js';
 
- // Diagnostic events contain only locally generated categories, status codes and
- // timings. Never pass SDP, candidate addresses, tokens or raw error messages.
+const diagnosticNumbers = new Set(['elapsed_ms', 'timeout_ms', 'stun_count', 'count', 'direct', 'relay', 'ice', 'pair_index', 'status']);
+const diagnosticCategories = new Set(['purpose', 'route', 'role', 'state', 'type', 'reason', 'local_type',
+  'remote_type', 'transport', 'ice_role', 'action', 'scope', 'forced_route']);
 export function networkDebug(event, fields = {}) {
-  const force = process.env.LCE_NETWORK_DEVELOPER_BUILD === '1' && process.env.LIVE_P2P_FORCE_ICE === '1';
-  if (process.env.LIVE_P2P_DEBUG !== '1' && !force) return;
+  if (!developerDiagnostics()) return;
   const safe = {};
   for (const [key, value] of Object.entries(fields)) {
-    if (typeof value === 'number' && Number.isFinite(value)) safe[key] = value;
-    else if (typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value)) safe[key] = value;
+    if (diagnosticNumbers.has(key) && Number.isFinite(value) && value >= 0) safe[key] = value;
+    else if (diagnosticCategories.has(key) && typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value)) safe[key] = value;
+    else if (key === 'trace' && typeof value === 'string' && /^[a-f0-9]{12}$/.test(value)) safe[key] = value;
   }
   // Stdout is reserved for the launcher's ready handshake.
   console.error('[live-network] ' + JSON.stringify({ time: new Date().toISOString(), event, ...safe }));
@@ -58,7 +61,7 @@ async function checkP2PAddon(peerFactory) {
 }
 
 export async function p2pAvailable(peerFactory = createRtcPeer) {
-  if (process.env.LIVE_P2P === '0') return false;
+  if (developerIceDisabled()) return false;
   try { await checkP2PAddon(peerFactory); return true; }
   catch { return false; }
 }
@@ -114,21 +117,22 @@ class Negotiation {
   constructor({ id, role, request, iceServers, peerFactory, onControl, signal, timeoutMs = 12000 }) {
     this.id = id;
     this.role = role;
-    this.started = Date.now();
-    networkDebug('negotiation_started', { role, stun_count: iceServers.length, timeout_ms: timeoutMs });
+    this.started = performance.now();
+    this.trace = createHash('sha256').update('live-ice-diagnostic:' + id).digest('hex').slice(0, 12);
+    this.diagnostic('negotiation_started', { stun_count: iceServers.length, timeout_ms: timeoutMs });
     this.request = request;
     this.queue = [];
     this.earlyCandidates = [];
     this.rtcPhase = 'p2p_signaling_timeout';
     this.sequence = 0;
     this.sending = false;
-    this.descriptionSent = false;
+    this.descriptionQueued = false;
     this.finished = false;
     this.closed = false;
     this.controller = new AbortController();
     this.failure = new Promise((_, reject) => { this.reject = reject; });
     this.failure.catch(() => {});
-    this.abort = () => this.close(signal.reason?.name === 'TimeoutError'
+    this.abort = () => this.close(signal.reason?.name === 'TimeoutError' || signal.reason?.code === 'p2p_timeout'
       ? this.timeoutError() : signal.reason || new Error('P2P attempt cancelled'));
     this.externalSignal = signal;
     signal?.addEventListener('abort', this.abort, { once: true });
@@ -140,6 +144,11 @@ class Negotiation {
     if (signal?.aborted) this.abort();
   }
 
+  diagnostic(event, fields = {}) {
+    networkDebug(event, { ...fields, role: this.role, trace: this.trace,
+      elapsed_ms: Math.round(performance.now() - this.started) });
+  }
+
   timeoutError() {
     return Object.assign(new Error('P2P connection timed out'), { code: this.rtcPhase });
   }
@@ -148,33 +157,41 @@ class Negotiation {
     try {
       this.peer = await peerFactory({ initiator: this.role === 'guest', iceServers,
         onSignal: message => this.enqueue(message), onControl,
+        nativeDiagnostics: developerDiagnostics(), onSharedDiagnostic: networkDebug,
         onDiagnostic: (event, fields) => {
           if (event === 'remote_description') this.rtcPhase = 'p2p_ice_timeout';
           if (event === 'ice_state' && ['connected', 'completed'].includes(fields.state)) this.rtcPhase = 'p2p_dtls_timeout';
           if (event === 'rtc_state' && fields.state === 'connected') this.rtcPhase = 'p2p_datachannel_timeout';
           if (event === 'datachannel_open') this.rtcPhase = 'p2p_host_ready_timeout';
-          networkDebug(event, { ...fields, role: this.role, elapsed_ms: Date.now() - this.started });
+          this.diagnostic(event, fields);
         },
         onError: error => this.close(error instanceof Error ? error : new Error(String(error))) });
       this.peer.stream.on('error', () => {});
       if (this.closed) { this.peer.close(); throw new Error('P2P attempt cancelled'); }
       void this.poll();
       await Promise.race([this.peer.ready, this.failure]);
-      networkDebug('rtc_ready', { role: this.role, elapsed_ms: Date.now() - this.started });
+      this.diagnostic('rtc_ready');
       return this.peer.stream;
     } catch (error) { this.close(error); throw error; }
   }
 
   enqueue(message) {
     if (this.finished || this.closed) return;
-    if (message.type === 'candidate' && !this.descriptionSent) { this.earlyCandidates.push(message); return; }
+    if (this.sequence + this.earlyCandidates.length >= 65 ||
+        (message.type === 'candidate' && !this.descriptionQueued && this.earlyCandidates.length >= 64)) {
+      this.close(new Error('Too many ICE messages'));
+      return;
+    }
+    if (message.type === 'candidate' && !this.descriptionQueued) {
+      this.earlyCandidates.push(message);
+      return;
+    }
     this.queue.push({ ...message, seq: ++this.sequence });
     if (message.type === 'description') {
-      this.descriptionSent = true;
+      this.descriptionQueued = true;
       for (const candidate of this.earlyCandidates) this.queue.push({ ...candidate, seq: ++this.sequence });
       this.earlyCandidates.length = 0;
     }
-    if (this.queue.length > 65) return this.close(new Error('Too many ICE messages'));
     void this.flush();
   }
 
@@ -192,8 +209,10 @@ class Negotiation {
         let lastError;
         for (let attempt = 0; attempt < 2; ++attempt) {
           try {
-            await this.request('POST', `/p2p/${this.id}/signals`, { role: this.role, messages: batch }, this.controller.signal, 3000);
-            networkDebug('signal_sent', { role: this.role, count: batch.length, elapsed_ms: Date.now() - this.started });
+            const accepted = await this.request('POST', `/p2p/${this.id}/signals`, { role: this.role, messages: batch }, this.controller.signal, 3000);
+            if (accepted.ok !== true || accepted.cursor !== batch.at(-1).seq)
+              throw Object.assign(new Error('Invalid signaling acknowledgement'), { status: 400 });
+            this.diagnostic('signal_sent', { count: batch.length });
             lastError = null;
             break;
           } catch (error) {
@@ -212,15 +231,26 @@ class Negotiation {
     let cursor = 0;
     try {
       while (!this.finished && !this.closed) {
-        const result = await this.request('GET', `/p2p/${this.id}/signals?role=${this.role}&after=${cursor}&wait=15000`,
-          undefined, this.controller.signal, 18000);
-        for (const message of result.messages || []) {
+        let result;
+        try {
+          result = await this.request('GET', `/p2p/${this.id}/signals?role=${this.role}&after=${cursor}&wait=15000`,
+            undefined, this.controller.signal, 18000);
+        } catch (error) {
+          if (this.controller.signal.aborted || (error.status && error.status < 500 && error.status !== 409)) throw error;
+          await delay(200, this.controller.signal);
+          continue;
+        }
+        if (!Array.isArray(result.messages) || !Number.isSafeInteger(result.cursor) || result.cursor < cursor)
+          throw new Error('Invalid signaling poll');
+        for (const message of result.messages) {
           if (this.finished || this.closed) return;
           if (message.seq <= cursor) continue;
           if (message.seq !== cursor + 1) throw new Error('Missing ICE signaling message');
           await this.peer.acceptSignal(message);
           cursor = message.seq;
         }
+        if (result.cursor !== cursor) throw new Error('Invalid signaling cursor');
+        if (result.messages.length) this.diagnostic('signal_received', { count: result.messages.length });
       }
     } catch (error) { if (!this.finished) this.close(error); }
   }
@@ -228,7 +258,7 @@ class Negotiation {
   connected() {
     if (this.closed) throw new Error('P2P attempt already closed');
     this.finished = true;
-    networkDebug('negotiation_ready', { role: this.role, elapsed_ms: Date.now() - this.started });
+    this.diagnostic('negotiation_ready');
     clearTimeout(this.timer);
     this.controller.abort();
     this.externalSignal?.removeEventListener('abort', this.abort);
@@ -238,7 +268,7 @@ class Negotiation {
   close(error = new Error('P2P connection closed')) {
     if (this.closed) return;
     this.closed = true;
-    if (!this.finished) networkDebug('negotiation_failed', { role: this.role, reason: networkFailureCode(error), elapsed_ms: Date.now() - this.started });
+    if (!this.finished) this.diagnostic('negotiation_failed', { reason: networkFailureCode(error) });
     clearTimeout(this.timer);
     this.controller.abort();
     this.externalSignal?.removeEventListener('abort', this.abort);
@@ -298,7 +328,7 @@ export async function connectP2P({ apiUrl, token, ownerId, capability, signal, t
 
 export async function startP2PHost({ apiUrl, token, name, visibility, matchmaking, gamePort,
   peerFactory = createRtcPeer, fetchImpl = fetch, reporter, timeoutMs = 22000, drainTimeoutMs = 30000 }) {
-  if (process.env.LIVE_P2P === '0') {
+  if (developerIceDisabled()) {
     console.warn('Live P2P disabled by LIVE_P2P=0');
     return null;
   }
@@ -329,7 +359,7 @@ export async function startP2PHost({ apiUrl, token, name, visibility, matchmakin
   let refreshing = false;
 
   const handle = async (offer, generation) => {
-    let session, game;
+    let session, game, gameAttached = false;
     try {
       let commit;
       const committed = new Promise(resolve => { commit = resolve; });
@@ -357,6 +387,7 @@ export async function startP2PHost({ apiUrl, token, name, visibility, matchmakin
         stream.removeListener('close', peerClosed);
       });
       if (controller.signal.aborted || stream.destroyed) throw new Error('Host stopped');
+      gameAttached = true;
       stream.pause();
       reporter?.track({ id: offer.id, guestId: offer.guest_id, route: 'direct_p2p', guest: stream, game });
       bridgeDuplex(stream, game, { drainTimeoutMs, onClose: error => {
@@ -366,16 +397,13 @@ export async function startP2PHost({ apiUrl, token, name, visibility, matchmakin
       session.peer.sendControl({ type: 'ready' });
       // Keep the signaling attempt until the guest receives READY and deletes
       // it. Cancelling the guest's poll before that would race the data channel.
-      session.finished = true;
-      clearTimeout(session.timer);
-      session.controller.abort();
-      session.externalSignal?.removeEventListener('abort', session.abort);
+      session.connected();
       game.resume();
       stream.resume();
-      networkDebug('host_game_ready', { elapsed_ms: Date.now() - session.started });
+      session.diagnostic('host_game_ready');
       console.log('Live transport: direct_p2p connected');
     } catch (error) {
-      try { session?.peer?.sendControl({ type: 'error' }); } catch {}
+      if (!gameAttached) { try { session?.peer?.sendControl({ type: 'error' }); } catch {} }
       game?.destroy();
       session?.close(error);
       sessions.delete(offer.id);

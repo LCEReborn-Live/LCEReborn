@@ -1,4 +1,5 @@
 import { Duplex } from 'node:stream';
+import { trackNativeIce } from './ice-diagnostics.js';
 
 const LABEL = 'lcereborn-stream-v1';
 const CHUNK_BYTES = 16 * 1024;
@@ -7,7 +8,10 @@ const WRITE_LIMIT = 2 * 1024 * 1024;
 const NATIVE_LIMIT = 128 * 1024;
 const CONTROL_LIMIT = 8 * 1024;
 const CONTROL_QUEUE_LIMIT = 32 * 1024;
-const SIGNAL_LIMIT = 128;
+const MAX_CANDIDATES = 64;
+const MAX_CANDIDATE_BYTES = 2048;
+const MAX_SDP_BYTES = 12 * 1024;
+const MAX_MID = 64;
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -28,7 +32,7 @@ function hasRelayCandidate(value) {
  * are not delivery acknowledgements: a small application credit window also
  * bounds incoming data while the local TCP consumer is paused.
  */
-export async function createRtcPeer({ initiator, iceServers = [], onSignal, onControl = () => {}, onError = () => {}, onDiagnostic = () => {}, rtc } = {}) {
+export async function createRtcPeer({ initiator, iceServers = [], onSignal, onControl = () => {}, onError = () => {}, onDiagnostic = () => {}, onSharedDiagnostic, nativeDiagnostics = false, rtc } = {}) {
   if (typeof initiator !== 'boolean' || typeof onSignal !== 'function'
       || typeof onControl !== 'function' || typeof onError !== 'function') {
     throw new TypeError('Invalid RTC peer callbacks or initiator');
@@ -45,6 +49,7 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
   const diagnostic = (event, fields) => { try { onDiagnostic(event, fields); } catch {} };
   const candidateType = candidate => /(?:^|\s)typ\s+(host|srflx|prflx|relay)(?:\s|$)/i.exec(candidate)?.[1]?.toLowerCase() || 'unknown';
   const safeType = value => ({ host: 'host', srflx: 'srflx', prflx: 'prflx', 'server-reflexive': 'srflx', 'peer-reflexive': 'prflx' }[String(value).toLowerCase()] || 'unknown');
+  let stopNativeDiagnostics = () => {};
   let pc;
   let channel;
   let opened = false;
@@ -53,6 +58,9 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
   let closeError;
   let disconnectTimer;
   let pair;
+  let appliedCandidates = 0;
+  const seenLocalCandidates = new Set();
+  const seenRemoteCandidates = new Set();
   let maxChunk = CHUNK_BYTES;
   let maxMessage = CHUNK_BYTES;
   let resolveReady;
@@ -74,8 +82,6 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
   const controls = [];
   let remoteDescription;
   const pendingCandidates = [];
-  const remoteCandidates = new Set();
-  const localCandidates = new Set();
   let localDescription;
   let rateStart = Date.now();
   let messageCount = 0;
@@ -118,6 +124,7 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
     const closeNative = () => {
       try { channel?.close(); } catch { /* Already closed. */ }
       try { pc?.close(); } catch { /* Already closed. */ }
+      stopNativeDiagnostics();
     };
     if (!error && localFinAck && remoteFinAckSent && !transportClosed) {
       // An empty JS/native queue means SCTP accepted the last FIN ACK. Keep
@@ -212,7 +219,12 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
         !directTypes.has(String(candidate.type).toLowerCase()))) {
         throw new Error('RTC selected a relay or unknown candidate');
       }
-      if (!pair) diagnostic('selected_pair', { local_type: safeType(selected.local.type), remote_type: safeType(selected.remote.type) });
+      if (!pair || pair.local.candidate !== selected.local.candidate || pair.remote.candidate !== selected.remote.candidate ||
+          pair.local.address !== selected.local.address || pair.remote.address !== selected.remote.address ||
+          pair.local.port !== selected.local.port || pair.remote.port !== selected.remote.port) {
+        const transport = String(selected.local.transportType).toLowerCase() === 'udp' ? 'udp' : 'unknown';
+        diagnostic('selected_pair', { local_type: safeType(selected.local.type), remote_type: safeType(selected.remote.type), transport });
+      }
       pair = selected;
     } else if (required) {
       throw new Error('RTC has no verified direct candidate pair');
@@ -405,6 +417,17 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
     } catch (error) { fail(error); }
   }
 
+  function applyRemoteCandidate(candidate) {
+    pc.addRemoteCandidate(candidate.candidate, candidate.mid);
+    diagnostic('remote_candidate_applied', { type: candidateType(candidate.candidate), count: ++appliedCandidates });
+  }
+
+  function validCandidate(candidate, mid) {
+    return typeof candidate === 'string' && Buffer.byteLength(candidate) <= MAX_CANDIDATE_BYTES &&
+      !/[\r\n\0]/.test(candidate) && !hasRelayCandidate(candidate) &&
+      typeof mid === 'string' && mid.length <= MAX_MID && !/[\r\n\0]/.test(mid);
+  }
+
   function acceptSignal(message) {
     if (closed) throw closeError;
     try {
@@ -412,7 +435,7 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
       if (message.type === 'description') {
         const type = message.description_type;
         if (type !== (initiator ? 'answer' : 'offer') || typeof message.sdp !== 'string'
-            || message.sdp.length === 0 || Buffer.byteLength(message.sdp) > 64 * 1024 || hasRelayCandidate(message.sdp)) {
+            || message.sdp.length === 0 || message.sdp.includes('\0') || Buffer.byteLength(message.sdp) > MAX_SDP_BYTES || hasRelayCandidate(message.sdp)) {
           throw new Error('Invalid RTC remote description');
         }
         if (remoteDescription) {
@@ -421,31 +444,36 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
         }
         pc.setRemoteDescription(message.sdp, type);
         remoteDescription = { type, sdp: message.sdp };
-        diagnostic('remote_description', {});
-        for (const candidate of pendingCandidates.splice(0)) pc.addRemoteCandidate(candidate.candidate, candidate.mid);
+        diagnostic('remote_description', { type });
+        for (const candidate of pendingCandidates.splice(0)) applyRemoteCandidate(candidate);
+        if (!initiator) pc.setLocalDescription('answer');
       } else if (message.type === 'candidate') {
-        if (typeof message.candidate !== 'string' || message.candidate.length === 0
-            || Buffer.byteLength(message.candidate) > 4096 || /[\r\n]/.test(message.candidate) || hasRelayCandidate(message.candidate)
-            || typeof message.mid !== 'string' || message.mid.length > 128 || /[\r\n]/.test(message.mid)) throw new Error('Invalid RTC remote candidate');
-        const key = `${message.mid}\n${message.candidate}`;
-        if (remoteCandidates.has(key)) return;
-        if (remoteCandidates.size >= SIGNAL_LIMIT) throw new Error('Too many RTC candidates');
-        remoteCandidates.add(key);
-        diagnostic('remote_candidate', { type: candidateType(message.candidate), count: remoteCandidates.size });
+        if (!validCandidate(message.candidate, message.mid)) throw new Error('Invalid RTC remote candidate');
+        if (!message.candidate) {
+          diagnostic('remote_candidates_complete', {});
+          return;
+        }
+        const key = message.mid + '\n' + message.candidate;
+        if (seenRemoteCandidates.has(key)) return;
+        if (seenRemoteCandidates.size >= MAX_CANDIDATES) throw new Error('Too many RTC candidates');
+        seenRemoteCandidates.add(key);
         const candidate = { candidate: message.candidate, mid: message.mid };
-        if (remoteDescription) pc.addRemoteCandidate(candidate.candidate, candidate.mid);
+        diagnostic('remote_candidate', { type: candidateType(candidate.candidate), count: seenRemoteCandidates.size });
+        if (remoteDescription) applyRemoteCandidate(candidate);
         else pendingCandidates.push(candidate);
       } else throw new Error('Unknown RTC signaling type');
     } catch (error) { fail(error); throw error; }
   }
 
   try {
+    if (nativeDiagnostics) stopNativeDiagnostics = trackNativeIce(native, diagnostic, onSharedDiagnostic);
+    diagnostic('ice_role_expected', { ice_role: initiator ? 'controlling' : 'controlled' });
     pc = new native.PeerConnection('LCEReborn', { iceServers: [...iceServers], enableIceTcp: false,
-      maxMessageSize: CHUNK_BYTES, iceTransportPolicy: 'all' });
+      maxMessageSize: CHUNK_BYTES, iceTransportPolicy: 'all', disableAutoNegotiation: true });
     pc.onLocalDescription((sdp, rawType) => {
       if (closed) return;
       const type = String(rawType).toLowerCase();
-      if (!['offer', 'answer'].includes(type) || typeof sdp !== 'string' || Buffer.byteLength(sdp) > 64 * 1024) {
+      if (type !== (initiator ? 'offer' : 'answer') || typeof sdp !== 'string' || !sdp || Buffer.byteLength(sdp) > MAX_SDP_BYTES) {
         fail(new Error('Invalid RTC local description')); return;
       }
       if (localDescription) {
@@ -453,17 +481,18 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
         return;
       }
       localDescription = { type: 'description', description_type: type, sdp };
+      diagnostic('local_description', { type });
       invoke(onSignal, localDescription);
     });
     pc.onLocalCandidate((candidate, mid) => {
       if (closed) return;
-      if (typeof candidate !== 'string' || typeof mid !== 'string' || Buffer.byteLength(candidate) > 4096
-          || mid.length > 128 || hasRelayCandidate(candidate)) { fail(new Error('Invalid RTC local candidate')); return; }
-      const key = `${mid}\n${candidate}`;
-      if (localCandidates.has(key)) return;
-      if (localCandidates.size >= SIGNAL_LIMIT) { fail(new Error('Too many local RTC candidates')); return; }
-      localCandidates.add(key);
-      diagnostic('local_candidate', { type: candidateType(candidate), count: localCandidates.size });
+      if (!validCandidate(candidate, mid)) { fail(new Error('Invalid RTC local candidate')); return; }
+      if (!candidate) return;
+      const key = mid + '\n' + candidate;
+      if (seenLocalCandidates.has(key)) return;
+      if (seenLocalCandidates.size >= MAX_CANDIDATES) { fail(new Error('Too many local RTC candidates')); return; }
+      seenLocalCandidates.add(key);
+      diagnostic('local_candidate', { type: candidateType(candidate), count: seenLocalCandidates.size });
       invoke(onSignal, { type: 'candidate', candidate, mid });
     });
     pc.onDataChannel(attach);
@@ -493,7 +522,10 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
         }
       }
     });
-    if (initiator) attach(pc.createDataChannel(LABEL, { unordered: false }));
+    if (initiator) {
+      attach(pc.createDataChannel(LABEL, { unordered: false }));
+      if (!closed) pc.setLocalDescription('offer');
+    }
   } catch (error) {
     fail(error);
     throw error;

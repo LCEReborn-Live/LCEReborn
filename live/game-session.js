@@ -122,8 +122,6 @@ async function tick() {
   if (running || stopped) return;
   running = true;
   try {
-    const setting = await fs.readFile(path.join(init.rootDirectory, 'network-debug'), 'utf8').catch(() => '');
-    if (setting === '0' || setting === '1') process.env.LIVE_P2P_DEBUG = setting;
     let world;
     try { world = (await fs.readFile(path.join(init.rootDirectory, 'world.txt'), 'utf8')).trim(); }
     catch (error) { if (error.code !== 'ENOENT') throw error; world = '0'; }

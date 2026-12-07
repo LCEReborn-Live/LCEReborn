@@ -97,6 +97,7 @@ function fakeRtc({ maximum = 16 * 1024, falseOnSend = false, autoDrain = true } 
       this.name = name;
       this.config = config;
       this.callbacks = {};
+      this.localDescriptions = [];
       this.remoteDescriptions = [];
       this.remoteCandidates = [];
       this.pair = { local: { type: 'host', transportType: 'udp', address: '192.0.2.1', port: 5000 },
@@ -108,6 +109,7 @@ function fakeRtc({ maximum = 16 * 1024, falseOnSend = false, autoDrain = true } 
     onDataChannel(callback) { this.callbacks.channel = callback; }
     onStateChange(callback) { this.callbacks.state = callback; }
     createDataChannel(label, config) { this.channelConfig = config; return this.channel = new Channel(label); }
+    setLocalDescription(type) { this.localDescriptions.push(type); }
     setRemoteDescription(...args) { this.remoteDescriptions.push(args); }
     addRemoteCandidate(...args) { this.remoteCandidates.push(args); }
     getSelectedCandidatePair() { return this.pair; }
@@ -355,7 +357,7 @@ test('invalid addon/config and excessive pre-SDP candidates fail deterministical
     iceServers: ['turn:example.test:3478'] }), /STUN/);
   const rtc = fakeRtc();
   const peer = await createRtcPeer({ initiator: false, rtc, onSignal() {} });
-  for (let index = 0; index < 128; ++index) {
+  for (let index = 0; index < 64; ++index) {
     peer.acceptSignal({ type: 'candidate', candidate: `candidate:${index} 1 UDP 1 192.0.2.1 ${5000 + index} typ host`, mid: '0' });
   }
   assert.throws(() => peer.acceptSignal({ type: 'candidate', candidate: 'candidate:999 1 UDP 1 192.0.2.1 6000 typ host', mid: '0' }), /Too many/);

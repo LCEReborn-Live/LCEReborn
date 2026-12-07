@@ -31,14 +31,18 @@ test('directory disappearance retires the listener; logout stops its established
 test('missing native addon is distinguishable from opting out and host registration can recover', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'lce-p2p-addon-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const file of ['package.json', 'p2p-agent.js', 'rtc-stream.js'])
+  for (const file of ['package.json', 'p2p-agent.js', 'rtc-stream.js', 'network-developer.js', 'ice-diagnostics.js'])
     await copyFile(new URL(`../../live/${file}`, import.meta.url), join(directory, file));
   const { startP2PHost, p2pAvailable } = await import(pathToFileURL(join(directory, 'p2p-agent.js')));
   const previous = process.env.LIVE_P2P;
+  const previousDev = process.env.LCE_NETWORK_DEVELOPER_BUILD;
+  process.env.LCE_NETWORK_DEVELOPER_BUILD = '1';
   delete process.env.LIVE_P2P;
   t.after(() => {
     if (previous === undefined) delete process.env.LIVE_P2P;
     else process.env.LIVE_P2P = previous;
+    if (previousDev === undefined) delete process.env.LCE_NETWORK_DEVELOPER_BUILD;
+    else process.env.LCE_NETWORK_DEVELOPER_BUILD = previousDev;
   });
   let registrations = 0;
   const options = {

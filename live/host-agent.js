@@ -75,13 +75,20 @@ export async function startHost({ apiUrl, token, name, visibility = 'friends', m
           client.once('close', cancel);
           game.pause();
           const timeout = setTimeout(() => game.destroy(new Error('Local game connection timed out')), 2000);
+          let connected = false;
           await new Promise((done, reject) => {
-            game.once('connect', done);
+            game.once('connect', () => { connected = true; done(); });
             game.once('error', reject);
           }).finally(() => {
             clearTimeout(timeout);
             client.removeListener('close', cancel);
-          });
+          }).catch(() => {});
+          if (!connected) {
+            if (hello.ready === 1 && hello.route_commit === 1 && !client.destroyed)
+              client.end('{"ready":false,"reason":"game_unavailable"}\n');
+            else client.destroy();
+            return;
+          }
           if (client.destroyed) { game.destroy(); return; }
           proxySockets.add(game);
           game.once('close', () => proxySockets.delete(game));

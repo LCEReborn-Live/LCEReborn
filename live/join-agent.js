@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { connectP2P, apiRequest, bridgeDuplex, networkDebug, networkFailureCode } from './p2p-agent.js';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { developerRoute } from './network-developer.js';
 
 function connect(endpoint, timeoutMs = 3000, ca, signal) {
   return new Promise((resolveSocket, reject) => {
@@ -57,6 +58,8 @@ function waitForReady(socket, signal, timeoutMs = 4000) {
       if (end < 0) return;
       try {
         const reply = JSON.parse(buffer.subarray(0, end).toString('utf8'));
+        if (reply.ready === false && reply.reason === 'game_unavailable')
+          throw Object.assign(new Error('Host game is unavailable'), { code: 'direct_host_unavailable' });
         if (reply.ready !== true) throw new Error('Direct host is not ready');
         socket.pause();
         if (buffer.length > end + 1) socket.unshift(buffer.subarray(end + 1));
@@ -129,8 +132,8 @@ function withinSignal(promise, signal, discard = () => {}) {
 }
 
 export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p2pConnect = connectP2P,
-  p2pTimeoutMs = 16000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000,
-  forceIce = process.env.LCE_NETWORK_DEVELOPER_BUILD === '1' && process.env.LIVE_P2P_FORCE_ICE === '1' }) {
+  p2pTimeoutMs = 16000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000 }) {
+  const requestedRoute = developerRoute();
   if (!/^https?:\/\//.test(apiUrl)) throw new Error('LIVE_API_URL must be an HTTP(S) URL');
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('LIVE_TOKEN must be a session token');
   if (typeof owner !== 'string' || !owner) throw new Error('LIVE_JOIN_OWNER is required');
@@ -184,15 +187,17 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
       // fresh ICE session every five seconds when a legacy query path exists.
       // The developer-only test applies to real joins, never to recurring status probes.
       // No TCP or relay fallback may disguise a failed forced ICE attempt.
-      const iceOnly = forceIce && purpose !== 'probe';
-      const useP2P = p2p?.version === 1 && (iceOnly || purpose !== 'probe' || endpoints.length === 0);
+      const forcedRoute = purpose === 'probe' ? 'auto' : requestedRoute;
+      const iceOnly = forcedRoute === 'ice';
+      const useP2P = (forcedRoute === 'auto' || iceOnly) && p2p?.version === 1 &&
+        (purpose !== 'probe' || endpoints.length === 0);
       if (iceOnly && !useP2P) {
         networkDebug('ice_test_failed', { reason: 'p2p_not_advertised' });
         throw Object.assign(new Error('Forced ICE test: host does not advertise P2P'), { code: 'p2p_not_advertised' });
       }
       if (purpose === 'probe') fallbackReason = 'status_probe';
-      const direct = iceOnly ? undefined : endpoints.find(item => item.route === 'direct');
-      const relay = iceOnly ? undefined : endpoints.find(item => item.route === 'relay');
+      const direct = forcedRoute === 'auto' || forcedRoute === 'tcp' ? endpoints.find(item => item.route === 'direct') : undefined;
+      const relay = forcedRoute === 'auto' || forcedRoute === 'relay' ? endpoints.find(item => item.route === 'relay') : undefined;
       // Older peers open a game socket at READY. Keep those attempts sequential.
       const parallel = Boolean(direct?.ticketed && useP2P && p2p.route_commit === 1);
       let iceStarted = false;
@@ -200,7 +205,7 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
       const racers = new AbortController();
       const readyRoutes = new Set();
       const dispose = result => { result.connection.destroy(); result.peer?.close(); };
-      networkDebug('route_selection', { purpose, direct: direct ? 1 : 0, ice: useP2P ? 1 : 0, relay: relay ? 1 : 0, forced_ice: iceOnly ? 1 : 0 });
+      networkDebug('route_selection', { purpose, direct: direct ? 1 : 0, ice: useP2P ? 1 : 0, relay: relay ? 1 : 0, forced_route: forcedRoute });
       async function attempt(candidate, raceSignal, staggerMs = 0) {
         const route = candidate.route;
         const routeStarted = Date.now();
@@ -249,7 +254,8 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
           networkDebug('route_ready', { route, elapsed_ms: Date.now() - routeStarted });
           return result;
         } catch (error) {
-          const failure = routeController.signal.aborted ? routeController.signal.reason : error;
+          const failure = routeController.signal.aborted &&
+            !(route === 'direct_p2p' && /^p2p_/.test(error?.code ?? '')) ? routeController.signal.reason : error;
           routeController.abort(failure);
           connection?.destroy();
           routePeer?.close();
@@ -278,6 +284,7 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
           // its local game. Only one prepared route is activated at a time.
           const { route, value, error } = await Promise.race(attempts.values());
           attempts.delete(route);
+          let committing = false;
           try {
             if (error) throw error;
             signal.throwIfAborted();
@@ -285,6 +292,8 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
             if (value.activate) {
               const remaining = deadline - Date.now() - (relay ? relayReserveMs : 0);
               const activation = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(2500, remaining)))]);
+              activation.throwIfAborted();
+              committing = true;
               await value.activate(activation);
               if (value.connection.destroyed) throw new Error('Activated route closed');
             }
@@ -297,6 +306,11 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
               readyRoutes.delete(value);
               fallbackReason = 'direct_activation_failed';
               networkDebug('route_activation_failed', { route });
+              // After sending COMMIT, a disconnect or timeout leaves the host's
+              // attachment state unknown. Explicit rejection is safe to retry.
+              if (committing && !['p2p_host_unavailable', 'direct_host_unavailable'].includes(failure?.code)) {
+                throw Object.assign(new Error('Route commit outcome unknown'), { code: 'p2p_commit_outcome_unknown' });
+              }
             }
             if (route === 'direct' && useP2P && !parallel && !signal.aborted) startIce(0);
           }

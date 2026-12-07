@@ -362,6 +362,23 @@ test('invalid addon/config and excessive pre-SDP candidates fail deterministical
   await assert.rejects(peer.ready, /Too many/);
 });
 
+test('a disconnected ICE notification can arrive before orderly DataChannel shutdown', async () => {
+  const f = await pair();
+  try {
+    f.left.stream.resume();
+    const received = [];
+    f.right.stream.on('data', chunk => received.push(chunk));
+    const finished = Promise.all([once(f.left.stream, 'close'), once(f.right.stream, 'close')]);
+    const payload = Buffer.from('data queued before FIN');
+    f.left.stream.end(payload);
+    f.right.stream.end();
+    f.rp.callbacks.state('disconnected');
+    await finished;
+    assert.deepEqual(Buffer.concat(received), payload);
+    assert.deepEqual(f.errors, []);
+  } finally { f.close(); }
+});
+
 // Opt in after installing the pinned addon: LCE_RTC_NATIVE_TEST=1 node --test ...
 // Explicit loopback is a supported libjuice setting and needs no Internet or
 // STUN server. It also works in runners that cannot enumerate host interfaces.

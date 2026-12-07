@@ -209,7 +209,7 @@ scenario() {
     force-relay) direct=198.18.0.11; forced=relay; want=relay ;;
     force-ice) direct=198.18.0.11; forced=ice ;;
     loss-delay-cut)
-      for side in host guest; do ns "$side" tc qdisc add dev uplink root netem delay 60ms 12ms loss 5%; done
+      for side in host guest; do ns "$side" tc qdisc add dev uplink root netem delay 130ms 20ms loss 5%; done
       game_cut=1
       ;;
     legacy-guest) guest_client="${LAB_LEGACY_CLIENT_DIR:?Set LAB_LEGACY_CLIENT_DIR}" ;;
@@ -261,7 +261,7 @@ scenario() {
   fi
   log_has "$output/guest.log" '"event":"game_echo_verified"'
   local route
-  route=$(sed -nE 's/.*"event":"route_selected".*"route":"([a-z_]+)".*/\1/p' "$output/guest.log")
+  route=$(sed -nE 's/.*"event":"route_selected".*"route":"([a-z0-9_]+)".*/\1/p' "$output/guest.log")
   printf '%s\n' "$route" > "$output/route"
   if [[ ! $route =~ ^$want$ ]]; then
     echo "Expected route $want in $name, got $route" >&2

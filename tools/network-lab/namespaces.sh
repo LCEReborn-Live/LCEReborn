@@ -5,7 +5,7 @@ if [[ $(id -u) != 0 ]]; then
   echo 'Run the lab as root inside Linux, WSL2 or a disposable CI runner.' >&2
   exit 2
 fi
-for command in ip nft tc turnserver openssl curl node; do
+for command in ip nft tc turnserver openssl curl node timeout; do
   command -v "$command" >/dev/null || { echo "Missing lab dependency: $command" >&2; exit 2; }
 done
 : "${LAB_API_BINARY:?Set LAB_API_BINARY to the compiled Go liveapi binary}"
@@ -238,13 +238,18 @@ scenario() {
   ns guest env LCE_NETWORK_DEVELOPER_BUILD=1 LIVE_P2P_DEBUG=1 LIVE_FORCE_ROUTE="$forced" LAB_API_URL="$api" \
     LAB_OWNER=NamespaceHost LAB_TOKEN="$guest_token" LAB_CLIENT_DIR="$guest_client" LAB_EXPECT_DIRECT="$direct" \
     LAB_EXPECT_RELAY=1 LAB_RELAY_CA="$scratch/cert.pem" LAB_EXPECT_CUT="$game_cut" LAB_READY_FILE="$scratch/guest.ready" \
-    node "$lab/peer.mjs" join > "$output/guest.log" 2>&1 &
+    timeout --kill-after=5s 60s node "$lab/peer.mjs" join > "$output/guest.log" 2>&1 &
   guest_pid=$!
   if [[ $game_cut ]]; then
     wait_path "$scratch/guest.ready" "$guest_pid"
     ip -n "$prefix-host" link set uplink down
   fi
-  wait "$guest_pid"
+  if ! wait "$guest_pid"; then
+    echo "Guest process failed in $name" >&2
+    tail -n 35 "$output/guest.log" >&2
+    tail -n 20 "$output/host.log" >&2
+    return 1
+  fi
   log_has "$output/guest.log" '"event":"game_echo_verified"'
   log_has "$output/guest.log" "\"event\":\"route_selected\".*\"route\":\"$want\""
   log_has "$output/host.log" '"event":"game_socket_open","count":1'

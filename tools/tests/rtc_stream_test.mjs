@@ -13,6 +13,8 @@ test('ICE diagnostics label native checks without forwarding endpoint details', 
   assert.deepEqual(classifyIceLog(prefix + 'Received STUN Binding success response from 192.0.2.5:54321'),
     { action: 'binding_response_received' });
   assert.deepEqual(classifyIceLog(prefix + 'agent.c:1526: Candidate pair check succeeded'), { action: 'check_succeeded' });
+  assert.deepEqual(classifyIceLog(prefix + 'Received STUN Binding success response from server'),
+    { action: 'stun_response_received' });
   assert.deepEqual(classifyIceLog(prefix + 'Got a nominated pair (controlled)'),
     { action: 'pair_nominated', ice_role: 'controlled' });
   assert.equal(classifyIceLog('remote SDP\n' + prefix + 'Got a nominated pair (controlled)'), null);

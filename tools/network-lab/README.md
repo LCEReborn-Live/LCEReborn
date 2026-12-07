@@ -23,8 +23,8 @@ wins. The local coturn instance operates as STUN only.
 The lab checks a byte-for-byte echo through the selected game route and counts
 how many local game sockets the host actually opened. The cases cover blocked
 STUN, blocked Direct TCP, a stalled TCP route racing ICE, TLS relay fallback,
-all three forced routes, and link interruption after transfer under loss and
-delay. Supply `LAB_LEGACY_CLIENT_DIR` with an installed client checkout to run
+all three forced routes, and link interruption after transfer under 5% packet
+loss and 130 ms of delay in each direction. Supply `LAB_LEGACY_CLIENT_DIR` with an installed client checkout to run
 new-host/old-guest and old-host/new-guest interop. The legacy client CI baseline
 is commit `ab270c8e7b2ca4f6e74999f9ece902b58664add1`. Pass case names to rerun
 individual scenarios. Read `results.tsv` and the per-side diagnostic logs.

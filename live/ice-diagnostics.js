@@ -14,7 +14,7 @@ const translations = [
   [/^Sending STUN Binding request(?: .*)?$/, 'binding_request_sent'],
   [/^Received STUN Binding request$/, 'binding_request_received'],
   [/^Sending STUN Binding response$/, 'binding_response_sent'],
-  [/^Received STUN Binding success response from STUN server$/, 'stun_response_received'],
+  [/^Received STUN Binding success response from (?:STUN )?server$/, 'stun_response_received'],
   [/^Received STUN Binding success response(?: from .*)?$/, 'binding_response_received'],
   [/^Got STUN Binding error response, code=(\d{3})$/, 'binding_error'],
   [/^Failed to send STUN Binding response$/, 'binding_response_send_failed'],

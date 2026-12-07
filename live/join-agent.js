@@ -259,6 +259,7 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
           routeController.abort(failure);
           connection?.destroy();
           routePeer?.close();
+          if (raceSignal?.aborted && !signal.aborted) networkDebug('route_discarded', { route });
           if (!raceSignal?.aborted && !signal.aborted) {
             lastError = failure;
             const reason = route === 'direct_p2p' ? networkFailureCode(failure) : route === 'direct' ? 'direct_tcp_failed' : 'relay_failed';
@@ -319,7 +320,11 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
         // Late native peers are closed by withinSignal; already-resolved losing
         // streams are also closed, before a single game byte is forwarded.
         racers.abort();
-        for (const result of readyRoutes) if (result !== winner) dispose(result);
+        for (const result of readyRoutes) {
+          if (result === winner) continue;
+          dispose(result);
+          networkDebug('route_discarded', { route: result.route });
+        }
         readyRoutes.clear();
       }
       if (!winner && relay && !signal.aborted && !client.destroyed) {

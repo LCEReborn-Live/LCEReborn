@@ -28,7 +28,10 @@ async function runHost() {
   const game = net.createServer({ allowHalfOpen: true }, socket => {
     sockets.add(socket);
     socket.on('error', () => {});
-    socket.once('close', () => sockets.delete(socket));
+    socket.once('close', () => {
+      sockets.delete(socket);
+      diagnostic('game_socket_closed', { remaining: sockets.size });
+    });
     socket.pipe(socket);
     diagnostic('game_socket_open', { count: ++connections });
   });

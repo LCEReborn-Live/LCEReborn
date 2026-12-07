@@ -248,13 +248,19 @@ scenario() {
   log_has "$output/guest.log" '"event":"game_echo_verified"'
   log_has "$output/guest.log" "\"event\":\"route_selected\".*\"route\":\"$want\""
   log_has "$output/host.log" '"event":"game_socket_open","count":1'
-  if grep -Eq '"event":"game_socket_open","count":[2-9]' "$output/host.log"; then
+  for _ in $(seq 1 20); do
+    grep -Eq '"event":"game_socket_closed","remaining":0' "$output/host.log" && break
+    sleep .15
+  done
+  log_has "$output/host.log" '"event":"game_socket_closed","remaining":0'
+  if grep -Eq '"event":"game_socket_open","count":([2-9]|[1-9][0-9]+)' "$output/host.log"; then
     echo 'More than one upstream game socket opened.' >&2
     return 1
   fi
   if [[ $name == race || $name == tcp-blocked ]]; then
     log_has "$output/guest.log" '"event":"route_started".*"route":"direct"'
     log_has "$output/guest.log" '"event":"route_started".*"route":"direct_p2p"'
+    log_has "$output/guest.log" '"event":"route_discarded".*"route":"direct"'
   fi
   if [[ $name == double-nat || $name == symmetric-nat ]]; then
     log_has "$output/host.log" '"event":"local_candidate".*"type":"srflx"'

@@ -13,6 +13,7 @@ const translations = [
   [/^Triggered pair check$/, 'check_triggered'],
   [/^Sending STUN Binding request(?: .*)?$/, 'binding_request_sent'],
   [/^Received STUN Binding request$/, 'binding_request_received'],
+  [/^Sending STUN Binding response$/, 'binding_response_sent'],
   [/^Received STUN Binding success response(?: from .*)?$/, 'binding_response_received'],
   [/^Got STUN Binding error response, code=(\d{3})$/, 'binding_error'],
   [/^Failed to send STUN Binding response$/, 'binding_response_send_failed'],
@@ -27,7 +28,7 @@ const translations = [
 ];
 
 export function classifyIceLog(text) {
-  const native = /(?:^| )juice: agent\.c:\d+: ([^\r\n]+)$/.exec(text);
+  const native = /^rtc::impl::IceTransport::LogCallback@\d+: juice: (?:agent\.c:\d+: )?([^\r\n]+)$/.exec(text);
   if (!native) return null;
   for (const [pattern, action] of translations) {
     const match = pattern.exec(native[1]);

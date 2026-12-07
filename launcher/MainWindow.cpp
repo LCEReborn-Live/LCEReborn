@@ -1347,7 +1347,7 @@ void MainWindow::StartGame()
                 const QJsonObject input = QJsonDocument::fromJson(line.mid(prefix.size())).object();
                 static const QSet<QString> eventNames{
                     "route_selection", "route_started", "route_ready", "route_failed", "route_selected",
-                    "route_activation_failed", "ice_test_ready", "ice_test_failed", "ice_test_skipped",
+                    "route_activation_failed", "route_discarded", "ice_test_ready", "ice_test_failed", "ice_test_skipped",
                     "negotiation_started", "negotiation_ready", "negotiation_failed", "signal_sent", "rtc_ready",
                     "local_candidate", "remote_candidate", "remote_candidate_applied", "remote_candidates_complete",
                     "local_description", "remote_description", "signal_received", "selected_pair", "gathering_state",
@@ -1369,7 +1369,7 @@ void MainWindow::StartGame()
                     "auto|tcp|ice|controlled|controlling|offer|answer|process|"
                     "pair_registered|pair_matched|consent_expired|pair_added|pair_unfrozen|"
                     "check_succeeded|check_failed|check_cancelled|check_triggered|"
-                    "binding_request_sent|binding_request_received|binding_response_received|binding_error|binding_response_send_failed|"
+                    "binding_request_sent|binding_request_received|binding_response_sent|binding_response_received|binding_error|binding_response_send_failed|"
                     "nomination_sent|nomination_received|pair_nominated|nominated_pair_selected|pair_selected|role_conflict|role_changed|"
                     "tcp_won_race|tcp_ready_before_ice|direct_tcp_failed|relay_failed|p2p_not_advertised|"
                     "p2p_(http_[45][0-9]{2}|timeout|cancelled|failed|rtc_failed|rtc_disconnected|"

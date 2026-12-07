@@ -5,6 +5,37 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { createRtcPeer } from '../../live/rtc-stream.js';
 import { connectP2P } from '../../live/p2p-agent.js';
+import { classifyIceLog } from '../../live/ice-diagnostics.js';
+import { developerDiagnostics, developerRoute } from '../../live/network-developer.js';
+
+test('ICE diagnostics label native checks without forwarding endpoint details', () => {
+  const prefix = 'rtc::impl::IceTransport::LogCallback@391: juice: ';
+  assert.deepEqual(classifyIceLog(prefix + 'Received STUN Binding success response from 192.0.2.5:54321'),
+    { action: 'binding_response_received' });
+  assert.deepEqual(classifyIceLog(prefix + 'agent.c:1526: Candidate pair check succeeded'), { action: 'check_succeeded' });
+  assert.deepEqual(classifyIceLog(prefix + 'Got a nominated pair (controlled)'),
+    { action: 'pair_nominated', ice_role: 'controlled' });
+  assert.equal(classifyIceLog('remote SDP\n' + prefix + 'Got a nominated pair (controlled)'), null);
+  assert.equal(classifyIceLog(prefix + 'Using STUN server stun.example.test'), null);
+});
+
+test('release bridge ignores inherited developer settings', t => {
+  const saved = new Map();
+  for (const [name, value] of Object.entries({ LCE_NETWORK_DEVELOPER_BUILD: '0', LIVE_FORCE_ROUTE: 'relay', LIVE_P2P_DEBUG: '1' })) {
+    saved.set(name, process.env[name]);
+    process.env[name] = value;
+  }
+  t.after(() => {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  assert.equal(developerRoute(), 'auto');
+  assert.equal(developerDiagnostics(), false);
+  process.env.LCE_NETWORK_DEVELOPER_BUILD = '1';
+  assert.equal(developerRoute(), 'relay');
+  assert.equal(developerDiagnostics(), true);
+});
 
 const LABEL = 'lcereborn-stream-v1';
 const WINDOW = 256 * 1024;

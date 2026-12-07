@@ -68,8 +68,9 @@ add_custom_target(lce_launcher_build_info
 add_dependencies(LCERebornLauncher lce_launcher_build_info)
 target_include_directories(LCERebornLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/source")
 target_link_libraries(LCERebornLauncher PRIVATE Qt6::Widgets Qt6::Network)
-# Never compile the network developer menu into Release or RelWithDebInfo.
-target_compile_definitions(LCERebornLauncher PRIVATE $<$<CONFIG:Debug>:LCE_NETWORK_DEVELOPER_TOOLS=1>)
+option(LCE_BUILD_NETWORK_DEVELOPER_TOOLS "Include the network developer menu in non-Debug builds" OFF)
+target_compile_definitions(LCERebornLauncher PRIVATE
+  $<$<OR:$<CONFIG:Debug>,$<BOOL:${LCE_BUILD_NETWORK_DEVELOPER_TOOLS}>>:LCE_NETWORK_DEVELOPER_TOOLS=1>)
 option(LCE_BUILD_LIVE_JOIN_TESTS "Build standalone Live join URL and local IPC checks" OFF)
 if(LCE_BUILD_LIVE_JOIN_TESTS)
   add_executable(LCERebornLiveJoinUrlTest "${CMAKE_SOURCE_DIR}/tools/tests/live_join_test.cpp")

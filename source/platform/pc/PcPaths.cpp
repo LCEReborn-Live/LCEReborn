@@ -31,7 +31,10 @@ static std::string ResourceRootFromOption(const std::string& option)
     if (option.empty() && std::filesystem::is_directory("romfs:/resources/ui", error))
         return "romfs:/resources";
 #endif
-    if (std::filesystem::is_directory(std::filesystem::path(root) / "pc", error))
+    const auto resources = std::filesystem::u8path(root);
+    // Upgraded installs may still contain a partial legacy resources/pc directory.
+    if (!std::filesystem::is_regular_file(resources / "ui" / "keycap.png", error)
+        && std::filesystem::is_regular_file(resources / "pc" / "ui" / "keycap.png", error))
         root += "/pc";
     return root;
 }

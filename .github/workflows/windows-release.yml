@@ -10,6 +10,10 @@ on:
         description: Publish the build artifacts as a GitHub Release
         type: boolean
         default: true
+      windows_developer_build:
+        description: Enable the Developer menu in the Windows launcher
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -134,7 +138,7 @@ jobs:
               $cacheArgs = @('-DCMAKE_C_COMPILER_LAUNCHER=sccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=sccache')
             }
           }
-          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release @cacheArgs
+          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NETWORK_DEVELOPER_TOOLS=${{ inputs.windows_developer_build && 'ON' || 'OFF' }} @cacheArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build/pc --parallel ([Math]::Min(4, [Environment]::ProcessorCount))
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

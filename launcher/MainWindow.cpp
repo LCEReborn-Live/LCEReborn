@@ -1365,11 +1365,11 @@ void MainWindow::StartGame()
                 }
                 static const QRegularExpression category(
                     "^(host|guest|game|probe|unknown|direct|direct_p2p|relay|new|checking|connecting|connected|"
-                    "completed|gathering|complete|inprogress|failed|disconnected|closed|srflx|prflx|udp|"
+                    "completed|gathering|complete|inprogress|in_progress|failed|disconnected|closed|srflx|prflx|udp|"
                     "auto|tcp|ice|controlled|controlling|offer|answer|process|"
                     "pair_registered|pair_matched|consent_expired|pair_added|pair_unfrozen|"
                     "check_succeeded|check_failed|check_cancelled|check_triggered|"
-                    "binding_request_sent|binding_request_received|binding_response_sent|binding_response_received|binding_error|binding_response_send_failed|"
+                    "binding_request_sent|binding_request_received|binding_response_sent|binding_response_received|stun_response_received|binding_error|binding_response_send_failed|"
                     "nomination_sent|nomination_received|pair_nominated|nominated_pair_selected|pair_selected|role_conflict|role_changed|"
                     "tcp_won_race|tcp_ready_before_ice|direct_tcp_failed|relay_failed|p2p_not_advertised|"
                     "p2p_(http_[45][0-9]{2}|timeout|cancelled|failed|rtc_failed|rtc_disconnected|"

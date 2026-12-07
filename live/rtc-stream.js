@@ -496,7 +496,7 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
       invoke(onSignal, { type: 'candidate', candidate, mid });
     });
     pc.onDataChannel(attach);
-    pc.onGatheringStateChange?.(state => diagnostic('gathering_state', { state: String(state).toLowerCase() }));
+    pc.onGatheringStateChange?.(state => diagnostic('gathering_state', { state: String(state).toLowerCase().replaceAll('-', '_') }));
     pc.onIceStateChange?.(state => diagnostic('ice_state', { state: String(state).toLowerCase() }));
     pc.onStateChange(state => {
       if (closed) return;

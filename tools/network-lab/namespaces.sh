@@ -15,7 +15,7 @@ logdir=$(realpath -m -- "${LAB_LOG_DIR:-network-lab-logs}")
 mkdir -p -- "$logdir"
 [[ -x $api_binary ]] || { echo 'The Go binary is not executable.' >&2; exit 2; }
 results="$logdir/results.tsv"
-printf 'scenario\tresult\n' > "$results"
+printf 'scenario\tresult\troute\n' > "$results"
 
 new_ns() {
   local role=$1
@@ -155,18 +155,22 @@ scenario() {
       ip -n "$prefix-r1" route add 198.19.2.0/24 via 198.18.0.22
       ip -n "$prefix-r2" route add 198.19.1.0/24 via 198.18.0.21
       ;;
-    double-nat|symmetric-nat)
+    double-nat|symmetric-nat|hole-punch)
       new_ns edge
       new_ns carrier
-      new_ns guestnat
       wan_link carrier uplink 198.18.0.21
-      wan_link guestnat uplink 198.18.0.22
       link_pair host uplink 10.41.0.2/24 edge inside 10.41.0.1/24
       link_pair edge uplink 100.64.1.2/24 carrier inside 100.64.1.1/24
-      link_pair guest uplink 10.42.0.2/24 guestnat inside 10.42.0.1/24
       ip -n "$prefix-host" route add default via 10.41.0.1
       ip -n "$prefix-edge" route add default via 100.64.1.1
-      ip -n "$prefix-guest" route add default via 10.42.0.1
+      if [[ $name == hole-punch ]]; then
+        wan_link guest uplink 198.18.0.22
+      else
+        new_ns guestnat
+        wan_link guestnat uplink 198.18.0.22
+        link_pair guest uplink 10.42.0.2/24 guestnat inside 10.42.0.1/24
+        ip -n "$prefix-guest" route add default via 10.42.0.1
+      fi
       nat edge 100.64.1.2 ordinary
       if [[ $name == symmetric-nat ]]; then
         nat carrier 198.18.0.21 symmetric
@@ -174,7 +178,10 @@ scenario() {
         want=relay
       else
         nat carrier 198.18.0.21 ordinary
-        nat guestnat 198.18.0.22 ordinary
+        if [[ $name == double-nat ]]; then
+          nat guestnat 198.18.0.22 ordinary
+          want='(direct_p2p|relay)'
+        fi
       fi
       stun=stun:198.18.0.10:3478
       ;;
@@ -192,7 +199,9 @@ scenario() {
       ;;
     race)
       direct=198.18.0.11
-      ns host tc qdisc add dev uplink root handle 1: prio
+      # Use the unshaped band for all traffic unless the TCP filter matches.
+      ns host tc qdisc add dev uplink root handle 1: prio bands 3 priomap \
+        0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
       ns host tc qdisc add dev uplink parent 1:3 handle 30: netem delay 1600ms
       ns host tc filter add dev uplink protocol ip parent 1: prio 1 flower ip_proto tcp src_port 25570 classid 1:3
       ;;
@@ -251,7 +260,15 @@ scenario() {
     return 1
   fi
   log_has "$output/guest.log" '"event":"game_echo_verified"'
-  log_has "$output/guest.log" "\"event\":\"route_selected\".*\"route\":\"$want\""
+  local route
+  route=$(sed -nE 's/.*"event":"route_selected".*"route":"([a-z_]+)".*/\1/p' "$output/guest.log")
+  printf '%s\n' "$route" > "$output/route"
+  if [[ ! $route =~ ^$want$ ]]; then
+    echo "Expected route $want in $name, got $route" >&2
+    tail -n 35 "$output/guest.log" >&2
+    tail -n 20 "$output/host.log" >&2
+    return 1
+  fi
   log_has "$output/host.log" '"event":"game_socket_open","count":1'
   for _ in $(seq 1 20); do
     grep -Eq '"event":"game_socket_closed","remaining":0' "$output/host.log" && break
@@ -267,9 +284,14 @@ scenario() {
     log_has "$output/guest.log" '"event":"route_started".*"route":"direct_p2p"'
     log_has "$output/guest.log" '"event":"route_discarded".*"route":"direct"'
   fi
-  if [[ $name == double-nat || $name == symmetric-nat ]]; then
+  if [[ $name == double-nat || $name == symmetric-nat || $name == hole-punch ]]; then
     log_has "$output/host.log" '"event":"local_candidate".*"type":"srflx"'
-    log_has "$output/guest.log" '"event":"local_candidate".*"type":"srflx"'
+    if [[ $name != hole-punch ]]; then log_has "$output/guest.log" '"event":"local_candidate".*"type":"srflx"'; fi
+    if [[ $route == relay ]]; then
+      log_has "$output/guest.log" '"event":"negotiation_failed".*"reason":"p2p_ice_timeout"'
+    else
+      log_has "$output/guest.log" '"event":"selected_pair".*"(local_type|remote_type)":"(srflx|prflx)"'
+    fi
   fi
   if [[ $name == lan ]]; then
     for side in host guest; do
@@ -291,13 +313,13 @@ scenario() {
 }
 
 if (($# == 0)); then
-  set -- lan routed double-nat symmetric-nat stun-blocked tcp-blocked race force-tcp force-relay force-ice loss-delay-cut
+  set -- lan routed hole-punch double-nat symmetric-nat stun-blocked tcp-blocked race force-tcp force-relay force-ice loss-delay-cut
   if [[ ${LAB_LEGACY_CLIENT_DIR:-} ]]; then set -- "$@" legacy-guest legacy-host; fi
 fi
 failures=0
 for name in "$@"; do
   case "$name" in
-    lan|routed|double-nat|symmetric-nat|stun-blocked|tcp-blocked|race|force-tcp|force-relay|force-ice|loss-delay-cut|legacy-guest|legacy-host) ;;
+    lan|routed|hole-punch|double-nat|symmetric-nat|stun-blocked|tcp-blocked|race|force-tcp|force-relay|force-ice|loss-delay-cut|legacy-guest|legacy-host) ;;
     *) echo "Unknown scenario: $name" >&2; exit 2 ;;
   esac
   printf 'Running %s\n' "$name"
@@ -305,10 +327,12 @@ for name in "$@"; do
   (set -e; scenario "$name")
   status=$?
   set -e
+  route=-
+  if [[ -f $logdir/$name/route ]]; then route=$(cat "$logdir/$name/route"); fi
   if ((status == 0)); then
-    printf '%s\tpass\n' "$name" | tee -a "$results"
+    printf '%s\tpass\t%s\n' "$name" "$route" | tee -a "$results"
   else
-    printf '%s\tfail\n' "$name" | tee -a "$results"
+    printf '%s\tfail\t%s\n' "$name" "$route" | tee -a "$results"
     failures=$((failures+1))
   fi
 done

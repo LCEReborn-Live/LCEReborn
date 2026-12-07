@@ -15,8 +15,10 @@ The lab runs each case in isolated network namespaces, including a bridged LAN,
 two routed networks, and a carrier-style second translation layer over
 `100.64.0.0/10`. The symmetric case deliberately allocates different UDP ports
 for STUN and peer destinations and uses connection tracking for inbound
-filtering. It models this specific mapping and filtering behavior. The local
-coturn instance operates as STUN only.
+filtering. It models this specific mapping and filtering behavior. The hole-punch
+case puts one peer behind two NAT layers and the other on the simulated public
+segment. The two-sided double-NAT case records whether ICE or the TLS relay
+wins. The local coturn instance operates as STUN only.
 
 The lab checks a byte-for-byte echo through the selected game route and counts
 how many local game sockets the host actually opened. The cases cover blocked

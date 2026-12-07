@@ -1,14 +1,10 @@
-name: Publish existing release artifacts
+name: Complete alpha release packages
 
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: Successful build workflow run ID
-        required: true
-        type: string
       tag:
-        description: Release tag to publish
+        description: Existing prerelease tag
         required: true
         type: string
 
@@ -17,62 +13,170 @@ permissions:
   contents: write
 
 jobs:
-  publish:
+  attach:
+    name: Attach ${{ matrix.variant }}
     runs-on: ubuntu-24.04
-    concurrency:
-      group: release-description-${{ inputs.tag }}
-      queue: max
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: Windows standard
+            kind: win-standard
+            run: '47884262913'
+            workflow: windows-release.yml
+          - variant: Windows Developer
+            kind: win-developer
+            run: '47818889834'
+            workflow: windows-release.yml
+          - variant: Nintendo Switch
+            kind: switch
+            run: '47884268406'
+            workflow: switch-build.yml
+          - variant: Wii U
+            kind: wiiu
+            run: '47884274678'
+            workflow: wiiu-build.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ matrix.run }}
+      BUILD_WORKFLOW: ${{ matrix.workflow }}
+      KIND: ${{ matrix.kind }}
     steps:
-      - name: Check out release notes
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download Windows build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Windows
-          path: build/release-assets/windows
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download Linux build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Linux
-          path: build/release-assets/linux
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
+      - name: Wait for the matching tagged build
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
-          if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
-          notes="docs/releases/$RELEASE_TAG.md"
-          title="LCEReborn Live $RELEASE_TAG"
-          if [[ -f "$notes" ]]; then
-            heading="$(head -n 1 "$notes")"
-            if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
-            if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
+          [[ "$RELEASE_TAG" == '1.8.0-alpha1.2' ]]
+          sha=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+            '.id == 472283708 and .draft == false and .prerelease == true'
+          for attempt in $(seq 1 170); do
+            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+            jq -e --arg sha "$sha" --arg repo "$GH_REPO" --arg path ".github/workflows/$BUILD_WORKFLOW" \
+              '.head_repository.full_name == $repo and .head_sha == $sha and .path == $path' <<< "$run"
+            if jq -e '.status == "completed"' <<< "$run" > /dev/null; then
+              jq -e '.conclusion == "success"' <<< "$run"
+              exit
             fi
-          elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
-          fi
+            sleep 30
+          done
+          echo '::error::Timed out waiting for the tagged build.'
+          exit 1
 
-  release-banner:
-    needs: publish
-    uses: ./.github/workflows/release-banner.yml
-    with:
-      release_tag: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v7
+        if: startsWith(matrix.kind, 'win-')
+        with:
+          name: LCEReborn-Live-Windows
+          path: windows
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.kind == 'switch'
+        with:
+          name: nintendo-switch-nro
+          path: switch-sd
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.kind == 'switch'
+        with:
+          name: LCEReborn-Full.nro
+          path: switch-full
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.kind == 'wiiu'
+        with:
+          name: wiiu-rpx
+          path: wiiu-rpx
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.kind == 'wiiu'
+        with:
+          name: wiiu-wuhb
+          path: wiiu-code
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.kind == 'wiiu'
+        with:
+          name: wiiu-wuhb-complete
+          path: wiiu-full
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+
+      - name: Attach binaries and verify checksums on the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p release-files
+          attach() {
+            local source="$1" name="$2" label="$3"
+            test -s "$source"
+            local target="release-files/$name"
+            mv -- "$source" "$target"
+            local digest="sha256:$(sha256sum "$target" | cut -d' ' -f1)"
+            local size
+            size=$(stat -c '%s' "$target")
+            local have
+            have=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -r \
+              --arg name "$name" '.assets[] | select(.name == $name) | .state')
+            if [[ -z "$have" ]]; then
+              for attempt in 1 2 3; do
+                if gh release upload "$RELEASE_TAG" "$target#$label" --repo "$GH_REPO"; then break; fi
+                [[ $attempt != 3 ]] || return 1
+                sleep 5
+              done
+            fi
+            gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+              --arg name "$name" --arg digest "$digest" --argjson size "$size" \
+              '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest and .size == $size) | .name'
+          }
+          case "$KIND" in
+            win-standard|win-developer)
+              portable=(windows/LCEReborn-Live-Portable-*.zip)
+              [[ ${#portable[@]} == 1 ]]
+              python3 - "${portable[0]}" "$KIND" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as archive:
+              assert 'LCEReborn.exe' in archive.namelist()
+              launcher = archive.read('LCERebornLauncher.exe')
+              has_force_ice = any('developer/forceIce'.encode(encoding) in launcher
+                                  for encoding in ('utf-8', 'utf-16le'))
+              assert has_force_ice == (sys.argv[2] == 'win-developer')
+          PY
+              if [[ "$KIND" == win-developer ]]; then
+                attach "${portable[0]}" "LCEReborn-Live-Portable-Windows-$RELEASE_TAG-Developer.zip" 'Windows Developer portable (Force ICE only)'
+              else
+                attach "${portable[0]}" "LCEReborn-Live-Portable-Windows-$RELEASE_TAG.zip" 'Windows portable (standard build)'
+                server=(windows/LCEReborn-Live-Server-Windows-*.zip)
+                [[ ${#server[@]} == 1 ]]
+                attach "${server[0]}" "LCEReborn-Live-Server-Windows-$RELEASE_TAG.zip" 'Windows dedicated server'
+              fi
+              ;;
+            switch)
+              (cd switch-sd && zip -qr ../Nintendo-Switch-SD.zip LCEReborn)
+              attach Nintendo-Switch-SD.zip "LCEReborn-Live-Switch-SD-$RELEASE_TAG.zip" 'Nintendo Switch SD card bundle'
+              attach switch-sd/LCEReborn/LCEReborn.nro "LCEReborn-Live-Switch-$RELEASE_TAG.nro" 'Nintendo Switch standalone NRO'
+              attach switch-full/LCEReborn-Full.nro "LCEReborn-Live-Switch-Full-$RELEASE_TAG.nro" 'Nintendo Switch full NRO'
+              ;;
+            wiiu)
+              attach wiiu-full/LCEReborn-complete.wuhb "LCEReborn-Live-WiiU-Full-$RELEASE_TAG.wuhb" 'Wii U complete WUHB'
+              attach wiiu-code/LCEReborn.wuhb "LCEReborn-Live-WiiU-$RELEASE_TAG.wuhb" 'Wii U code-only WUHB'
+              attach wiiu-rpx/Minecraft.Client.rpx "LCEReborn-Live-WiiU-$RELEASE_TAG.rpx" 'Wii U experimental RPX'
+              (cd wiiu-rpx && zip -q ../WiiU-Debug.zip Minecraft.Client.map BearSSL-LICENSE.txt libmocha-LICENSE.txt)
+              attach WiiU-Debug.zip "LCEReborn-Live-WiiU-Debug-$RELEASE_TAG.zip" 'Wii U link map and licenses'
+              ;;
+          esac

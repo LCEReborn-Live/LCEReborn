@@ -1,14 +1,14 @@
-name: Publish existing release artifacts
+name: Attach verified Linux assets
 
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Successful build workflow run ID
+        description: Successful Windows and Linux build run
         required: true
         type: string
       tag:
-        description: Release tag to publish
+        description: Existing prerelease tag
         required: true
         type: string
 
@@ -17,62 +17,80 @@ permissions:
   contents: write
 
 jobs:
-  publish:
+  upload-linux:
+    name: Attach Linux ${{ matrix.arch }} packages
     runs-on: ubuntu-24.04
-    concurrency:
-      group: release-description-${{ inputs.tag }}
-      queue: max
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            suffix: ""
+            artifact: LCEReborn-Live-Linux
+          - arch: ARM64
+            suffix: "-ARM64"
+            artifact: LCEReborn-Live-Linux-ARM64
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.run_id }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      SUFFIX: ${{ matrix.suffix }}
     steps:
-      - name: Check out release notes
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download Windows build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Windows
-          path: build/release-assets/windows
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download Linux build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Linux
-          path: build/release-assets/linux
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
+      - name: Verify build and prerelease point to the same commit
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
-          if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
-          notes="docs/releases/$RELEASE_TAG.md"
-          title="LCEReborn Live $RELEASE_TAG"
-          if [[ -f "$notes" ]]; then
-            heading="$(head -n 1 "$notes")"
-            if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
-            if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-            fi
-          elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
-          fi
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v?[0-9][a-zA-Z0-9._-]*$ ]]
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG")
+          sha=$(jq -er '.object | select(.type == "commit") | .sha' <<< "$ref")
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -e \
+            --arg repo "$GH_REPO" --arg sha "$sha" \
+            '.head_repository.full_name == $repo and .head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/windows-release.yml"'
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+            --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == true'
 
-  release-banner:
-    needs: publish
-    uses: ./.github/workflows/release-banner.yml
-    with:
-      release_tag: ${{ inputs.tag }}
+      - name: Download verified Linux packages
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Attach portable, AppImage and dedicated server packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version="${RELEASE_TAG#v}"
+          attach() {
+            local prefix="$1" extension="$2"
+            local files=(packages/"$prefix"*"$extension")
+            [[ ${#files[@]} == 1 ]]
+            test -s "${files[0]}"
+            local dest="packages/$prefix$version$extension"
+            if [[ "${files[0]}" != "$dest" ]]; then mv -- "${files[0]}" "$dest"; fi
+            local name="${dest##*/}"
+            local digest="sha256:$(sha256sum "$dest" | cut -d' ' -f1)"
+            local size
+            size=$(stat -c '%s' "$dest")
+            local remote
+            remote=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -r --arg name "$name" \
+              '.assets[] | select(.name == $name) | .digest')
+            if [[ -z "$remote" ]]; then
+              for attempt in 1 2 3; do
+                if gh release upload "$RELEASE_TAG" "$dest" --repo "$GH_REPO"; then break; fi
+                if [[ "$attempt" == 3 ]]; then return 1; fi
+                sleep 5
+              done
+            fi
+            gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+              --arg name "$name" --arg digest "$digest" --argjson size "$size" \
+              '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest and .size == $size) | .name'
+          }
+          attach "LCEReborn-Live-Linux$SUFFIX-" '.AppImage'
+          attach "LCEReborn-Live-Linux-Portable$SUFFIX-" '.tar.gz'
+          attach "LCEReborn-Live-Server-Linux$SUFFIX-" '.tar.gz'

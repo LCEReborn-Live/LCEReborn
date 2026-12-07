@@ -4,13 +4,14 @@ import { createRtcPeer } from './rtc-stream.js';
  // Diagnostic events contain only locally generated categories, status codes and
  // timings. Never pass SDP, candidate addresses, tokens or raw error messages.
 export function networkDebug(event, fields = {}) {
-  if (process.env.LIVE_P2P_DEBUG !== '1') return;
+  if (process.env.LCE_NETWORK_DEVELOPER_BUILD !== '1' || (process.env.LIVE_P2P_DEBUG !== '1' && process.env.LIVE_P2P_FORCE_ICE !== '1')) return;
   const safe = {};
   for (const [key, value] of Object.entries(fields)) {
     if (typeof value === 'number' && Number.isFinite(value)) safe[key] = value;
     else if (typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value)) safe[key] = value;
   }
-  console.info('[live-network] ' + JSON.stringify({ time: new Date().toISOString(), event, ...safe }));
+  // Stdout is reserved for the launcher's ready handshake.
+  console.error('[live-network] ' + JSON.stringify({ time: new Date().toISOString(), event, ...safe }));
 }
 export function networkFailureCode(error, fallback = 'p2p_failed') {
   if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599)

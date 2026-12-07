@@ -37,6 +37,10 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QProcess>
+#include <QProcessEnvironment>
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+#include <QMenuBar>
+#endif
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -319,6 +323,20 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     });
 
     QSettings settings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+    QMenu* developer = menuBar()->addMenu("Developer");
+    const auto addNetworkOption = [this, developer, &settings](const QString& title, const QString& key) {
+        QAction* action = developer->addAction(title);
+        action->setCheckable(true);
+        action->setChecked(settings.value(key, false).toBool());
+        action->setToolTip("Applies on the next game launch");
+        connect(action, &QAction::toggled, this, [key](bool checked) {
+            QSettings(LauncherPaths::SettingsFile(), QSettings::IniFormat).setValue(key, checked);
+        });
+    };
+    addNetworkOption("Network diagnostics (next launch)", "developer/networkDiagnostics");
+    addNetworkOption("Force ICE only - no relay (next launch)", "developer/forceIce");
+#endif
     restoreGeometry(settings.value("window/geometry").toByteArray());
     const int page = settings.value("window/page", NewsPage).toInt();
     ShowPage(page >= 0 && page < PageCount ? page : NewsPage);
@@ -1291,6 +1309,22 @@ void MainWindow::StartGame()
             delete directory;
             bridge->deleteLater();
         });
+        QProcessEnvironment bridgeEnvironment = QProcessEnvironment::systemEnvironment();
+        // The launcher, not inherited user environment or old settings, decides
+        // whether the installed client may enable developer-only controls.
+        bridgeEnvironment.remove("LCE_NETWORK_DEVELOPER_BUILD");
+        bridgeEnvironment.remove("LIVE_P2P_DEBUG");
+        bridgeEnvironment.remove("LIVE_P2P_FORCE_ICE");
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+        const QSettings networkSettings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
+        bridgeEnvironment.insert("LCE_NETWORK_DEVELOPER_BUILD", "1");
+        const bool forceIce = networkSettings.value("developer/forceIce", false).toBool();
+        if (forceIce || networkSettings.value("developer/networkDiagnostics", false).toBool())
+            bridgeEnvironment.insert("LIVE_P2P_DEBUG", "1");
+        if (forceIce)
+            bridgeEnvironment.insert("LIVE_P2P_FORCE_ICE", "1");
+#endif
+        bridge->setProcessEnvironment(bridgeEnvironment);
         bridge->setProgram(node);
         bridge->setArguments(QStringList() << script);
         bridge->start();

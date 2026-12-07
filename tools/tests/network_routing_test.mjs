@@ -11,8 +11,9 @@ const listen = async server => {
   return server.address().port;
 };
 
-test('ICE wins while a published TCP route is stuck waiting for READY', { timeout: 10000 }, async () => {
+for (const forceIce of [false, true]) test(forceIce ? 'developer ICE test bypasses TCP and relay' : 'ICE wins while a published TCP route is stuck waiting for READY', { timeout: 10000 }, async () => {
   let directClosed = false;
+  let directConnections = 0;
   let relayConnections = 0;
   const sockets = new Set();
   const remember = socket => {
@@ -21,6 +22,7 @@ test('ICE wins while a published TCP route is stuck waiting for READY', { timeou
     socket.once('close', () => sockets.delete(socket));
   };
   const direct = net.createServer(socket => {
+    directConnections++;
     remember(socket);
     socket.on('data', () => {});
     socket.once('close', () => { directClosed = true; });
@@ -44,7 +46,7 @@ test('ICE wins while a published TCP route is stuck waiting for READY', { timeou
   let bridge, player;
   try {
     bridge = await startJoin({ apiUrl: 'http://127.0.0.1:' + apiPort, token: 'b'.repeat(64), owner: 'host',
-      localPort: 0, p2pConnect: async () => {
+      localPort: 0, forceIce, p2pConnect: async () => {
         const stream = net.connect(gamePort, '127.0.0.1');
         remember(stream);
         await once(stream, 'connect');
@@ -58,8 +60,11 @@ test('ICE wins while a published TCP route is stuck waiting for READY', { timeou
     player.write(payload);
     assert.deepEqual((await received)[0], payload);
     assert.equal(relayConnections, 0);
-    for (let i = 0; i < 100 && !directClosed; i++) await new Promise(r => setTimeout(r, 10));
-    assert.equal(directClosed, true);
+    if (forceIce) assert.equal(directConnections, 0);
+    else {
+      for (let i = 0; i < 100 && !directClosed; i++) await new Promise(r => setTimeout(r, 10));
+      assert.equal(directClosed, true);
+    }
   } finally {
     for (const socket of sockets) socket.destroy();
     if (bridge) bridge.stop();

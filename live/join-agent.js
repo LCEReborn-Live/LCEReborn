@@ -118,7 +118,8 @@ function withinSignal(promise, signal, discard = () => {}) {
 }
 
 export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p2pConnect = connectP2P,
-  p2pTimeoutMs = 16000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000 }) {
+  p2pTimeoutMs = 16000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000,
+  forceIce = process.env.LCE_NETWORK_DEVELOPER_BUILD === '1' && process.env.LIVE_P2P_FORCE_ICE === '1' }) {
   if (!/^https?:\/\//.test(apiUrl)) throw new Error('LIVE_API_URL must be an HTTP(S) URL');
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('LIVE_TOKEN must be a session token');
   if (typeof owner !== 'string' || !owner) throw new Error('LIVE_JOIN_OWNER is required');
@@ -165,15 +166,23 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
       let fallbackReason = p2p?.version === 1 ? 'direct_unavailable' : 'p2p_not_advertised';
       // Native server-list probes are tiny and frequent. Avoid negotiating a
       // fresh ICE session every five seconds when a legacy query path exists.
-      const useP2P = p2p?.version === 1 && (purpose !== 'probe' || endpoints.length === 0);
+      // The developer-only test applies to real joins, never to recurring status probes.
+      // No TCP or relay fallback may disguise a failed forced ICE attempt.
+      const iceOnly = forceIce && purpose !== 'probe';
+      const useP2P = p2p?.version === 1 && (iceOnly || purpose !== 'probe' || endpoints.length === 0);
+      if (iceOnly && !useP2P) {
+        networkDebug('ice_test_failed', { reason: 'p2p_not_advertised' });
+        throw Object.assign(new Error('Forced ICE test: host does not advertise P2P'), { code: 'p2p_not_advertised' });
+      }
       if (purpose === 'probe') fallbackReason = 'status_probe';
-      const direct = endpoints.find(item => item.route === 'direct');
-      const relay = endpoints.find(item => item.route === 'relay');
+      const direct = iceOnly ? undefined : endpoints.find(item => item.route === 'direct');
+      const relay = iceOnly ? undefined : endpoints.find(item => item.route === 'relay');
+      let iceStarted = false;
       const started = Date.now();
       const racers = new AbortController();
       const readyRoutes = new Set();
       const dispose = result => { result.connection.destroy(); result.peer?.close(); };
-      networkDebug('route_selection', { purpose, direct: direct ? 1 : 0, ice: useP2P ? 1 : 0, relay: relay ? 1 : 0 });
+      networkDebug('route_selection', { purpose, direct: direct ? 1 : 0, ice: useP2P ? 1 : 0, relay: relay ? 1 : 0, forced_ice: iceOnly ? 1 : 0 });
       async function attempt(candidate, raceSignal, staggerMs = 0) {
         const route = candidate.route;
         const routeStarted = Date.now();
@@ -193,6 +202,7 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
           routeSignal.throwIfAborted();
           networkDebug('route_started', { route, timeout_ms: left(budget) });
           if (route === 'direct_p2p') {
+            iceStarted = true;
             routePeer = await withinSignal(p2pConnect({ apiUrl, token, ownerId, capability: p2p,
               signal: routeSignal, timeoutMs: left(budget) }), routeSignal, value => value?.close());
             connection = routePeer.stream;
@@ -253,9 +263,14 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
         upstream = winner.connection;
         peer = winner.peer;
         networkDebug('route_selected', { route: winner.route, elapsed_ms: Date.now() - started });
+        if (winner.route === 'direct' && useP2P) networkDebug('ice_test_skipped', { reason: iceStarted ? 'tcp_won_race' : 'tcp_ready_before_ice' });
+        if (iceOnly && winner.route === 'direct_p2p') networkDebug('ice_test_ready', { elapsed_ms: Date.now() - started });
         console.log(`Connected to ${owner} via ${winner.route} route`);
       }
-      if (!upstream) throw lastError || new Error('No connection candidates');
+      if (!upstream) {
+        if (iceOnly) networkDebug('ice_test_failed', { reason: networkFailureCode(lastError), elapsed_ms: Date.now() - started });
+        throw lastError || new Error('No connection candidates');
+      }
       clearTimeout(timer);
       bridge = bridgeDuplex(client, upstream, { drainTimeoutMs, onClose: () => {
         connections.delete(cancel);

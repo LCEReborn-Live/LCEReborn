@@ -1,14 +1,9 @@
-name: Publish existing release artifacts
+name: Attach verified Windows standard packages
 
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: Successful build workflow run ID
-        required: true
-        type: string
       tag:
-        description: Release tag to publish
         required: true
         type: string
 
@@ -17,62 +12,165 @@ permissions:
   contents: write
 
 jobs:
-  publish:
+  attach:
     runs-on: ubuntu-24.04
-    concurrency:
-      group: release-description-${{ inputs.tag }}
-      queue: max
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_RUN: '47884262913'
     steps:
-      - name: Check out release notes
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download Windows build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Windows
-          path: build/release-assets/windows
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download Linux build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Linux
-          path: build/release-assets/linux
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
+      - name: Confirm the tagged Windows build
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
-          if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
-          notes="docs/releases/$RELEASE_TAG.md"
-          title="LCEReborn Live $RELEASE_TAG"
-          if [[ -f "$notes" ]]; then
-            heading="$(head -n 1 "$notes")"
-            if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
-            if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
+          [[ "$RELEASE_TAG" == '1.8.0-alpha1.2' ]]
+          sha=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e '.id == 472283708 and .draft == false'
+          for attempt in $(seq 1 70); do
+            run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+            jq -e --arg sha "$sha" --arg repo "$GH_REPO" \
+              '.path == ".github/workflows/windows-release.yml" and .head_sha == $sha and .head_repository.full_name == $repo' <<< "$run"
+            if jq -e '.status == "completed"' <<< "$run" >/dev/null; then
+              jq -e '.conclusion == "success"' <<< "$run"
+              exit
             fi
-          elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
-          fi
+            sleep 20
+          done
+          exit 1
 
-  release-banner:
-    needs: publish
-    uses: ./.github/workflows/release-banner.yml
-    with:
-      release_tag: ${{ inputs.tag }}
+      - name: Extract the portable and server archives from the verified artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from http.client import HTTPException
+          from pathlib import Path
+          import io
+          import json
+          import os
+          import struct
+          import urllib.error
+          import urllib.request
+          import zipfile
+          import zlib
+
+          class Direct(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          asset, = [value for value in json.loads(Path('artifacts.json').read_text())['artifacts']
+                    if value['name'] == 'LCEReborn-Live-Windows' and not value['expired']]
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent': 'LCEReborn-Windows-Asset-Transfer'}
+
+          def signed_url():
+              try:
+                  urllib.request.build_opener(Direct()).open(
+                      urllib.request.Request(asset['archive_download_url'], headers=headers), timeout=25)
+              except urllib.error.HTTPError as error:
+                  if error.status == 302 and error.headers['Location'].startswith('https://'):
+                      return error.headers['Location']
+                  raise RuntimeError(f'Artifact endpoint returned HTTP {error.status}') from None
+              raise RuntimeError('Artifact did not redirect to its storage URL')
+
+          url = signed_url()
+          size = asset['size_in_bytes']
+
+          def read_range(start, end):
+              for attempt in range(5):
+                  try:
+                      request = urllib.request.Request(url if attempt < 4 else signed_url(),
+                                                       headers={'Range': f'bytes={start}-{end}'})
+                      with urllib.request.urlopen(request, timeout=50) as response:
+                          if response.status == 206 and response.headers.get('Content-Range') == f'bytes {start}-{end}/{size}':
+                              data = response.read()
+                              if len(data) == end - start + 1:
+                                  return data
+                  except (OSError, HTTPException, ValueError):
+                      continue
+              raise RuntimeError(f'No complete artifact payload at offset {start}')
+
+          class DirectoryReader(io.RawIOBase):
+              position = 0
+              def seekable(self):
+                  return True
+              def tell(self):
+                  return self.position
+              def seek(self, offset, whence=io.SEEK_SET):
+                  self.position = offset + {io.SEEK_SET: 0, io.SEEK_CUR: self.position, io.SEEK_END: size}[whence]
+                  return self.position
+              def read(self, requested=-1):
+                  count = min(size if requested < 0 else requested, size - self.position)
+                  if count <= 0:
+                      return b''
+                  assert count < 1024 * 1024
+                  result = read_range(self.position, self.position + count - 1)
+                  self.position += len(result)
+                  return result
+
+          with zipfile.ZipFile(DirectoryReader()) as archive:
+              entries = archive.infolist()
+
+          for prefix, target in [('LCEReborn-Live-Portable-', 'portable.zip'),
+                                 ('LCEReborn-Live-Server-Windows-', 'server.zip')]:
+              entry, = [value for value in entries if value.filename.startswith(prefix) and value.filename.endswith('.zip')]
+              header_offset = entry.header_offset
+              header = struct.unpack('<IHHHHHIIIHH', read_range(header_offset, header_offset + 29))
+              assert header[0] == 0x04034b50 and not header[2] & 1 and header[3] == entry.compress_type
+              assert entry.compress_type in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED)
+              start = header_offset + 30 + header[-2] + header[-1]
+              count = entry.compress_size
+              block = 16 * 1024 * 1024
+              cached = Path('member.compressed')
+              with cached.open('w+b') as file:
+                  file.truncate(count)
+                  def download(offset):
+                      payload = read_range(start + offset, start + min(offset + block, count) - 1)
+                      assert os.pwrite(file.fileno(), payload, offset) == len(payload)
+                  with ThreadPoolExecutor(max_workers=6) as pool:
+                      list(pool.map(download, range(0, count, block)))
+              crc = total = 0
+              decode = zlib.decompressobj(-zlib.MAX_WBITS) if entry.compress_type == zipfile.ZIP_DEFLATED else None
+              with cached.open('rb') as source, open(target, 'wb') as output:
+                  while data := source.read(1024*1024):
+                      plain = decode.decompress(data) if decode else data
+                      output.write(plain)
+                      crc = zlib.crc32(plain, crc)
+                      total += len(plain)
+              cached.unlink()
+              assert total == entry.file_size and crc == entry.CRC and (not decode or decode.eof)
+              print(f'Artifact entry verified: {target}')
+          with zipfile.ZipFile('portable.zip') as portable:
+              assert 'LCEReborn.exe' in portable.namelist()
+              launcher = portable.read('LCERebornLauncher.exe')
+              assert all('developer/forceIce'.encode(encoding) not in launcher for encoding in ('utf-8','utf-16le'))
+          with zipfile.ZipFile('server.zip') as server:
+              assert 'LCERebornServer.exe' in server.namelist()
+          PY
+
+      - name: Upload Windows portable and dedicated server packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          attach() {
+            local source="$1" name="$2" label="$3"
+            mv -- "$source" "$name"
+            local digest="sha256:$(sha256sum "$name" | cut -d' ' -f1)"
+            verify() {
+              gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+                --arg name "$name" --arg digest "$digest" \
+                '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest) | .name'
+            }
+            for attempt in 1 2 3; do
+              if verify; then return 0; fi
+              gh release upload "$RELEASE_TAG" "$name#$label" --repo "$GH_REPO" || true
+              if verify; then return 0; fi
+              sleep 5
+            done
+            return 1
+          }
+          attach portable.zip "LCEReborn-Live-Portable-Windows-$RELEASE_TAG.zip" 'Windows portable (standard build)'
+          attach server.zip "LCEReborn-Live-Server-Windows-$RELEASE_TAG.zip" 'Windows dedicated server'

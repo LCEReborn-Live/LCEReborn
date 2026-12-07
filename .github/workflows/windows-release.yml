@@ -88,7 +88,7 @@ jobs:
           $modules = (Resolve-Path build/pc/live-p2p/node_modules).Path
           New-Item -ItemType Junction -Path live/node_modules -Target $modules | Out-Null
           $env:LCE_RTC_NATIVE_TEST = '1'
-          & ./build/pc/live-runtime/node.exe --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
+          & ./build/pc/live-runtime/node.exe --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs tools/tests/network_routing_test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check P2P runtime packaging
@@ -301,7 +301,7 @@ jobs:
       - name: Check native P2P stream and connection reports
         run: |
           ln -s ../build/live-p2p/node_modules live/node_modules
-          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
+          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs tools/tests/network_routing_test.mjs
 
       - name: Save Linux compiler cache
         if: github.event_name == 'push'

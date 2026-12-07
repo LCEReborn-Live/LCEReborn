@@ -1,4 +1,4 @@
-﻿#include "MainWindow.hpp"
+#include "MainWindow.hpp"
 
 #include "LiveCosmeticPack.hpp"
 
@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QSaveFile>
+#include <QFileDialog>
 #include <QFrame>
 #include <QDateTime>
 #include <QGuiApplication>
@@ -21,6 +22,7 @@
 #include <QPointer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QJsonArray>
 #include <QInputDialog>
 #include <QImage>
@@ -38,9 +40,7 @@
 #include <QTemporaryDir>
 #include <QProcess>
 #include <QProcessEnvironment>
-#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
 #include <QMenuBar>
-#endif
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -323,6 +323,21 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     });
 
     QSettings settings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
+    QMenu* liveTools = menuBar()->addMenu("Live");
+    connect(liveTools->addAction("Export network diagnostics"), &QAction::triggered, this, [this] {
+        if (mNetworkDiagnostics.isEmpty())
+        {
+            QMessageBox::information(this, "Live network diagnostics",
+                "Turn on Live network diagnostics in the game's settings and reproduce the connection issue.");
+            return;
+        }
+        const QString path = QFileDialog::getSaveFileName(this, "Export Live network diagnostics",
+            "lcereborn-network.jsonl", "JSON Lines (*.jsonl)");
+        if (path.isEmpty()) return;
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(mNetworkDiagnostics) != mNetworkDiagnostics.size() || !file.commit())
+            QMessageBox::warning(this, "Live network diagnostics", "Could not save the diagnostic file.");
+    });
 #if defined(LCE_NETWORK_DEVELOPER_TOOLS)
     QMenu* developer = menuBar()->addMenu("Developer");
     const auto addNetworkOption = [this, developer, &settings](const QString& title, const QString& key) {
@@ -334,7 +349,6 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
             QSettings(LauncherPaths::SettingsFile(), QSettings::IniFormat).setValue(key, checked);
         });
     };
-    addNetworkOption("Network diagnostics (next launch)", "developer/networkDiagnostics");
     addNetworkOption("Force ICE only - no relay (next launch)", "developer/forceIce");
 #endif
     restoreGeometry(settings.value("window/geometry").toByteArray());
@@ -1300,10 +1314,55 @@ void MainWindow::StartGame()
                     QDir(liveDirectory).filePath("xbox-360-achievement-sound.mp3"));
         QProcess* bridge = new QProcess(this);
         mLiveBridge = bridge;
-        connect(bridge, &QProcess::readyReadStandardError, this, [this, bridge] {
-            const QString message = QString::fromUtf8(bridge->readAllStandardError()).trimmed();
+        mNetworkDiagnostics.clear();
+        auto readBridgeErrors = [this, bridge, pending = QByteArray()]() mutable {
+            const QByteArray bytes = bridge->readAllStandardError();
+            const QString message = QString::fromUtf8(bytes).trimmed();
             if (!message.isEmpty()) mLog->AddLauncherMessage(LogLevel::Warn, message);
-        });
+            pending += bytes;
+            const QByteArray prefix("[live-network] ");
+            qsizetype start = 0;
+            for (qsizetype end; (end = pending.indexOf('\n', start)) >= 0; start = end + 1)
+            {
+                const QByteArray line = pending.mid(start, end - start).trimmed();
+                if (line.size() > 1024 || !line.startsWith(prefix)) continue;
+                const QJsonObject input = QJsonDocument::fromJson(line.mid(prefix.size())).object();
+                static const QSet<QString> eventNames{
+                    "route_selection", "route_started", "route_ready", "route_failed", "route_selected",
+                    "route_activation_failed", "ice_test_ready", "ice_test_failed", "ice_test_skipped",
+                    "negotiation_started", "negotiation_ready", "negotiation_failed", "signal_sent", "rtc_ready",
+                    "local_candidate", "remote_candidate", "remote_description", "selected_pair", "gathering_state",
+                    "ice_state", "rtc_state", "datachannel_open", "host_game_ready"
+                };
+                const QString name = input.value("event").toString();
+                if (!eventNames.contains(name)) continue;
+                QJsonObject event{{"event", name}};
+                const QDateTime time = QDateTime::fromString(input.value("time").toString(), Qt::ISODateWithMs);
+                if (time.isValid()) event.insert("time", time.toUTC().toString(Qt::ISODateWithMs));
+                for (const auto* key : {"elapsed_ms", "timeout_ms", "stun_count", "count", "direct", "relay", "ice", "forced_ice"})
+                {
+                    const double value = input.value(key).toDouble(-1);
+                    if (value >= 0 && value <= 3600000) event.insert(key, value);
+                }
+                static const QRegularExpression category(
+                    "^(host|guest|game|probe|unknown|direct|direct_p2p|relay|new|checking|connecting|connected|"
+                    "completed|gathering|complete|inprogress|failed|disconnected|closed|srflx|prflx|"
+                    "tcp_won_race|tcp_ready_before_ice|direct_tcp_failed|relay_failed|p2p_not_advertised|"
+                    "p2p_(http_[45][0-9]{2}|timeout|cancelled|failed|rtc_failed|rtc_disconnected|"
+                    "addon_unavailable|unavailable|host_unavailable|(ice|dtls|datachannel|signaling|host_ready)_timeout))$");
+                for (const auto* key : {"purpose", "route", "role", "state", "type", "reason", "local_type", "remote_type"})
+                {
+                    const QString value = input.value(key).toString();
+                    if (category.match(value).hasMatch()) event.insert(key, value);
+                }
+                mNetworkDiagnostics += QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+                if (mNetworkDiagnostics.size() > 256 * 1024)
+                    mNetworkDiagnostics.remove(0, mNetworkDiagnostics.indexOf('\n', 32 * 1024) + 1);
+            }
+            pending.remove(0, start);
+            if (pending.size() > 4096) pending.clear();
+        };
+        connect(bridge, &QProcess::readyReadStandardError, this, std::move(readBridgeErrors));
         connect(bridge, &QProcess::finished, this, [this, bridge, directory](int, QProcess::ExitStatus) {
             if (mLiveBridge == bridge) { mLiveBridge = nullptr; mLiveDirectory.clear(); }
             delete directory;
@@ -1319,8 +1378,6 @@ void MainWindow::StartGame()
         const QSettings networkSettings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
         bridgeEnvironment.insert("LCE_NETWORK_DEVELOPER_BUILD", "1");
         const bool forceIce = networkSettings.value("developer/forceIce", false).toBool();
-        if (forceIce || networkSettings.value("developer/networkDiagnostics", false).toBool())
-            bridgeEnvironment.insert("LIVE_P2P_DEBUG", "1");
         if (forceIce)
             bridgeEnvironment.insert("LIVE_P2P_FORCE_ICE", "1");
 #endif

@@ -49,13 +49,39 @@ export async function startHost({ apiUrl, token, name, visibility = 'friends', m
         try {
           const identity = await request('POST', '/join-tickets/consume', { ticket: hello.ticket });
           if (client.destroyed) return;
+          if (hello.ready === 1 && hello.route_commit === 1) {
+            client.write('{"ready":true,"route_commit":1}\n');
+            await new Promise((resolve, reject) => {
+              const finish = (error) => {
+                clearTimeout(wait);
+                client.removeListener('readable', read);
+                client.removeListener('close', closed);
+                if (error) reject(error); else resolve();
+              };
+              const read = () => {
+                const marker = client.read(1);
+                if (marker) finish(marker[0] === 1 ? null : new Error('Invalid direct route commit'));
+              };
+              const closed = () => finish(new Error('Direct peer closed'));
+              const wait = setTimeout(closed, 8000);
+              client.once('close', closed);
+              client.on('readable', read);
+              read();
+            });
+          }
+          if (client.destroyed) return;
           const game = net.connect({ host: '127.0.0.1', port: gamePort });
+          const cancel = () => game.destroy(new Error('Direct peer closed'));
+          client.once('close', cancel);
           game.pause();
           const timeout = setTimeout(() => game.destroy(new Error('Local game connection timed out')), 2000);
           await new Promise((done, reject) => {
             game.once('connect', done);
             game.once('error', reject);
-          }).finally(() => clearTimeout(timeout));
+          }).finally(() => {
+            clearTimeout(timeout);
+            client.removeListener('close', cancel);
+          });
           if (client.destroyed) { game.destroy(); return; }
           proxySockets.add(game);
           game.once('close', () => proxySockets.delete(game));

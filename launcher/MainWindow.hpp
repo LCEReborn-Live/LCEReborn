@@ -100,6 +100,7 @@ private:
     QHash<qint64, QPixmap> mPlayerFaceCache;
     QHash<qint64, qint64> mPlayerFaceFetchedAt;
     QProcess* mLiveBridge = nullptr;
+    QByteArray mNetworkDiagnostics;
     QSet<QString> mGameAccountIds;
     QSet<QString> mRevokedGameAccounts;
     Panorama* mPanorama;

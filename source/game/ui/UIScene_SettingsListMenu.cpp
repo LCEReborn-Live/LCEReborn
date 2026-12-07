@@ -20,6 +20,15 @@
 #include "game/ui/fuiRenderNode.hpp"
 #include "platform/CProfile.hpp"
 
+#if LCE_PLATFORM_PC
+#include "platform/pc/PcLiveBridge.hpp"
+
+namespace
+{
+constexpr int kLiveNetworkDiagnostics = 33;
+}
+#endif
+
 extern ConsoleUIController gConsoleUIController;
 
 UIScene_SettingsListMenu::UIScene_SettingsListMenu(int sceneType, void* data, UILayer* layer)
@@ -113,6 +122,19 @@ void UIScene_SettingsListMenu::Init()
                                    eGameSetting_FlyingViewRolling);
         addSettingCheckbox(m_playerId, L10N::GetString(IDS_HINTS), 3, eGameSetting_Hints);
         addSettingCheckbox(m_playerId, L10N::GetString(IDS_CHECKBOX_DEATH_MESSAGES), 4, eGameSetting_DeathMessages);
+#if LCE_PLATFORM_PC
+        PcLiveBridge::WorldScope world;
+        if (m_primaryPlayer && PcLiveBridge::Enabled())
+        {
+            bool enabled = false;
+            if (FILE* file = PcLiveBridge::Open(L"network-debug", L"rb"))
+            {
+                enabled = std::fgetc(file) == '1';
+                std::fclose(file);
+            }
+            m_multiList.AddNewCheckbox(L"Live network diagnostics", kLiveNetworkDiagnostics, enabled);
+        }
+#endif
         if (showSaveButton)
             m_multiList.AddNewButton(std::wstring(L10N::GetString(IDS_LANGUAGE_SELECTOR)), 5, false);
         if (canChangeAutosave)
@@ -464,9 +486,20 @@ void UIScene_SettingsListMenu::handlePress(int, int childId)
         m_saveRequested = true;
 }
 
-void UIScene_SettingsListMenu::handleCheckboxElementToggled(int, int, bool)
+void UIScene_SettingsListMenu::handleCheckboxElementToggled(int, int id, bool checked)
 {
     gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+#if LCE_PLATFORM_PC
+    if (m_settingsMode == 0 && m_primaryPlayer && id == kLiveNetworkDiagnostics)
+    {
+        PcLiveBridge::WorldScope world;
+        if (FILE* file = PcLiveBridge::Open(L"network-debug", L"wb"))
+        {
+            std::fputc(checked ? '1' : '0', file);
+            std::fclose(file);
+        }
+    }
+#endif
 }
 
 void UIScene_SettingsListMenu::handleSliderElementMove(int, int id, int value)

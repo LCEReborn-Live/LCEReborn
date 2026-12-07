@@ -35,7 +35,7 @@ for (const forceIce of [false, true]) test(forceIce ? 'developer ICE test bypass
   const api = http.createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/v1/servers') res.end(JSON.stringify({ servers: [{
-      owner: 'host', owner_id: 1, direct_ticketed: true, p2p: { version: 1, host_id: 'a'.repeat(32) },
+      owner: 'host', owner_id: 1, direct_ticketed: true, p2p: { version: 1, route_commit: 1, host_id: 'a'.repeat(32) },
       direct: { address: '127.0.0.1', port: directPort },
       relay: { address: '127.0.0.1', port: relayPort }
     }] }));
@@ -69,5 +69,69 @@ for (const forceIce of [false, true]) test(forceIce ? 'developer ICE test bypass
     for (const socket of sockets) socket.destroy();
     if (bridge) bridge.stop();
     for (const server of [api, direct, game, relay]) { server.closeAllConnections?.(); server.close(); }
+  }
+});
+
+test('relay waits for both direct failures and a late ICE peer is closed', { timeout: 10000 }, async () => {
+  const sockets = new Set();
+  const remember = socket => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.once('close', () => sockets.delete(socket));
+  };
+  let tcpClosed = false;
+  let iceAborted = false;
+  let lateClosed = false;
+  let resolveIce;
+  const late = new Promise(resolve => { resolveIce = resolve; });
+  const direct = net.createServer(socket => {
+    remember(socket);
+    socket.once('data', () => socket.end('{"ready":false}\n'));
+    socket.once('close', () => { tcpClosed = true; });
+  });
+  let relayBeforeDirectFailure;
+  const relay = net.createServer(socket => {
+    remember(socket);
+    relayBeforeDirectFailure = !tcpClosed || !iceAborted;
+    socket.once('data', chunk => {
+      const game = chunk.subarray(chunk.indexOf(10) + 1);
+      if (game.length) socket.write(game);
+      socket.pipe(socket);
+    });
+  });
+  const directPort = await listen(direct);
+  const relayPort = await listen(relay);
+  const api = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/v1/servers') res.end(JSON.stringify({ servers: [{
+      owner: 'host', owner_id: 1, direct_ticketed: true, p2p: { version: 1, route_commit: 1 },
+      direct: { address: '127.0.0.1', port: directPort }, relay: { address: '127.0.0.1', port: relayPort }
+    }] }));
+    else res.end(JSON.stringify({ ticket: 'test-ticket' }));
+  });
+  const apiPort = await listen(api);
+  let bridge;
+  try {
+    bridge = await startJoin({ apiUrl: 'http://127.0.0.1:' + apiPort, token: 'b'.repeat(64), owner: 'host',
+      localPort: 0, forceIce: false, p2pTimeoutMs: 650, p2pConnect: ({ signal }) => {
+        signal.addEventListener('abort', () => { iceAborted = true; }, { once: true });
+        return late;
+      } });
+    const player = net.connect(bridge.address().port, '127.0.0.1');
+    remember(player);
+    await once(player, 'connect');
+    const payload = Buffer.from([0xfe, 1, 2, 3]);
+    const received = once(player, 'data');
+    player.write(payload);
+    assert.deepEqual((await received)[0], payload);
+    assert.equal(relayBeforeDirectFailure, false);
+    resolveIce({ close() { lateClosed = true; } });
+    await late;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(lateClosed, true);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    if (bridge) bridge.stop();
+    for (const server of [api, direct, relay]) { server.closeAllConnections?.(); server.close(); }
   }
 });

@@ -1,14 +1,9 @@
-name: Publish existing release artifacts
+name: Attach verified Nintendo Switch packages
 
 on:
   workflow_dispatch:
     inputs:
-      run_id:
-        description: Successful build workflow run ID
-        required: true
-        type: string
       tag:
-        description: Release tag to publish
         required: true
         type: string
 
@@ -17,62 +12,109 @@ permissions:
   contents: write
 
 jobs:
-  publish:
+  attach:
     runs-on: ubuntu-24.04
-    concurrency:
-      group: release-description-${{ inputs.tag }}
-      queue: max
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_RUN: '47884268406'
     steps:
-      - name: Check out release notes
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download Windows build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Windows
-          path: build/release-assets/windows
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download Linux build artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn-Live-Linux
-          path: build/release-assets/linux
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
-        shell: bash
+      - name: Verify the source build and destination
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
-          if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
-          notes="docs/releases/$RELEASE_TAG.md"
-          title="LCEReborn Live $RELEASE_TAG"
-          if [[ -f "$notes" ]]; then
-            heading="$(head -n 1 "$notes")"
-            if [[ "$heading" =~ ^#[[:space:]]+(.+)$ ]]; then title="${BASH_REMATCH[1]}"; fi
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --clobber
-            if [[ -f "$notes" ]]; then
-              gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-            fi
-          elif [[ -f "$notes" ]]; then
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --notes-file "$notes"
-          else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
-          fi
+          [[ "$RELEASE_TAG" == '1.8.0-alpha1.2' ]]
+          sha=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" | jq -e --arg sha "$sha" --arg repo "$GH_REPO" \
+            '.path == ".github/workflows/switch-build.yml" and .head_repository.full_name == $repo and .head_sha == $sha and .conclusion == "success"'
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e '.id == 472283708 and .draft == false'
 
-  release-banner:
-    needs: publish
-    uses: ./.github/workflows/release-banner.yml
-    with:
-      release_tag: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: nintendo-switch-nro
+          path: sd
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+
+      - name: Fetch the full raw NRO, validate all packages, and attach them
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          python3 - <<'PY'
+          import concurrent.futures
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import urllib.error
+          import urllib.request
+
+          class Direct(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          metadata = json.loads(pathlib.Path('artifacts.json').read_text())
+          asset, = [item for item in metadata['artifacts'] if item['name'] == 'LCEReborn-Full.nro' and not item['expired']]
+          size = asset['size_in_bytes']
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent': 'LCEReborn-Actions-Artifact-Transfer'}
+
+          def signed_url():
+              request = urllib.request.Request(asset['archive_download_url'], headers=headers)
+              try:
+                  urllib.request.build_opener(Direct()).open(request, timeout=25)
+              except urllib.error.HTTPError as error:
+                  if error.code == 302 and error.headers['Location'].startswith('https://'):
+                      return error.headers['Location']
+                  raise RuntimeError(f'Artifact endpoint returned HTTP {error.code}') from None
+              raise RuntimeError('Artifact endpoint omitted the storage redirect')
+
+          url = signed_url()
+          output = pathlib.Path('full.nro')
+          block = 16 * 1024 * 1024
+          with output.open('w+b') as file:
+              file.truncate(size)
+              def download(start):
+                  end = min(start + block, size) - 1
+                  for retry in range(5):
+                      try:
+                          request = urllib.request.Request(url if retry < 4 else signed_url(), headers={'Range': f'bytes={start}-{end}'})
+                          with urllib.request.urlopen(request, timeout=40) as response:
+                              if response.status != 206 or response.headers.get('Content-Range') != f'bytes {start}-{end}/{size}':
+                                  raise OSError(f'Invalid range response at offset {start}')
+                              data = response.read()
+                          if len(data) == end - start + 1 and os.pwrite(file.fileno(), data, start) == len(data):
+                              return
+                      except (OSError, ValueError):
+                          continue
+                  raise RuntimeError(f'No valid payload at offset {start}')
+              with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                  list(pool.map(download, range(0, size, block)))
+          with output.open('rb') as file:
+              digest = 'sha256:' + hashlib.file_digest(file, 'sha256').hexdigest()
+          assert digest == asset['digest'], 'Full NRO checksum mismatch'
+          print(f'Full NRO verified ({size} bytes).')
+          PY
+          (cd sd && zip -qr ../sd-card.zip LCEReborn)
+          attach() {
+            local source="$1" name="$2" label="$3"
+            test -s "$source"
+            mv -- "$source" "$name"
+            local digest="sha256:$(sha256sum "$name" | cut -d' ' -f1)"
+            local have
+            have=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq \
+              ".assets[] | select(.name == \"$name\") | .digest")
+            if [[ -z "$have" ]]; then
+              for attempt in 1 2 3; do
+                if gh release upload "$RELEASE_TAG" "$name#$label" --repo "$GH_REPO"; then break; fi
+                [[ "$attempt" != 3 ]] || return 1
+                sleep 4
+              done
+            fi
+            gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -e \
+              --arg name "$name" --arg digest "$digest" \
+              '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest) | .name'
+          }
+          attach sd-card.zip "LCEReborn-Live-Switch-SD-$RELEASE_TAG.zip" 'Nintendo Switch SD card bundle'
+          attach sd/LCEReborn/LCEReborn.nro "LCEReborn-Live-Switch-$RELEASE_TAG.nro" 'Nintendo Switch standalone NRO'
+          attach full.nro "LCEReborn-Live-Switch-Full-$RELEASE_TAG.nro" 'Nintendo Switch full NRO'

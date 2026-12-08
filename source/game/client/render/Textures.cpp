@@ -323,34 +323,46 @@ BufferedImage* Textures::readImage(_TEXTURE_NAME textureName, const std::wstring
     MemSect(32);
     bool titleUpdate = IsTUImage(textureName, name);
     TexturePack* selected = mTexturePackRepository->getSelected();
+    const bool useSelected = selected != TexturePackRepository::defaultTexturePack
+        && selected->hasFile(L"res/" + name, false);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (selected == TexturePackRepository::defaultTexturePack)
+    if (!useSelected)
     {
-        if (textureName == TN_ITEM_CART)
+        const bool minecart = textureName == TN_ITEM_CART;
+        const char* replacement = minecart ? "minecart.png" : nullptr;
+        if (textureName >= TN_ITEM_BOAT_BOAT_OAK && textureName <= TN_ITEM_BOAT_BOAT_DARKOAK)
         {
+            static constexpr const char* boatTextures[] = {
+                "boats/boat_oak.png", "boats/boat_spruce.png", "boats/boat_birch.png",
+                "boats/boat_jungle.png", "boats/boat_acacia.png", "boats/boat_darkoak.png"};
+            replacement = boatTextures[textureName - TN_ITEM_BOAT_BOAT_OAK];
+        }
+        if (replacement)
+        {
+            const int expectedWidth = minecart ? 64 : 128;
+            const int expectedHeight = minecart ? 32 : 64;
             int width = 0, height = 0;
             int* pixels = nullptr;
-            const std::string path = PcResourceRoot() + "/textures/minecart.png";
-            BufferedImage* minecart = nullptr;
+            const std::string path = PcResourceRoot() + "/textures/" + replacement;
+            BufferedImage* vehicleTexture = nullptr;
             if (TextureUtil::LoadTextureData(path.c_str(), &width, &height, &pixels) == 0
-                && width == 64 && height == 32)
+                && width == expectedWidth && height == expectedHeight)
             {
-                minecart = new BufferedImage(width, height, 1);
-                std::memcpy(minecart->getData(), pixels, width * height * sizeof(int));
+                vehicleTexture = new BufferedImage(width, height, 1);
+                std::memcpy(vehicleTexture->getData(), pixels, width * height * sizeof(int));
             }
             std::free(pixels);
-            if (minecart)
+            if (vehicleTexture)
             {
                 MemSect(0);
-                return minecart;
+                return vehicleTexture;
             }
         }
-        if (textureName == TN_MOB_SADDLE && File(L"Common/res/TitleUpdate/res/mob/saddle.png").isFile())
-            titleUpdate = true;
     }
+    if (selected == TexturePackRepository::defaultTexturePack && textureName == TN_MOB_SADDLE
+        && File(L"Common/res/TitleUpdate/res/mob/saddle.png").isFile())
+        titleUpdate = true;
 #endif
-    bool useSelected = selected != TexturePackRepository::defaultTexturePack
-        && selected->hasFile(L"res/" + name, false);
     TexturePack* pack = useSelected ? selected : TexturePackRepository::defaultTexturePack;
     std::wstring path = pack->getPath(titleUpdate, NULL);
     std::wstring imageName = name;

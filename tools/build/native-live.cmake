@@ -14,6 +14,10 @@ function(lce_native_live_dependencies)
 
   find_package(LibDataChannel 0.23.2 EXACT CONFIG QUIET)
   if(NOT TARGET LibDataChannel::LibDataChannel)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      # The shared libdatachannel links static Mbed TLS archives.
+      set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    endif()
     set(ENABLE_PROGRAMS OFF)
     set(ENABLE_TESTING OFF)
     set(MBEDTLS_FATAL_WARNINGS OFF)

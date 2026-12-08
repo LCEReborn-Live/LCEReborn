@@ -86,25 +86,33 @@ namespace
 unsigned int gLiveInviteSoundGeneration = 0;
 #endif
 
-#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
 QByteArray ReadNativeDiagnostics(const QDir& directory)
 {
     QFile file(directory.filePath("network-diagnostics.jsonl"));
     if (!file.open(QIODevice::ReadOnly)) return {};
-    const QSet<QString> events{"route_started","route_failed","route_connected","signaling_timeout","ice_timeout",
-        "dtls_timeout","datachannel_timeout","host_ready_timeout","datachannel_open"};
-    const QSet<QString> routes{"direct_tcp","direct_p2p","relay"};
+    const QSet<QString> events{"route_started", "route_failed", "route_connected", "signaling_timeout", "ice_timeout",
+        "dtls_timeout", "datachannel_timeout", "host_ready_timeout", "datachannel_open",
+        "ice_servers_received", "ice_servers_applied"};
+    const QSet<QString> routes{"direct_tcp", "direct_p2p", "relay"};
     QByteArray result;
-    for (const auto& line : file.read(256*1024).split('\n')) {
-        const auto record=QJsonDocument::fromJson(line).object();
-        const auto event=record.value("event").toString();
-        const auto route=record.value("route").toString();
-        if (events.contains(event) && routes.contains(route))
-            result += QJsonDocument(QJsonObject{{"event",event},{"route",route}}).toJson(QJsonDocument::Compact)+'\n';
+    for (const auto& line : file.read(256 * 1024).split('\n')) {
+        const auto record = QJsonDocument::fromJson(line).object();
+        const auto event = record.value("event").toString();
+        const auto route = record.value("route").toString();
+        if (!events.contains(event) || !routes.contains(route)) continue;
+        QJsonObject output{{"event", event}, {"route", route}};
+        if (event == "ice_servers_received" || event == "ice_servers_applied") {
+            const int accepted = record.value("accepted").toInt(-1);
+            if (accepted >= 0) output.insert("accepted", accepted);
+        }
+        if (event == "ice_servers_received") {
+            const int received = record.value("received").toInt(-1);
+            if (received >= 0) output.insert("received", received);
+        }
+        result += QJsonDocument(output).toJson(QJsonDocument::Compact) + '\n';
     }
     return result;
 }
-#endif
 
 void PlayLiveInviteSound(QObject* context)
 {
@@ -346,14 +354,22 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     QSettings settings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
 #if defined(LCE_NETWORK_DEVELOPER_TOOLS)
     QMenu* developer = menuBar()->addMenu("Developer");
-    connect(developer->addAction("Export network diagnostics"), &QAction::triggered, this, [this] {
+#endif
+#if defined(LCE_NATIVE_LIVE) || defined(LCE_NETWORK_DEVELOPER_TOOLS)
+#if defined(LCE_NATIVE_LIVE)
+    QMenu* diagnosticsMenu = menuBar()->addMenu("Live");
+#else
+    QMenu* diagnosticsMenu = developer;
+#endif
+    const QString diagnosticsMenuName = diagnosticsMenu->title();
+    connect(diagnosticsMenu->addAction("Export network diagnostics"), &QAction::triggered, this, [this, diagnosticsMenuName] {
         if (mNativeLiveDirectory) {
-            mNetworkDiagnostics=ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
+            mNetworkDiagnostics = ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
         }
         if (mNetworkDiagnostics.isEmpty())
         {
             QMessageBox::information(this, "Live network diagnostics",
-                "Enable network diagnostics in the Developer menu and relaunch the game.");
+                QString("Enable network diagnostics in the %1 menu and relaunch the game.").arg(diagnosticsMenuName));
             return;
         }
         const QString path = QFileDialog::getSaveFileName(this, "Export Live network diagnostics",
@@ -363,13 +379,15 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
         if (!file.open(QIODevice::WriteOnly) || file.write(mNetworkDiagnostics) != mNetworkDiagnostics.size() || !file.commit())
             QMessageBox::warning(this, "Live network diagnostics", "Could not save the diagnostic file.");
     });
-    QAction* diagnostics = developer->addAction("Network diagnostics");
+    QAction* diagnostics = diagnosticsMenu->addAction("Network diagnostics");
     diagnostics->setCheckable(true);
     diagnostics->setChecked(settings.value("developer/networkDiagnostics", false).toBool());
     diagnostics->setToolTip("Applies on the next game launch");
     connect(diagnostics, &QAction::toggled, this, [](bool enabled) {
         QSettings(LauncherPaths::SettingsFile(), QSettings::IniFormat).setValue("developer/networkDiagnostics", enabled);
     });
+#endif
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
     QMenu* routes = developer->addMenu("Live connection route");
     auto* routeGroup = new QActionGroup(routes);
     routeGroup->setExclusive(true);
@@ -1379,11 +1397,11 @@ void MainWindow::StartGame()
     if (needsBridge && nativeLive) {
         mNativeLiveDirectory = directory;
         QString route;
-        bool diagnostics=false;
-#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
         QSettings settings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
         mNetworkDiagnostics.clear();
-        diagnostics=settings.value("developer/networkDiagnostics",false).toBool() || qEnvironmentVariableIntValue("LIVE_P2P_DEBUG")==1;
+        const bool diagnostics = settings.value("developer/networkDiagnostics", false).toBool()
+                                 || qEnvironmentVariableIntValue("LIVE_P2P_DEBUG") == 1;
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
         route = settings.value("developer/forceRoute", settings.value("developer/forceIce",false).toBool() ? "ice" : "auto").toString();
 #endif
         nativeSession = QJsonDocument(QJsonObject{{"version", 1}, {"accounts", accounts}, {"route",route}, {"packs",packsDir}, {"diagnostics",diagnostics}})
@@ -1635,9 +1653,7 @@ void MainWindow::OnGameFinished(int exitCode, bool crashed)
     mPendingLiveJoinOwner.clear();
     if (mLiveBridge) mLiveBridge->closeWriteChannel();
     if (mNativeLiveDirectory) {
-#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
-        mNetworkDiagnostics=ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
-#endif
+        mNetworkDiagnostics = ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
         mNativeLiveDirectory.clear();
         mLiveDirectory.clear();
     }

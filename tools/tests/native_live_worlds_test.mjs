@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { shutdownNativeIceDiagnostics } from '../../live/ice-diagnostics.js';
 
 const [peerExecutable, apiCheckout] = process.argv.slice(2);
 if (!peerExecutable || !apiCheckout) throw new Error('Expected native test executable and LiveAPI checkout');
@@ -164,6 +165,7 @@ try {
   game.close();
   api.closeAllConnections();
   await new Promise(resolve => api.close(resolve));
+  shutdownNativeIceDiagnostics();
   if (process.env.NATIVE_LIVE_KEEP_TEST_DIR === '1') console.log('Test files: ' + root);
   else await rm(root, { recursive: true, force: true });
 }

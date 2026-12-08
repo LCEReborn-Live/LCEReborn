@@ -67,11 +67,22 @@ smoke test on Windows x64, Linux x64 and Linux ARM64.
 
 ## Network diagnostics
 
-On PC, turn on **Live network diagnostics** in **Settings → Game Options** while signed into Live. The setting applies to the current game session and the bridge picks up changes on its next directory refresh. Reproduce the connection, then choose **Live → Export network diagnostics** in the launcher. The resulting JSONL contains only the most recent structured diagnostic events, including candidate types, RTC states, HTTP status codes and timings.
+For the native PC client, enable **Live → Network diagnostics** in the launcher
+before launching the game. Reproduce the connection and choose **Live → Export
+network diagnostics**. The JSONL includes recent route and connection events
+plus the counts of STUN URLs received, accepted and applied. The
+`ice_servers_applied` event records the applied count in its `accepted` field.
 
-For a standalone bridge or dedicated server set `LIVE_P2P_DEBUG=1`. The Debug launcher also offers **Developer → Force ICE only** for the next game launch. Forced ICE bypasses TCP and relay for game joins. It leaves recurring server-list probes on their ordinary routes.
+For a standalone Node bridge or dedicated server set `LIVE_P2P_DEBUG=1`. On
+developer builds, select **Developer → Live connection route → Force ICE** to
+bypass TCP and relay for game joins on the next launch. Server-list probes keep
+their ordinary routes.
 
-Compatible hosts advertise route commit support. Ticketed TCP gets a 350 ms head start. Both routes can prepare concurrently, but the guest commits only one before game traffic flows. With a legacy host the guest tries TCP and ICE in sequence. ICE has a 16-second budget within the 25-second total, including signaling, ICE, DTLS, DataChannel and host READY. Relay retains a five-second reserve. A successful loopback test verifies transport and framing. A test across independent networks is needed to verify NAT traversal.
+With a compatible host, ticketed TCP and ICE can prepare concurrently. The
+guest commits one route before game traffic flows. With a legacy host the guest
+tries TCP and ICE in sequence. A successful loopback test verifies transport and
+framing. A test across independent networks verifies NAT traversal for that
+topology.
 
 ## STUN configuration
 
@@ -90,18 +101,15 @@ the release test host on 2026-12-08.
 - `stun:stun.cloudflare.com:3478`
 - `stun:stun.nextcloud.com:443`
 
-Use a small, independent list in production so one unavailable provider does
-not delay ICE. For example, the API environment can contain
+The production LiveAPI advertises the project endpoint and two public STUN
+providers.
 
 ```text
-LIVE_P2P_STUN_SERVERS=stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478,stun:stun.nextcloud.com:443
+LIVE_P2P_STUN_SERVERS=stun:stun.lcereborn.xyz:3478,stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
 ```
 
-The project-owned endpoint is reserved as `stun.lcereborn.xyz:3478`. The
-repository includes the API setting and native forwarding path, but this
-hostname still needs a DNS record, a coturn service and UDP 3478 opened on the
-deployment host before it can be advertised. Until that deployment is made,
-keep the public list above in `LIVE_P2P_STUN_SERVERS`.
+The project endpoint runs coturn on UDP 3478 and returned a valid STUN Binding
+response from an external network.
 
 For a deployment-owned coturn instance, use STUN-only mode with a configuration
 equivalent to
@@ -109,10 +117,12 @@ equivalent to
 ```text
 listening-port=3478
 fingerprint
+stun-only
 no-auth
 no-tcp
 no-tls
 no-dtls
+no-cli
 realm=stun.lcereborn.xyz
 ```
 

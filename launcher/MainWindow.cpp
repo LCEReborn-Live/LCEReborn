@@ -86,6 +86,26 @@ namespace
 unsigned int gLiveInviteSoundGeneration = 0;
 #endif
 
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+QByteArray ReadNativeDiagnostics(const QDir& directory)
+{
+    QFile file(directory.filePath("network-diagnostics.jsonl"));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QSet<QString> events{"route_started","route_failed","route_connected","signaling_timeout","ice_timeout",
+        "dtls_timeout","datachannel_timeout","host_ready_timeout","datachannel_open"};
+    const QSet<QString> routes{"direct_tcp","direct_p2p","relay"};
+    QByteArray result;
+    for (const auto& line : file.read(256*1024).split('\n')) {
+        const auto record=QJsonDocument::fromJson(line).object();
+        const auto event=record.value("event").toString();
+        const auto route=record.value("route").toString();
+        if (events.contains(event) && routes.contains(route))
+            result += QJsonDocument(QJsonObject{{"event",event},{"route",route}}).toJson(QJsonDocument::Compact)+'\n';
+    }
+    return result;
+}
+#endif
+
 void PlayLiveInviteSound(QObject* context)
 {
 #ifdef Q_OS_WIN
@@ -327,6 +347,9 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
 #if defined(LCE_NETWORK_DEVELOPER_TOOLS)
     QMenu* developer = menuBar()->addMenu("Developer");
     connect(developer->addAction("Export network diagnostics"), &QAction::triggered, this, [this] {
+        if (mNativeLiveDirectory) {
+            mNetworkDiagnostics=ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
+        }
         if (mNetworkDiagnostics.isEmpty())
         {
             QMessageBox::information(this, "Live network diagnostics",
@@ -625,7 +648,7 @@ void MainWindow::LiveAccount()
 void MainWindow::RestoreLiveSession()
 {
     connect(&mStore.Accounts(), &LiveAccounts::Changed, this, [this] {
-        if (mLiveBridge && !mLiveDirectory.isEmpty()) {
+        if (!mLiveDirectory.isEmpty() && (mLiveBridge || mNativeLiveDirectory)) {
             for (const auto& id : mGameAccountIds) {
                 const auto* account = mStore.Accounts().Find(id);
                 if (!account || !account->ready) {
@@ -647,7 +670,7 @@ void MainWindow::RestoreLiveSession()
     auto* accountState = new QTimer(this);
     accountState->setInterval(1000);
     connect(accountState, &QTimer::timeout, this, [this] {
-        if (!mLiveBridge || mLiveDirectory.isEmpty()) return;
+        if (mLiveDirectory.isEmpty() || (!mLiveBridge && !mNativeLiveDirectory)) return;
         for (const auto& id : mGameAccountIds) {
             const auto* account = mStore.Accounts().Find(id);
             if (!account || !account->ready) continue;
@@ -773,6 +796,7 @@ void MainWindow::RefreshLiveCosmetics(std::function<void()> completion)
 
 void MainWindow::SendLivePresence()
 {
+    if (mNativeLiveDirectory && mRunner->IsRunning()) return;
     if (mLiveToken.isEmpty()) return;
     QString status = "launcher";
     QString activity;
@@ -1290,11 +1314,19 @@ void MainWindow::StartGame()
                                                  .arg(activeProfile.username, activeProfile.name));
     QString error;
     QString liveDirectory;
+    QByteArray nativeSession;
+#if defined(LCE_NATIVE_LIVE)
+    const bool nativeLive = true;
+#else
+    constexpr bool nativeLive = false;
+#endif
     bool needsBridge = activeProfile.live;
     for (const auto& saved : mStore.Profiles()) {
         const auto* account = saved.live ? mStore.Accounts().Find(saved.accountId) : nullptr;
         needsBridge = needsBridge || (account && account->ready);
     }
+    QSharedPointer<QTemporaryDir> directory;
+    QJsonArray accounts;
     if (needsBridge)
     {
         if (mLiveBridge && mLiveBridge->state() != QProcess::NotRunning)
@@ -1302,6 +1334,63 @@ void MainWindow::StartGame()
             QMessageBox::warning(this, "Live", "The previous Live session is still closing. Try again in a moment.");
             return;
         }
+        directory = QSharedPointer<QTemporaryDir>::create(QDir::tempPath() + "/lcereborn-live-XXXXXX");
+        if (!directory->isValid())
+        {
+            QMessageBox::warning(this, "Live", "Could not create a temporary Live session.");
+            return;
+        }
+        liveDirectory = directory->path();
+        mLiveDirectory = liveDirectory;
+        QFile::copy(QDir(QCoreApplication::applicationDirPath()).filePath(
+                        "resources/xbox-360-achievement-sound.mp3"),
+                    QDir(liveDirectory).filePath("xbox-360-achievement-sound.mp3"));
+        mGameAccountIds.clear(); mRevokedGameAccounts.clear();
+        for (const auto& record : mStore.Accounts().Records()) {
+            if (!record.ready) continue;
+            bool referenced = false;
+            for (const auto& saved : mStore.Profiles())
+                referenced = referenced || (saved.live && saved.accountId == record.id);
+            if (!referenced) continue;
+            mGameAccountIds.insert(record.id);
+            const QString uuid = LiveAccounts::PlayerUuid(record.id);
+            QDir().mkpath(liveDirectory + "/accounts/" + uuid);
+            accounts.append(QJsonObject{{"id", record.id}, {"uuid", uuid}, {"token", record.token},
+                {"username", record.name}, {"directory", liveDirectory + "/accounts/" + uuid},
+                {"owner", activeProfile.live && record.id == activeProfile.accountId}});
+        }
+        QJsonArray profiles;
+        for (const Profile& saved : mStore.Profiles()) {
+            const auto* account = saved.live ? mStore.Accounts().Find(saved.accountId) : nullptr;
+            profiles.append(QJsonObject{{"id", saved.id}, {"name", saved.name},
+                {"username", account ? account->name : saved.username}, {"offlineUuid", saved.uuid},
+                {"uuid", account ? LiveAccounts::PlayerUuid(account->id) : saved.uuid},
+                {"mode", saved.live ? "live" : "offline"}, {"accountId", saved.accountId},
+                {"available", !saved.live || (account && account->ready)}});
+        }
+        QSaveFile manifest(liveDirectory + "/profiles.json");
+        if (!manifest.open(QIODevice::WriteOnly)
+            || manifest.write(QJsonDocument(QJsonObject{{"profiles", profiles}}).toJson()) < 0 || !manifest.commit()) {
+            mLiveDirectory.clear();
+            QMessageBox::warning(this, "Profiles", "Could not prepare player profiles.");
+            return;
+        }
+    }
+    if (needsBridge && nativeLive) {
+        mNativeLiveDirectory = directory;
+        QString route;
+        bool diagnostics=false;
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+        QSettings settings(LauncherPaths::SettingsFile(), QSettings::IniFormat);
+        mNetworkDiagnostics.clear();
+        diagnostics=settings.value("developer/networkDiagnostics",false).toBool() || qEnvironmentVariableIntValue("LIVE_P2P_DEBUG")==1;
+        route = settings.value("developer/forceRoute", settings.value("developer/forceIce",false).toBool() ? "ice" : "auto").toString();
+#endif
+        nativeSession = QJsonDocument(QJsonObject{{"version", 1}, {"accounts", accounts}, {"route",route}, {"packs",packsDir}, {"diagnostics",diagnostics}})
+                            .toJson(QJsonDocument::Compact) + '\n';
+    }
+    if (needsBridge && !nativeLive)
+    {
         const QString livePath = QCoreApplication::applicationDirPath() + "/live";
         QString node = livePath + "/node";
 #ifdef Q_OS_WIN
@@ -1314,21 +1403,10 @@ void MainWindow::StartGame()
         const QString script = livePath + "/game-session.js";
         if (node.isEmpty() || !QFileInfo::exists(script))
         {
+            mLiveDirectory.clear();
             QMessageBox::warning(this, "Live", "Live networking files are missing. Reinstall the Live client.");
             return;
         }
-        QTemporaryDir* directory = new QTemporaryDir(QDir::tempPath() + "/lcereborn-live-XXXXXX");
-        if (!directory->isValid())
-        {
-            delete directory;
-            QMessageBox::warning(this, "Live", "Could not create a temporary Live session.");
-            return;
-        }
-        liveDirectory = directory->path();
-        mLiveDirectory = liveDirectory;
-        QFile::copy(QDir(QCoreApplication::applicationDirPath()).filePath(
-                        "resources/xbox-360-achievement-sound.mp3"),
-                    QDir(liveDirectory).filePath("xbox-360-achievement-sound.mp3"));
         QProcess* bridge = new QProcess(this);
         mLiveBridge = bridge;
 #if defined(LCE_NETWORK_DEVELOPER_TOOLS)
@@ -1399,7 +1477,6 @@ void MainWindow::StartGame()
 #endif
         connect(bridge, &QProcess::finished, this, [this, bridge, directory](int, QProcess::ExitStatus) {
             if (mLiveBridge == bridge) { mLiveBridge = nullptr; mLiveDirectory.clear(); }
-            delete directory;
             bridge->deleteLater();
         });
         QProcessEnvironment bridgeEnvironment = QProcessEnvironment::systemEnvironment();
@@ -1428,40 +1505,8 @@ void MainWindow::StartGame()
         {
             mLiveBridge = nullptr;
             mLiveDirectory.clear();
-            delete directory;
             bridge->deleteLater();
             QMessageBox::warning(this, "Live", "Could not start Live networking.");
-            return;
-        }
-        QJsonArray accounts;
-        mGameAccountIds.clear(); mRevokedGameAccounts.clear();
-        for (const auto& record : mStore.Accounts().Records()) {
-            if (!record.ready) continue;
-            bool referenced = false;
-            for (const auto& saved : mStore.Profiles())
-                referenced = referenced || (saved.live && saved.accountId == record.id);
-            if (!referenced) continue;
-            mGameAccountIds.insert(record.id);
-            const QString uuid = LiveAccounts::PlayerUuid(record.id);
-            QDir().mkpath(liveDirectory + "/accounts/" + uuid);
-            accounts.append(QJsonObject{{"id", record.id}, {"uuid", uuid}, {"token", record.token},
-                {"username", record.name}, {"directory", liveDirectory + "/accounts/" + uuid},
-                {"owner", activeProfile.live && record.id == activeProfile.accountId}});
-        }
-        QJsonArray profiles;
-        for (const Profile& saved : mStore.Profiles()) {
-            const auto* account = saved.live ? mStore.Accounts().Find(saved.accountId) : nullptr;
-            profiles.append(QJsonObject{{"id", saved.id}, {"name", saved.name},
-                {"username", account ? account->name : saved.username}, {"offlineUuid", saved.uuid},
-                {"uuid", account ? LiveAccounts::PlayerUuid(account->id) : saved.uuid},
-                {"mode", saved.live ? "live" : "offline"}, {"accountId", saved.accountId},
-                {"available", !saved.live || (account && account->ready)}});
-        }
-        QSaveFile manifest(liveDirectory + "/profiles.json");
-        if (!manifest.open(QIODevice::WriteOnly)
-            || manifest.write(QJsonDocument(QJsonObject{{"profiles", profiles}}).toJson()) < 0 || !manifest.commit()) {
-            bridge->closeWriteChannel();
-            QMessageBox::warning(this, "Profiles", "Could not prepare player profiles.");
             return;
         }
         const QJsonObject init{{"apiUrl", "https://api.lcereborn.xyz"},
@@ -1558,9 +1603,13 @@ void MainWindow::StartGame()
     }
     ShowPage(LogPage);
     if (!mRunner->Start(activeProfile, &error, liveDirectory,
-                        mLiveUserId > 0 ? QString::number(mLiveUserId) : QString(), liveSkinPath, liveCapePath))
+                        mLiveUserId > 0 ? QString::number(mLiveUserId) : QString(), liveSkinPath, liveCapePath, nativeSession))
     {
         if (mLiveBridge) mLiveBridge->closeWriteChannel();
+        if (mNativeLiveDirectory) {
+            mNativeLiveDirectory.clear();
+            mLiveDirectory.clear();
+        }
         mLog->AddLauncherMessage(LogLevel::Error, error);
         QMessageBox::warning(this, "Play", error);
         RefreshStatus();
@@ -1585,6 +1634,13 @@ void MainWindow::OnGameFinished(int exitCode, bool crashed)
     ++mLiveJoinGeneration;
     mPendingLiveJoinOwner.clear();
     if (mLiveBridge) mLiveBridge->closeWriteChannel();
+    if (mNativeLiveDirectory) {
+#if defined(LCE_NETWORK_DEVELOPER_TOOLS)
+        mNetworkDiagnostics=ReadNativeDiagnostics(QDir(mNativeLiveDirectory->path()));
+#endif
+        mNativeLiveDirectory.clear();
+        mLiveDirectory.clear();
+    }
     if (crashed || exitCode != 0)
     {
         QString code = QString::number(exitCode);

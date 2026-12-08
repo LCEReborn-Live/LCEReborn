@@ -221,6 +221,14 @@ def prepared_p2p_files(build, runtime):
                            % (error, target, prepared)) from error
 
 
+def native_live_build(build):
+    cache = os.path.join(build, "CMakeCache.txt")
+    if not os.path.isfile(cache):
+        return False
+    with open(cache, encoding="utf-8") as handle:
+        return any(line.strip() == "LCE_BUILD_NATIVE_LIVE:BOOL=ON" for line in handle)
+
+
 def program_files(build):
     """The files to package, as (path, name in the package), and the Qt files among them as
     (name in the package, name in Qt's SBOM or None)."""
@@ -246,6 +254,16 @@ def program_files(build):
             for name in sorted(names):
                 path = os.path.join(folder, name)
                 files.append((path, "packs/" + os.path.relpath(path, packs).replace(os.sep, "/")))
+    if native_live_build(build):
+        libraries = glob.glob(os.path.join(build, "lib", "libdatachannel.so.*")) if LINUX else [os.path.join(build, "datachannel.dll")]
+        if not libraries or not all(os.path.isfile(library) for library in libraries):
+            raise PackageError("The native Live transport library is missing from the game build")
+        files.extend((library, os.path.relpath(library, build).replace(os.sep, "/")) for library in libraries)
+        notices = ("libdatachannel", "libjuice", "plog", "usrsctp", "MbedTLS", "miniupnpc")
+        for name in notices:
+            filename = name + "-LICENSE.txt"
+            files.append((os.path.join(TOOLS, "package", "p2p", filename), "third_party/p2p/" + filename))
+        return files, [(name, sbom) for _, name, sbom in qt_files]
     live = os.path.join(ROOT, "live")
     for folder, directories, names in os.walk(live):
         # A developer's installed packages belong to their host platform. Runtime
@@ -462,7 +480,7 @@ def component_text(component):
                                              ", ".join(component["license"]), component["notice"])
 
 
-def notices_text(source, game, qt, launcher, appimage=False):
+def notices_text(source, game, qt, launcher, appimage=False, native=False):
     out = [rule("Third-party notices")]
     out.append("LCEReborn is licensed under the GNU General Public License, version 3\n"
                "or later (LICENSE.txt). It contains the libraries below. The texts of\n"
@@ -473,12 +491,20 @@ def notices_text(source, game, qt, launcher, appimage=False):
         out.append(component_text(component))
         out.append("-" * 72 + "\n")
 
-    out.append(rule("Live P2P bridge"))
-    out.append("node-datachannel 0.33.7 provides the optional native direct P2P transport.\n"
-               "Its pinned sources, native dependency notices and license texts are in\n"
-               "third_party/p2p/ in this package. The npm wrapper's LICENSE and the\n"
-               "detect-libc license are retained alongside their modules in live/node_modules/.\n\n")
+    if native:
+        out.append(rule("Native Live transport"))
+        out.append("The game uses libdatachannel, libjuice, usrsctp, plog, Mbed TLS and MiniUPnPc. "
+                   "See third_party/p2p/ for their license texts.\n\n")
+    else:
+        out.append(rule("Live P2P bridge"))
+        out.append("node-datachannel 0.33.7 provides the optional native direct P2P transport.\n"
+                   "Its pinned sources, native dependency notices and license texts are in\n"
+                   "third_party/p2p/ in this package. The npm wrapper's LICENSE and the\n"
+                   "detect-libc license are retained alongside their modules in live/node_modules/.\n\n")
 
+    out.append(rule("Game archive reader, in " + PROGRAMS[1]))
+    out.append("MiniZip 1.1, Copyright (C) 1998-2010 Gilles Vollant, 2007-2008 Even Rouault and 2009-2010 Mathias Svensson. "
+               "Distributed with zlib under the zlib license. See licenses/Zlib.txt.\n\n")
     out.append(rule("Qt, in " + PROGRAMS[1]))
     archive = "https://download.qt.io/archive/qt/%s/%s/submodules/qtbase-everywhere-src-%s.tar.xz" % (
         ".".join(qt["version"].split(".")[:2]), qt["version"], qt["version"])
@@ -731,10 +757,10 @@ def package(build, allow_dirty, appimage=True):
     entries.append(("README.txt", readme_text(source, glibc)))
     entries.append(("LICENSE.txt", read(os.path.join(ROOT, "LICENSE"))))
     node_license = os.path.join(build, "live-runtime", "Node-LICENSE.txt")
-    if os.path.isfile(node_license):
+    if not native_live_build(build) and os.path.isfile(node_license):
         entries.append(("third_party/Node-LICENSE.txt", read(node_license)))
     common = list(entries)
-    entries.append(("third_party/NOTICES.txt", notices_text(source, game, qt, launcher)))
+    entries.append(("third_party/NOTICES.txt", notices_text(source, game, qt, launcher, native=native_live_build(build))))
     entries.extend(license_files(game, qt, launcher))
     check_names(entries, verified_assets, verified_runtime)
 
@@ -764,7 +790,7 @@ def package(build, allow_dirty, appimage=True):
     print("Wrote %s (%d files)" % (os.path.relpath(outputs[-1], ROOT), len(entries)))
 
     if appimage:
-        entries = common + [("third_party/NOTICES.txt", notices_text(source, game, qt, launcher, appimage=True))]
+        entries = common + [("third_party/NOTICES.txt", notices_text(source, game, qt, launcher, appimage=True, native=native_live_build(build)))]
         entries.extend(license_files(game, qt, launcher, appimage=True))
         check_names(entries, verified_assets, verified_runtime)
         outputs.append(stem + ".AppImage")

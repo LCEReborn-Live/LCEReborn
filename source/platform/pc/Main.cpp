@@ -48,6 +48,9 @@
 #include "platform/pc/PcFrameCapture.hpp"
 #include "platform/pc/PcStartWorld.hpp"
 #include "platform/pc/PcWindow.hpp"
+#if defined(LCE_NATIVE_LIVE)
+#include "live/pc/PcNativeLive.hpp"
+#endif
 #if LCE_PLATFORM_SWITCH
 #include "game/core/System.hpp"
 #include "game/minigame/MiniGameDef.hpp"
@@ -97,6 +100,15 @@ int main(int argc, char** argv)
 #endif
         return 1;
     }
+#if defined(LCE_NATIVE_LIVE)
+    PcNativeLive::Session liveSession;
+    if (!liveSession.Start(argv[0]))
+    {
+        sLog.WriteText(LogLevel::Fatal, "Invalid native Live session handoff.");
+        Log::Stop();
+        return 1;
+    }
+#endif
     LOG_INFO(sLog, "Content: %s", PcContentRoot().c_str());
     LOG_INFO(sLog, "Saves: %s", PcSaveRoot().c_str());
     LOG_INFO(sLog, "Resources: %s", PcResourceRoot().c_str());
@@ -364,6 +376,9 @@ int main(int argc, char** argv)
 #if LCE_PLATFORM_SWITCH
     WiiULiveRelay::Shutdown();
     WiiULiveSignIn::Shutdown();
+#endif
+#if defined(LCE_NATIVE_LIVE)
+    liveSession.Stop();
 #endif
     ShutdownAndExit();
     return 0;

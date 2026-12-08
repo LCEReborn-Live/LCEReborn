@@ -75,7 +75,7 @@ jobs:
       - name: Check dedicated server packaging
         run: python -m unittest discover -s tools/tests -p test_server_package.py
 
-      - name: Prepare bundled Node.js runtime
+      - name: Prepare earlier client runtime for compatibility tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -138,9 +138,14 @@ jobs:
               $cacheArgs = @('-DCMAKE_C_COMPILER_LAUNCHER=sccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=sccache')
             }
           }
-          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NETWORK_DEVELOPER_TOOLS=${{ inputs.windows_developer_build && 'ON' || 'OFF' }} @cacheArgs
+          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON -DLCE_BUILD_GAME_DOWNLOAD_TESTS=ON -DLCE_BUILD_NETWORK_DEVELOPER_TOOLS=${{ inputs.windows_developer_build && 'ON' || 'OFF' }} @cacheArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build/pc --parallel ([Math]::Min(4, [Environment]::ProcessorCount))
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = (Resolve-Path build/pc).Path + ';' + $env:PATH
+          & ./build/pc/launcher/LCERebornNativeLiveTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/tests/native_game_download_test.py build/pc/LCERebornGameFilesTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($cacheArgs.Count -ne 0) { sccache --show-stats }
           python tools/package_pc.py --build build/pc
@@ -284,7 +289,7 @@ jobs:
           set -euo pipefail
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
-          python tools/build_linux.py --compiler-cache --test-updates
+          python tools/build_linux.py --compiler-cache --test-updates --legacy-p2p-tests
           version="${LCE_RELEASE_TAG#v}"
           if [[ -z "$version" ]]; then version="0.1.0"; fi
           mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage"

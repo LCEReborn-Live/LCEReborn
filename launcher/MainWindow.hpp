@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QHash>
 #include <QSet>
+#include <QSharedPointer>
 #include <QPixmap>
 #include <functional>
 
@@ -16,6 +17,7 @@ class GameRunner;
 class NewsTab;
 class QNetworkAccessManager;
 class QProcess;
+class QTemporaryDir;
 class QLabel;
 class Panorama;
 class PlayButton;
@@ -85,6 +87,7 @@ private:
     bool mCosmeticsRefreshPending = false;
     std::function<void()> mCosmeticsReadyCallback;
     QString mLiveDirectory;
+    QSharedPointer<QTemporaryDir> mNativeLiveDirectory;
     QSet<QString> mSeenInvites;
     QSet<qint64> mSeenFriendRequests;
     QPointer<QWidget> mInvitePopup;

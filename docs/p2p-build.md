@@ -72,3 +72,52 @@ On PC, turn on **Live network diagnostics** in **Settings → Game Options** whi
 For a standalone bridge or dedicated server set `LIVE_P2P_DEBUG=1`. The Debug launcher also offers **Developer → Force ICE only** for the next game launch. Forced ICE bypasses TCP and relay for game joins. It leaves recurring server-list probes on their ordinary routes.
 
 Compatible hosts advertise route commit support. Ticketed TCP gets a 350 ms head start. Both routes can prepare concurrently, but the guest commits only one before game traffic flows. With a legacy host the guest tries TCP and ICE in sequence. ICE has a 16-second budget within the 25-second total, including signaling, ICE, DTLS, DataChannel and host READY. Relay retains a five-second reserve. A successful loopback test verifies transport and framing. A test across independent networks is needed to verify NAT traversal.
+
+## STUN configuration
+
+LiveAPIv2 returns the STUN list from `LIVE_P2P_STUN_SERVERS`. The default list
+contains `stun:stun.l.google.com:19302` and `stun:stun1.l.google.com:19302`.
+Only `stun:` URLs are accepted. TURN URLs stay on the relay path.
+
+The following public endpoints returned valid RFC 5389 Binding responses from
+the release test host on 2026-12-08.
+
+- `stun:stun.l.google.com:19302`
+- `stun:stun1.l.google.com:19302`
+- `stun:stun2.l.google.com:19302`
+- `stun:stun3.l.google.com:19302`
+- `stun:stun4.l.google.com:19302`
+- `stun:stun.cloudflare.com:3478`
+- `stun:stun.nextcloud.com:443`
+
+Use a small, independent list in production so one unavailable provider does
+not delay ICE. For example, the API environment can contain
+
+```text
+LIVE_P2P_STUN_SERVERS=stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478,stun:stun.nextcloud.com:443
+```
+
+The project-owned endpoint is reserved as `stun.lcereborn.xyz:3478`. The
+repository includes the API setting and native forwarding path, but this
+hostname still needs a DNS record, a coturn service and UDP 3478 opened on the
+deployment host before it can be advertised. Until that deployment is made,
+keep the public list above in `LIVE_P2P_STUN_SERVERS`.
+
+For a deployment-owned coturn instance, use STUN-only mode with a configuration
+equivalent to
+
+```text
+listening-port=3478
+fingerprint
+no-auth
+no-tcp
+no-tls
+no-dtls
+realm=stun.lcereborn.xyz
+```
+
+Set `LIVE_P2P_STUN_SERVERS=stun:stun.lcereborn.xyz:3478,...` only after probing
+the endpoint from a second network. The LiveAPI response, native diagnostic
+events `ice_servers_received` and `ice_servers_applied`, and the libdatachannel
+ICE log should show the same accepted count. The native client keeps at most
+eight STUN URLs, matching the LiveAPI validation limit.

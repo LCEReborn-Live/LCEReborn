@@ -24,6 +24,16 @@ endif()
 
 qt_standard_project_setup()
 
+# The portable unzip reader is part of the project's pinned zlib distribution.
+set(minizip "${LCE_THIRD_PARTY}/zlib/contrib/minizip")
+add_library(lce_game_archive STATIC "${minizip}/unzip.c" "${minizip}/ioapi.c" GameArchive.cpp)
+if(WIN32)
+  target_sources(lce_game_archive PRIVATE "${minizip}/iowin32.c")
+endif()
+target_compile_features(lce_game_archive PRIVATE cxx_std_17)
+target_include_directories(lce_game_archive PRIVATE "${minizip}")
+target_link_libraries(lce_game_archive PRIVATE Qt6::Widgets lce_zlib)
+
 qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   BlockIcons.cpp
   BuildVersion.cpp
@@ -67,11 +77,44 @@ add_custom_target(lce_launcher_build_info
   BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/BuildInfo.hpp")
 add_dependencies(LCERebornLauncher lce_launcher_build_info)
 target_include_directories(LCERebornLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/source")
-target_link_libraries(LCERebornLauncher PRIVATE Qt6::Widgets Qt6::Network)
+target_link_libraries(LCERebornLauncher PRIVATE Qt6::Widgets Qt6::Network lce_game_archive)
 option(LCE_BUILD_NETWORK_DEVELOPER_TOOLS "Include the network developer menu in non-Debug builds" OFF)
 target_compile_definitions(LCERebornLauncher PRIVATE
   $<$<OR:$<CONFIG:Debug>,$<BOOL:${LCE_BUILD_NETWORK_DEVELOPER_TOOLS}>>:LCE_NETWORK_DEVELOPER_TOOLS=1>)
+option(LCE_BUILD_NATIVE_LIVE "Build the in-process Live session" ON)
+if(LCE_BUILD_NATIVE_LIVE)
+  include("${CMAKE_SOURCE_DIR}/tools/build/native-live.cmake")
+  if(WIN32)
+    set(rtc_runtime "datachannel.dll")
+  elseif(UNIX AND NOT APPLE)
+    set(rtc_runtime "lib/$<TARGET_SONAME_FILE_NAME:LibDataChannel::LibDataChannel>")
+    set_target_properties(LCEReborn PROPERTIES BUILD_RPATH "\$ORIGIN/lib")
+  else()
+    set(rtc_runtime "$<TARGET_FILE_NAME:LibDataChannel::LibDataChannel>")
+  endif()
+  add_custom_target(lce_native_live_runtime
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/lib"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:LibDataChannel::LibDataChannel>"
+            "${CMAKE_BINARY_DIR}/${rtc_runtime}" VERBATIM)
+  add_dependencies(LCEReborn lce_native_live_runtime)
+  set(live_dir "${CMAKE_SOURCE_DIR}/source/live/pc")
+  add_library(lce_native_live STATIC "${live_dir}/PcNativeLive.cpp" "${live_dir}/LiveApi.cpp"
+              "${live_dir}/LiveWorlds.cpp" "${live_dir}/LiveIce.cpp" "${live_dir}/LiveProfile.cpp" "${live_dir}/LiveMapping.cpp" LiveCosmeticPack.cpp)
+  target_link_libraries(lce_native_live PRIVATE LibDataChannel::LibDataChannel libminiupnpc-static Qt6::Gui)
+  target_include_directories(lce_native_live PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_features(lce_native_live PRIVATE cxx_std_17)
+  target_link_libraries(lce_native_live PRIVATE Qt6::Core Qt6::Network)
+  target_link_libraries(LCEReborn PRIVATE lce_native_live)
+  target_compile_definitions(LCEReborn PRIVATE LCE_NATIVE_LIVE=1)
+  target_compile_definitions(LCERebornLauncher PRIVATE LCE_NATIVE_LIVE=1)
+endif()
+
 option(LCE_BUILD_LIVE_JOIN_TESTS "Build standalone Live join URL and local IPC checks" OFF)
+if(LCE_BUILD_LIVE_JOIN_TESTS AND LCE_BUILD_NATIVE_LIVE)
+  add_executable(LCERebornNativeLiveTest "${CMAKE_SOURCE_DIR}/tools/tests/native_live_test.cpp")
+  target_include_directories(LCERebornNativeLiveTest PRIVATE "${CMAKE_SOURCE_DIR}/source")
+  target_link_libraries(LCERebornNativeLiveTest PRIVATE lce_native_live Qt6::Core Qt6::Network)
+endif()
 if(LCE_BUILD_LIVE_JOIN_TESTS)
   add_executable(LCERebornLiveJoinUrlTest "${CMAKE_SOURCE_DIR}/tools/tests/live_join_test.cpp")
   target_link_libraries(LCERebornLiveJoinUrlTest PRIVATE Qt6::Core)
@@ -118,12 +161,15 @@ endif()
 if(LCE_BUILD_GAME_DOWNLOAD_TESTS)
   add_executable(LCERebornGameFilesTest "${CMAKE_SOURCE_DIR}/tools/tests/game_files_test.cpp"
     GameDownload.cpp GameFiles.cpp)
-  target_link_libraries(LCERebornGameFilesTest PRIVATE Qt6::Widgets Qt6::Network)
+  target_link_libraries(LCERebornGameFilesTest PRIVATE Qt6::Widgets Qt6::Network lce_game_archive)
+  target_include_directories(LCERebornGameFilesTest PRIVATE "${CMAKE_SOURCE_DIR}/source")
+  target_compile_definitions(LCERebornGameFilesTest PRIVATE LCE_INSTALLER_LOOPBACK_TEST=1)
   set_target_properties(LCERebornGameFilesTest PROPERTIES
     CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
   add_executable(LCERebornSetupPageTest "${CMAKE_SOURCE_DIR}/tools/tests/setup_page_test.cpp"
     SetupPage.cpp GameDownload.cpp GameFiles.cpp Widgets.cpp Theme.cpp GameArt.cpp)
-  target_link_libraries(LCERebornSetupPageTest PRIVATE Qt6::Widgets Qt6::Network)
+  target_link_libraries(LCERebornSetupPageTest PRIVATE Qt6::Widgets Qt6::Network lce_game_archive)
+  target_include_directories(LCERebornSetupPageTest PRIVATE "${CMAKE_SOURCE_DIR}/source")
   set_target_properties(LCERebornSetupPageTest PROPERTIES
     CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
   qt_add_resources(LCERebornSetupPageTest launcher_setup_test_resources PREFIX /launcher
@@ -133,8 +179,11 @@ set_target_properties(LCERebornLauncher PROPERTIES
   CXX_STANDARD 17
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+if(NOT LCE_BUILD_NATIVE_LIVE)
+  add_custom_command(TARGET LCERebornLauncher POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/live" "$<TARGET_FILE_DIR:LCERebornLauncher>/live")
+endif()
 add_custom_command(TARGET LCERebornLauncher POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/live" "$<TARGET_FILE_DIR:LCERebornLauncher>/live"
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/resources/pc" "$<TARGET_FILE_DIR:LCERebornLauncher>/resources")
 
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -94,7 +94,7 @@ bool LoadWorld(const std::string& folder, std::string& error)
     if (initData == NULL)
         return false;
     gApp.SetTutorialMode(false, boost::shared_ptr<Player>());
-    CGameNetworkManager::sInstance.HostGame(0, false, false, static_cast<unsigned char>(initData->m_gameType),
+    CGameNetworkManager::sInstance.HostGame(0, PcGetLaunchOptions().onlineWorld, false, static_cast<unsigned char>(initData->m_gameType),
                                             eMiniGameId_Any, 0, 0);
     CGameNetworkManager::sInstance.FakeLocalPlayerJoined();
 

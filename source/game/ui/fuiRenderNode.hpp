@@ -40,6 +40,9 @@ protected:
     float m_greenMultiply;
     float m_blueMultiply;
     float m_alpha;
+    float m_pixelCropEdgePx = 0.0f;
+    float m_pixelCropOffsetPx = 0.0f;
+    float m_pixelCropTexelPx = 0.0f;
     fuiRect m_bounds;
     char m_name[64];
     fuiRect m_scrollRect;
@@ -91,6 +94,16 @@ public:
     float getX();
     float getY();
     float getScaleX();
+    // Draw this node's wide background bitmaps without X stretching: keep the left part at
+    // 1:1 pixels and the right-most edgePx pixels at 1:1, dropping the pixels between.
+    // edge/offset are in texture pixels; texelPx = on-screen size (FUI px) of one texture pixel
+    // on the stock buttons (0 = use this node's Y scale).
+    void setPixelEdgeCrop(float edgeTexels, float offsetTexels, float texelPx = 0.0f)
+    {
+        m_pixelCropEdgePx = edgeTexels;
+        m_pixelCropOffsetPx = offsetTexels;
+        m_pixelCropTexelPx = texelPx;
+    }
     void setScaleX(float);
     float getScaleY();
     void setScaleY(float);

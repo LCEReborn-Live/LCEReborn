@@ -64,6 +64,13 @@ private:
     ColorState m_colorStack[10];
     int m_colorDepth;
     fuiFile* m_bitmapSkin = nullptr;
+    // Pixel-preserving edge crop for resized buttons (set by fuiRenderNodeTimeline::render,
+    // consumed by fuiRenderNodeBitmap::render). 0 edge = disabled.
+    float m_pixelCropEdgePx = 0.0f;
+    float m_pixelCropOffsetPx = 0.0f;
+    float m_pixelCropScaleX = 1.0f;
+    float m_pixelCropScaleY = 1.0f;
+    float m_pixelCropRootWidth = 0.0f;
     unsigned char m_filterStack[12];
     int m_filterDepth;
     float m_originX;

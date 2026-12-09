@@ -422,7 +422,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          if [[ "$RELEASE_TAG" == "v1.3.8" ]]; then
+          if [[ "$RELEASE_TAG" == "v1.3.8" || "$RELEASE_TAG" == "v1.3.9" ]]; then
             # This release intentionally ships full Windows/Linux packages only.
             mapfile -d '' assets < <(find build/release-assets/windows build/release-assets/linux -type f \
               \( -name 'LCEReborn-Live-Portable-*.zip' \

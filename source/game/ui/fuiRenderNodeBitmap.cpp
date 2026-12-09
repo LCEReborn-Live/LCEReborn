@@ -84,20 +84,64 @@ void fuiRenderNodeBitmap::render(fuiRect* bounds, fuiMatrix* matrix)
         const float blueAdd = gFui->m_colorStack[gFui->m_colorDepth].blueAdd;
         const float alphaAdd = gFui->m_colorStack[gFui->m_colorDepth].alphaAdd;
 
-        if (gFui->m_filterStack[gFui->m_filterDepth] & 1)
+        // One filter decision for every draw of this bitmap, cropped or not, so a cropped button
+        // is sampled exactly like the other buttons (the skin's smoothing flag decides).
+        const int filterMode = (gFui->m_filterStack[gFui->m_filterDepth] & 1) ? 1 : 0;
+        gRenderer->TextureSetParam(1, filterMode);
+        gRenderer->TextureSetParam(2, filterMode);
+        gRenderer->StateSetColour(redMultiply, greenMultiply, blueMultiply, alphaMultiply);
+        gRenderer->StateSetColourAdd(redAdd, greenAdd, blueAdd, alphaAdd);
+
+        // Pixel-preserving crop for buttons that were shrunk with FJ_Base::ResizeObject.
+        // The node matrix scales X by s, which would squash the whole texture. Instead draw
+        //   [ left part, 1:1 ][ right-most edgePx pixels, 1:1 ]
+        // and drop the pixels in between. Only wide background art is affected.
+        const float cropEdge = gFui->m_pixelCropEdgePx;
+        const float cropScale = gFui->m_pixelCropScaleX;
+        if (cropEdge > 0.0f && cropScale > 0.0f && gFui->m_pixelCropRootWidth > 0.0f
+            && width >= gFui->m_pixelCropRootWidth * 0.9f && width > cropEdge)
         {
-            gRenderer->TextureSetParam(1, 1);
-            gRenderer->TextureSetParam(2, 1);
+            // The normal buttons end up in the renderer's sharp-UI sampling mode (nearest magnify
+            // filter, which the PC renderer turns into the shader's "sharp bilinear"). The
+            // skin's smoothing flag made these cropped draws plain bilinear instead, which
+            // smears the pixel art, so request the same nearest/sharp state explicitly.
+            gRenderer->TextureSetParam(1, 0);
+            gRenderer->TextureSetParam(2, 0);
+
+            // Size of one texture pixel on screen, in FUI pixels. The stock buttons are drawn
+            // scaled (400px art shown ~450px wide), so a texel is not 1 FUI px. The crop leaves
+            // the vertical scale untouched, so use it to keep the pixels square.
+            const float texel = gFui->m_pixelCropScaleY > 0.0f ? gFui->m_pixelCropScaleY : 1.0f;
+
+            // Width the button should occupy (node width, plus the offset in texels), as whole texels.
+            float visibleTexels = static_cast<float>(static_cast<int>(cropScale * width / texel + gFui->m_pixelCropOffsetPx + 0.5f));
+            if (visibleTexels < cropEdge)
+                visibleTexels = cropEdge;
+            if (visibleTexels > width)
+                visibleTexels = width;
+
+            const float leftTexels = visibleTexels - cropEdge;       // whole texture pixels kept on the left
+            const float leftLocal = leftTexels * texel / cropScale;  // same span in this node's local units
+            const float edgeLocal = cropEdge * texel / cropScale;    // edge piece, same pixel size
+            const float uScale = cropScale / (texel * width);        // texture u per local unit
+
+            auto drawSlice = [&](float x0, float x1, float uOffset)
+            {
+                float quad[12] = {x0, 0.0f, x1, height, x0, height, x0, 0.0f, x1, 0.0f, x1, height};
+                gRenderer->StateSetTextureScaleUI(uScale, 1.0f / height, uOffset, 0.0f);
+                gRenderer->DrawVertices(C4JRender::ePrimitiveType_Triangles, 6, quad, C4JRender::eVertexType_UI,
+                                        C4JRender::ePixelShaderType_UIColourAdd, NULL);
+            };
+            if (leftLocal > 0.0f)
+                drawSlice(0.0f, leftLocal, 0.0f);
+            // u at x = leftLocal must be (width - edge) / width.
+            drawSlice(leftLocal, leftLocal + edgeLocal, (width - cropEdge - leftTexels) / width);
         }
         else
         {
-            gRenderer->TextureSetParam(1, 0);
-            gRenderer->TextureSetParam(2, 0);
+            gRenderer->DrawVertices(C4JRender::ePrimitiveType_Triangles, 6, vertices, C4JRender::eVertexType_UI,
+                                    C4JRender::ePixelShaderType_UIColourAdd, NULL);
         }
-        gRenderer->StateSetColour(redMultiply, greenMultiply, blueMultiply, alphaMultiply);
-        gRenderer->StateSetColourAdd(redAdd, greenAdd, blueAdd, alphaAdd);
-        gRenderer->DrawVertices(C4JRender::ePrimitiveType_Triangles, 6, vertices, C4JRender::eVertexType_UI,
-                                C4JRender::ePixelShaderType_UIColourAdd, NULL);
     }
 
     popFilterFlags();

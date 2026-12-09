@@ -195,6 +195,18 @@ void UIScene_MainMenu::proceedToScene(int, EUIScene scene)
     s_nextScene = scene;
 }
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+// The title screen belongs to no player account. UIScene_LiveFriends calls navigateBack() while
+// its per-account PcLiveBridge::Scope is still alive, so Enabled() can report false (blocked
+// account) at the moment this menu regains focus, which hid the LCE Live button. Ask the
+// process-wide question instead.
+static bool LiveMenuAvailable()
+{
+    PcLiveBridge::WorldScope world;
+    return PcLiveBridge::Enabled();
+}
+#endif
+
 void UIScene_MainMenu::handleReload()
 {
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
@@ -202,7 +214,7 @@ void UIScene_MainMenu::handleReload()
     layoutLiveMenuButtons();
 #else
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (PcLiveBridge::Enabled())
+    if (LiveMenuAvailable())
     {
         m_buttons[7].setLabel(UIString(L"LCE Live"), false, false);
         layoutLiveMenuButtons();
@@ -213,11 +225,20 @@ void UIScene_MainMenu::handleReload()
 #endif
 }
 
+// Pixel-art-safe halving of the Packs / LCE Live buttons.
+//  * kSplitButtonEdgePx   : width of the right edge strip that is kept 1:1 and moved to the seam.
+//  * kSplitButtonOffsetPx : integer nudge of that seam. 0 = exactly half the texture width;
+//                           +n draws n pixels wider (spills into the gap), -n draws n pixels narrower.
+static const float kSplitButtonEdgePx = 4.0f;  // texture pixels (of the 400x40 button art)
+static const int kSplitButtonOffsetPx = 0;     // whole texture pixels, see above
+static const int kSplitButtonGapTexels = 4;    // gap between the two buttons
+static const int kSplitRowGapTexels = 4;       // gap between rows
+
 void UIScene_MainMenu::layoutLiveMenuButtons()
 {
 #if LCE_PLATFORM_PC || LCE_PLATFORM_WIIU
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (!PcLiveBridge::Enabled())
+    if (!LiveMenuAvailable())
         return;
 #endif
     if (m_buttons[5].getFuiRenderNode() == NULL
@@ -234,29 +255,39 @@ void UIScene_MainMenu::layoutLiveMenuButtons()
     // Packs used to be narrower than the regular rows, so its original width
     // cannot be used as the width of the split row. Anchor the two buttons to
     // the full-width Help & Options row instead.
-    const float left = std::floor(m_buttons[4].getXPos() + 0.5f);
-    const float fullWidth = std::floor(m_buttons[4].getWidth() + 0.5f);
-    const float gap = 4.0f;
-    const float combinedButtonWidth = std::max(2.0f, fullWidth - gap);
-    const float packsWidth = std::floor(combinedButtonWidth * 0.5f);
-    const float liveWidth = combinedButtonWidth - packsWidth;
-    const float rowGap = 5.0f;
-    const float rowY = std::floor(m_buttons[4].getYPos() + m_buttons[4].getHeight() + rowGap + 0.5f);
-    const float rowHeight = std::floor(m_buttons[5].getHeight() + 0.5f);
+    // The stock buttons show their 400x40 texture scaled (about 1.125 FUI px per texture pixel), so
+    // whole FUI pixels are NOT texture-pixel boundaries. Measure everything in texture pixels
+    // ("texels") from the Help & Options button instead, so both halves, the gap and the row
+    // spacing stay on the same pixel grid as the full-width buttons.
+    const float texelPx = m_buttons[4].getFuiRenderNode()->getScaleX();
+    if (texelPx <= 0.0f)
+        return;
+    const float left = m_buttons[4].getXPos();
+    const int rowTexels = static_cast<int>(m_buttons[4].getWidth() / texelPx + 0.5f);  // 400
+    const int packsTexels = std::max(1, (rowTexels - kSplitButtonGapTexels) / 2);
+    const int liveTexels = std::max(1, rowTexels - kSplitButtonGapTexels - packsTexels);
+    const float packsWidth = packsTexels * texelPx;
+    const float liveWidth = liveTexels * texelPx;
+    const float gap = kSplitButtonGapTexels * texelPx;
+    const float rowGap = kSplitRowGapTexels * texelPx;
+    const float rowY = m_buttons[4].getYPos() + m_buttons[4].getHeight() + rowGap;
+    const float rowHeight = m_buttons[4].getHeight();
 
     packsNode->asFJ_Base()->ResizeObject(packsWidth, rowHeight);
     packsNode->setX(left);
     packsNode->setY(rowY);
+    m_buttons[5].getFuiRenderNode()->setPixelEdgeCrop(kSplitButtonEdgePx, static_cast<float>(kSplitButtonOffsetPx), texelPx);
     m_buttons[5].UpdateControl();
 
     liveNode->asFJ_Base()->ResizeObject(liveWidth, rowHeight);
     liveNode->setX(left + packsWidth + gap);
     liveNode->setY(rowY);
+    m_buttons[7].getFuiRenderNode()->setPixelEdgeCrop(kSplitButtonEdgePx, static_cast<float>(kSplitButtonOffsetPx), texelPx);
     m_buttons[7].UpdateControl();
 
     const float splitRowHeight = std::max(m_buttons[5].getHeight(), m_buttons[7].getHeight());
     fuiRenderNode* exitNode = m_buttons[6].getFuiRenderNode();
-    exitNode->setY(std::floor(rowY + splitRowHeight + rowGap + 0.5f));
+    exitNode->setY(rowY + splitRowHeight + rowGap);
     m_buttons[6].UpdateControl();
 
     // Enter the split row in its first column, as in the other menu grids.
@@ -822,7 +853,7 @@ void UIScene_MainMenu::handlePress(int controlId, int)
     case 7:
     {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-        if (PcLiveBridge::Enabled())
+        if (LiveMenuAvailable())
         {
             gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
             gConsoleUIController.NavigateToScene(pad, EUIScene_LiveFriends, NULL, EUILayer_Scene,
@@ -903,7 +934,7 @@ void UIScene_MainMenu::handleGainFocus(bool hadFocus)
     m_buttons[5].setVisible(true);
     m_buttons[6].setVisible(true);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    m_buttons[7].setVisible(PcLiveBridge::Enabled());
+    m_buttons[7].setVisible(LiveMenuAvailable());
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     m_buttons[7].setVisible(true);
 #else

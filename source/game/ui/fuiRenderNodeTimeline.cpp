@@ -885,6 +885,19 @@ void fuiRenderNodeTimeline::render(fuiRect* bounds, fuiMatrix* matrix)
     auto* previousBitmapSkin = gFui->m_bitmapSkin;
     if (m_bitmapSkin != nullptr)
         gFui->m_bitmapSkin = m_bitmapSkin;
+    const float previousCropEdge = gFui->m_pixelCropEdgePx;
+    const float previousCropOffset = gFui->m_pixelCropOffsetPx;
+    const float previousCropScale = gFui->m_pixelCropScaleX;
+    const float previousCropScaleY = gFui->m_pixelCropScaleY;
+    const float previousCropRoot = gFui->m_pixelCropRootWidth;
+    if (m_pixelCropEdgePx > 0.0f)
+    {
+        gFui->m_pixelCropEdgePx = m_pixelCropEdgePx;
+        gFui->m_pixelCropOffsetPx = m_pixelCropOffsetPx;
+        gFui->m_pixelCropScaleX = getScaleX();
+        gFui->m_pixelCropScaleY = m_pixelCropTexelPx > 0.0f ? m_pixelCropTexelPx : getScaleY();
+        gFui->m_pixelCropRootWidth = m_bounds.xMax - m_bounds.xMin;
+    }
     pushMatrix();
     pushColor();
     pushFilterFlags();
@@ -943,6 +956,11 @@ void fuiRenderNodeTimeline::render(fuiRect* bounds, fuiMatrix* matrix)
     popColor();
     popMatrix();
     gFui->m_bitmapSkin = previousBitmapSkin;
+    gFui->m_pixelCropEdgePx = previousCropEdge;
+    gFui->m_pixelCropOffsetPx = previousCropOffset;
+    gFui->m_pixelCropScaleX = previousCropScale;
+    gFui->m_pixelCropScaleY = previousCropScaleY;
+    gFui->m_pixelCropRootWidth = previousCropRoot;
 }
 
 void fuiRenderNodeTimeline::handleAddedToStage()

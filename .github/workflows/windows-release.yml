@@ -422,7 +422,18 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
+          if [[ "$RELEASE_TAG" == "v1.3.8" ]]; then
+            # This release intentionally ships full Windows/Linux packages only.
+            mapfile -d '' assets < <(find build/release-assets/windows build/release-assets/linux -type f \
+              \( -name 'LCEReborn-Live-Portable-*.zip' \
+              -o -name 'LCEReborn-Live-Installer-*.exe' \
+              -o -name 'LCEReborn-Live-Server-Windows-*.zip' \
+              -o -name 'LCEReborn-Live-Linux-*.AppImage' \
+              -o -name 'LCEReborn-Live-Linux-Portable-*.tar.gz' \
+              -o -name 'LCEReborn-Live-Server-Linux-*.tar.gz' \) -print0)
+          else
+            mapfile -d '' assets < <(find build/release-assets -type f -print0)
+          fi
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"

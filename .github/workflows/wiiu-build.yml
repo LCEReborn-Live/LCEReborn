@@ -61,6 +61,8 @@ jobs:
           python3 tools/tests/run_wiiu_dlc_test.py
           g++ -std=c++14 -I source tools/tests/http_response_test.cpp -o /tmp/lce-http-test
           /tmp/lce-http-test
+          g++ -std=c++14 -Wall -Wextra -Werror -I source tools/tests/rtc_stream_window_test.cpp -o /tmp/lce-rtc-window-test
+          /tmp/lce-rtc-window-test
 
       - name: Check Wii U random backend and TLS failure handling
         run: |

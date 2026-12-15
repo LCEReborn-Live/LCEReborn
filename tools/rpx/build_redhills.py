@@ -73,6 +73,8 @@ C_UNITS = {'vendor/dlmalloc.cpp'}
 EDG_RUNTIME = re.compile(r'^cafe/libsedg/')
 # Platform layers of other targets; the Wii U build compiles source/platform/wiiu only.
 OTHER_PLATFORMS = re.compile(r'^platform/(?!wiiu/)[^/]+/')
+# Native desktop Live uses Qt and libdatachannel; it is not a Cafe translation unit.
+DESKTOP_LIVE = 'live/pc/'
 # This parser has no platform dependencies and also serves the native Live client.
 SHARED_PLATFORM_UNITS = {'platform/pc/PcJson.cpp'}
 TARGET = ['-target', 'powerpc-eabi', '-mcpu=750', '-O2', '-ffunction-sections', '-fdata-sections',
@@ -366,7 +368,8 @@ def game_units(out):
     game, c_units, edg = [], [], []
     for src in sorted(SOURCE.rglob('*.cpp')):
         rel = src.relative_to(SOURCE).as_posix()
-        if rel in GCC_ONLY_UNITS or (OTHER_PLATFORMS.match(rel) and rel not in SHARED_PLATFORM_UNITS):
+        if (rel in GCC_ONLY_UNITS or rel.startswith(DESKTOP_LIVE)
+                or (OTHER_PLATFORMS.match(rel) and rel not in SHARED_PLATFORM_UNITS)):
             continue
         unit = (src, out / 'obj' / Path(rel).with_suffix('.o'))
         if rel in C_UNITS:

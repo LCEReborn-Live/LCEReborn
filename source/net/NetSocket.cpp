@@ -290,6 +290,11 @@ bool WaitFor(NativeSocket socket, bool write, int timeoutMs)
 
 int SendNative(NativeSocket socket, const void* data, int size)
 {
+#ifdef SO_NOSIGPIPE
+    const int noSigPipe = 1;
+    if (setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe)) != 0)
+        return -1;
+#endif
 #ifdef MSG_NOSIGNAL
     return send(socket, static_cast<const char*>(data), size, MSG_NOSIGNAL);
 #else

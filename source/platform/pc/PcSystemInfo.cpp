@@ -1,6 +1,7 @@
 #include "platform/pc/PcSystemInfo.hpp"
 
 #include <cstring>
+#include <cstdint>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -13,6 +14,10 @@
 #include <unistd.h>
 #include <cstdio>
 #include <fstream>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+#endif
 #if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
 #endif
@@ -76,6 +81,18 @@ bool PcMemoryUsage(unsigned long long* used, unsigned long long* total)
     return true;
 #elif LCE_PLATFORM_SWITCH
     return SwitchMemoryUsage(used, total);
+#elif defined(__APPLE__)
+    mach_task_basic_info_data_t info = {};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    uint64_t memory = 0;
+    size_t size = sizeof(memory);
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                  reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS
+        || sysctlbyname("hw.memsize", &memory, &size, nullptr, 0) != 0)
+        return false;
+    *used = info.resident_size;
+    *total = memory;
+    return true;
 #else
     const long pageSize = sysconf(_SC_PAGESIZE);
     const long pages = sysconf(_SC_PHYS_PAGES);
@@ -100,6 +117,15 @@ std::string PcCpuName()
 {
 #if LCE_PLATFORM_SWITCH
     return "Nintendo Switch (ARM64)";
+#elif defined(__APPLE__)
+    char brand[256] = {};
+    size_t size = sizeof(brand);
+    if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0)
+    {
+        brand[sizeof(brand) - 1] = '\0';
+        return TrimSpaces(brand);
+    }
+    return std::string();
 #else
 #if defined(_WIN32) || defined(__x86_64__) || defined(__i386__)
     std::string brand = CpuBrand();

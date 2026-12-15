@@ -22,6 +22,9 @@
 #include <signal.h>
 #include <cstring>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 #endif
 
 namespace fs = std::filesystem;
@@ -258,6 +261,10 @@ long CurrentThreadId()
 {
 #if defined(__linux__)
     return static_cast<long>(gettid());
+#elif defined(__APPLE__)
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<long>(id);
 #else
     return 0;
 #endif
@@ -273,6 +280,32 @@ std::string CurrentThreadName()
 
 void AppendThreads(std::string& out, long failingThread)
 {
+#ifdef __APPLE__
+    thread_act_array_t threads = nullptr;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS)
+    {
+        out += "The thread list could not be read.\n";
+        return;
+    }
+    for (mach_msg_type_number_t index = 0; index < count; ++index)
+    {
+        thread_identifier_info_data_t info = {};
+        mach_msg_type_number_t size = THREAD_IDENTIFIER_INFO_COUNT;
+        if (thread_info(threads[index], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&info), &size) == KERN_SUCCESS)
+        {
+            char name[64] = {};
+            const pthread_t thread = pthread_from_mach_thread_np(threads[index]);
+            if (thread) pthread_getname_np(thread, name, sizeof(name));
+            out += Format("%llu  %s%s\n", static_cast<unsigned long long>(info.thread_id),
+                          name[0] ? name : "(unnamed)",
+                          static_cast<long>(info.thread_id) == failingThread ? "  <- failed here" : "");
+        }
+        mach_port_deallocate(mach_task_self(), threads[index]);
+    }
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_t));
+    out += Format("%u threads.\n", count);
+#else
     std::error_code error;
     fs::directory_iterator tasks("/proc/self/task", error);
     if (error)
@@ -290,6 +323,7 @@ void AppendThreads(std::string& out, long failingThread)
         ++count;
     }
     out += Format("%d threads.\n", count);
+#endif
 }
 #endif
 

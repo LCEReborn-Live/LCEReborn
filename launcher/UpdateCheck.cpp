@@ -79,6 +79,12 @@ NewerRelease FindNewerRelease(const QJsonArray& releases, const QString& tag, co
 #endif
         if (matchingArchitecture && name.startsWith("LCEReborn-Live-Linux-")
             && name.endsWith(".AppImage", Qt::CaseInsensitive))
+#elif defined(Q_OS_MACOS)
+#if defined(Q_PROCESSOR_ARM_64)
+        if (name.startsWith("LCEReborn-Live-macOS-ARM64") && name.endsWith(".zip", Qt::CaseInsensitive))
+#else
+        if (name.startsWith("LCEReborn-Live-macOS-x86_64") && name.endsWith(".zip", Qt::CaseInsensitive))
+#endif
 #else
         if (name.startsWith("LCEReborn-Live-Installer-") && name.endsWith(".exe", Qt::CaseInsensitive))
 #endif

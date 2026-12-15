@@ -10,6 +10,9 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QString>
+#ifdef Q_OS_MACOS
+#include <CoreServices/CoreServices.h>
+#endif
 
 namespace LiveJoin
 {
@@ -37,6 +40,14 @@ inline bool RegisterBrowserHandler()
     settings.setValue("shell/open/command/Default", "\"" + executable + "\" --live-join \"%1\"");
     settings.sync();
     return settings.status() == QSettings::NoError;
+#elif defined(Q_OS_MACOS)
+    const QByteArray bundle = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../..").toUtf8();
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault,
+        reinterpret_cast<const UInt8*>(bundle.constData()), bundle.size(), true);
+    if (!url) return false;
+    const OSStatus result = LSRegisterURL(url, true);
+    CFRelease(url);
+    return result == noErr;
 #elif defined(Q_OS_LINUX)
     QString executable = qEnvironmentVariable("APPIMAGE");
     if (executable.isEmpty())

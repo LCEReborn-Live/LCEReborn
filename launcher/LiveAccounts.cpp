@@ -10,6 +10,10 @@
 #include <QSettings>
 #include <QTimer>
 #include <QUrl>
+#ifdef Q_OS_MACOS
+#include "MacKeychain.hpp"
+#include <QUuid>
+#endif
 #ifdef Q_OS_LINUX
 #include <QProcess>
 #include <QUuid>
@@ -20,7 +24,12 @@
 #endif
 
 namespace {
-#ifdef Q_OS_LINUX
+#ifdef Q_OS_MACOS
+bool Keyring(const QString& operation, const QString& key, QByteArray& token)
+{
+    return MacKeychain(operation, key, token);
+}
+#elif defined(Q_OS_LINUX)
 bool Keyring(const QString& operation, const QString& key, QByteArray& token)
 {
     QProcess tool;
@@ -78,7 +87,7 @@ LiveAccounts::LiveAccounts(const QString& path, QObject* parent)
         LiveAccountRecord record;
         record.id = id;
         record.name = settings.value(id + "/name").toString();
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
         const QString key = settings.value(id + "/keyring").toString();
         QByteArray token;
         if (!key.isEmpty() && Keyring("lookup", key, token))
@@ -105,7 +114,7 @@ bool LiveAccounts::Save()
     QSettings settings(mPath, QSettings::IniFormat);
     for (auto& record : mRecords) {
         settings.setValue(record.id + "/name", record.name);
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
         if (record.token.isEmpty() || record.persisted) continue;
         const QString field = record.id + "/keyring";
         const QString key = settings.value(field, QUuid::createUuid().toString(QUuid::WithoutBraces)).toString();
@@ -222,7 +231,7 @@ void LiveAccounts::SignOut(const QString& id)
 void LiveAccounts::Expire(const QString& id)
 {
     if (!Find(id)) return;
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
     QSettings settings(mPath, QSettings::IniFormat);
     const QString field = id + "/keyring";
     const QString key = settings.value(field).toString();

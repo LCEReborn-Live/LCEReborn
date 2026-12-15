@@ -56,10 +56,17 @@ else()
   target_compile_options(lce_common INTERFACE -fno-exceptions -frtti -fsigned-char)
 endif()
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   target_compile_options(lce_common INTERFACE -Wno-c++11-narrowing)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_compile_options(lce_common INTERFACE -Wno-narrowing)
+endif()
+
+# Boost 1.53 predates libc++ removing these C++17 compatibility types.
+if(APPLE)
+  target_compile_definitions(lce_common INTERFACE
+    _LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR
+    _LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION)
 endif()
 
 # SDL3, for the window, input and audio of the PC layer.
@@ -282,6 +289,9 @@ function(lce_add_program target main)
   elseif(NOT NINTENDO_SWITCH)
     find_package(Threads REQUIRED)
     target_link_libraries(${target} PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    if(APPLE)
+      target_link_libraries(${target} PRIVATE "-framework CoreFoundation")
+    endif()
     # Function names in crash report stacks.
     set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
   endif()
@@ -298,6 +308,15 @@ if(WIN32)
 endif()
 
 lce_add_program(LCEReborn Main.cpp)
+if(APPLE)
+  # The SDL game is a child executable, so it also needs its own TCC usage metadata.
+  target_link_options(LCEReborn PRIVATE
+    "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_SOURCE_DIR}/resources/pc/MacGameInfo.plist")
+  set_property(TARGET LCEReborn APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_SOURCE_DIR}/resources/pc/MacGameInfo.plist")
+  set_target_properties(LCEReborn PROPERTIES BUILD_WITH_INSTALL_RPATH FALSE
+    INSTALL_RPATH "@executable_path/../Frameworks")
+endif()
 if(NINTENDO_SWITCH)
   set(LCE_SWITCH_ASSETS_DIR "" CACHE PATH "Prepared base game and Update 688 assets for the full Switch NRO")
   include(tools/build/switch-romfs.cmake)

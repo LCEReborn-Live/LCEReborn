@@ -11,6 +11,7 @@
 
 #include "BuildVersion.hpp"
 #include "LauncherPaths.hpp"
+#include "LauncherApplication.hpp"
 #include "LiveJoin.hpp"
 #include "MainWindow.hpp"
 #include "Profiles.hpp"
@@ -23,7 +24,7 @@
 
 int main(int argc, char** argv)
 {
-    QApplication application(argc, argv);
+    LauncherApplication application(argc, argv);
     QApplication::setApplicationName("LCEReborn Launcher");
     QApplication::setApplicationVersion(BuildVersion());
     QApplication::setWindowIcon(QIcon(":/launcher/icon.png"));
@@ -122,6 +123,14 @@ int main(int argc, char** argv)
         QMessageBox::warning(nullptr, "LCEReborn Launcher", error);
 
     MainWindow window(store);
+    application.openWorld = [&window](qint64 owner) {
+        QTimer::singleShot(0, &window, [&window, owner] {
+            window.showNormal(); window.raise(); window.activateWindow();
+            window.JoinLiveWorld(owner);
+        });
+    };
+    if (application.pendingWorld > 0)
+        QTimer::singleShot(0, &window, [&application] { application.openWorld(application.pendingWorld); });
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&] {
         while (QLocalSocket* socket = server.nextPendingConnection())
         {
@@ -150,5 +159,7 @@ int main(int argc, char** argv)
     if (!joinLink.isEmpty()) QTimer::singleShot(0, &window, [&window, joinLink] {
         window.JoinLiveWorld(LiveJoin::OwnerIdFromUrl(joinLink));
     });
-    return application.exec();
+    const int result = application.exec();
+    application.openWorld = {};
+    return result;
 }

@@ -87,6 +87,15 @@ public:
                 mSocket = socket(AF_UNIX, SOCK_STREAM, 0);
                 if (mSocket < 0)
                     return false;
+#ifdef SO_NOSIGPIPE
+                const int noSigPipe = 1;
+                if (setsockopt(mSocket, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe)) != 0)
+                {
+                    close(mSocket);
+                    mSocket = -1;
+                    continue;
+                }
+#endif
                 if (connect(mSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0)
                     return true;
                 close(mSocket);
@@ -126,7 +135,12 @@ public:
         size_t sent = 0;
         while (sent < message.size())
         {
-            const ssize_t result = send(mSocket, message.data() + sent, message.size() - sent, MSG_NOSIGNAL);
+#ifdef MSG_NOSIGNAL
+            const int flags = MSG_NOSIGNAL;
+#else
+            const int flags = 0;
+#endif
+            const ssize_t result = send(mSocket, message.data() + sent, message.size() - sent, flags);
             if (result <= 0)
                 return false;
             sent += static_cast<size_t>(result);

@@ -11,6 +11,10 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <cstdio>
+#ifdef Q_OS_MACOS
+#include "../../launcher/MacKeychain.hpp"
+#include <QUuid>
+#endif
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <wincrypt.h>
@@ -63,12 +67,21 @@ int main(int argc, char** argv)
             LocalFree(out.pbData);
         }
 #endif
+#ifdef Q_OS_MACOS
+        for (const QString& id : {QString("42"), QString("43")}) {
+            const QString key = "test-profile-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            QByteArray token = ("private-session-" + id).toUtf8();
+            CHECK(MacKeychain("store", key, token));
+            settings.setValue(id + "/keyring", key);
+        }
+        protectedSessions = true;
+#endif
         settings.sync();
     }
     LiveAccounts accounts(accountsFile);
     CHECK(accounts.Records().size() == 2);
     CHECK(!accounts.Find("42")->ready); // Restored secrets must be verified by the service.
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (protectedSessions) {
     CHECK(accounts.Find("42")->token == "private-session-42");
     CHECK(accounts.Find("43")->token == "private-session-43");
@@ -81,6 +94,7 @@ int main(int argc, char** argv)
     CHECK(accounts.Find("43")->token == "private-session-43");
     LiveAccounts afterExpiry(accountsFile);
     CHECK(afterExpiry.Find("42")->token.isEmpty() && afterExpiry.Find("43")->token == "private-session-43");
+    accounts.Expire("43");
     }
 #endif
     QFile json(file); CHECK(json.open(QIODevice::ReadOnly)); CHECK(!json.readAll().contains("session"));

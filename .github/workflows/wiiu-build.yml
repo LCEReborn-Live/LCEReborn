@@ -3,11 +3,18 @@ name: Wii U build
 on:
   workflow_dispatch:
     inputs:
+      source_ref:
+        description: Source branch, tag or commit to build (defaults to release tag or selected workflow ref)
+        type: string
       release_tag:
         description: Existing release tag to receive the experimental Wii U builds (optional)
         type: string
   workflow_call:
     inputs:
+      source_ref:
+        description: Source branch, tag or commit to build
+        required: false
+        type: string
       release_tag:
         description: Published release tag to receive the Wii U builds
         required: true
@@ -17,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: wiiu-build
+  group: wiiu-build-${{ inputs.source_ref || inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -28,9 +35,16 @@ jobs:
       - name: Check out source and FFL
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
+          ref: ${{ inputs.source_ref || (inputs.release_tag && format('refs/tags/{0}', inputs.release_tag)) || github.ref }}
           submodules: recursive
           persist-credentials: false
+
+      - name: Record source revision
+        run: |
+          mkdir -p build
+          git rev-parse HEAD > build/source-revision.txt
+          printf '### Wii U source\n\n' >> "$GITHUB_STEP_SUMMARY"
+          git log -1 --format='%H %s' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Make room for the cross-compiler
         run: |
@@ -98,6 +112,7 @@ jobs:
           path: |
             build/Minecraft.Client.rpx
             build/Minecraft.Client.map
+            build/source-revision.txt
             build/BearSSL-LICENSE.txt
             build/libmocha-LICENSE.txt
 
@@ -125,6 +140,7 @@ jobs:
           if-no-files-found: error
           path: |
             build/LCEReborn-complete.wuhb
+            build/source-revision.txt
             build/BearSSL-LICENSE.txt
             build/libmocha-LICENSE.txt
 
@@ -180,7 +196,7 @@ jobs:
           old = json.loads(Path('release.json').read_text(encoding='utf-8'))['body'] or ''
           old = re.sub(re.escape(start) + r'.*?' + re.escape(end), '', old, flags=re.S).rstrip()
           repo = os.environ['GH_REPO']
-          revision = os.environ['GITHUB_SHA']
+          revision = Path('wiiu-rpx/source-revision.txt').read_text(encoding='utf-8').strip()
           tag = os.environ['RELEASE_TAG']
           notes = f'''{start}
           ## Wii U console build (Beta)

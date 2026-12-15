@@ -64,6 +64,7 @@ jobs:
           path: |
             build/macos-package/*.zip
             build/macos-package/*.sha256
+            build/macos-package/build-info.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()

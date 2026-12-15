@@ -112,6 +112,14 @@ def main():
     run("codesign", "--verify", "--deep", "--strict", app)
     # Exercise the deployed dependency graph, not the binaries in the build tree.
     run(executable_dir / "LCEReborn", "--help")
+    provenance = {
+        "commit": run("git", "-C", ROOT, "rev-parse", "HEAD"),
+        "architecture": args.arch,
+        "signing": "ad-hoc",
+        "notarized": False,
+        "native_live": True,
+    }
+    (args.output / "build-info.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     suffix = "ARM64" if args.arch == "arm64" else "x86_64"
     archive = args.output.resolve() / ("LCEReborn-Live-macOS-" + suffix + ".zip")
     run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)

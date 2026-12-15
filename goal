@@ -1,0 +1,40 @@
+# Native macOS port — active work
+
+- Branch: feat/macos-native
+- Base: origin/release/v1.3.9, d957ea84
+- Worktree: C:/Users/hetem/AppData/Local/Temp/opencode/LCEReborn-macos-native
+- Original main worktree and output/ preserved.
+- Target: native Intel x86_64 and Apple Silicon arm64 packages, no Node runtime, Windows/Linux feature parity.
+- Preliminary AppleClang, Discord SIGPIPE, system information and OpenGL context changes transferred after diff review. Not compiled on macOS yet.
+- External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
+
+## Remaining
+
+- Keychain persistence, launch URL events, microphone permission and bundle metadata.
+- Native Live dependency deployment and architecture-specific standalone .app packaging.
+- macOS update installation/recovery and matching release asset selection.
+- Build workflow for both architectures and meaningful integration/package checks.
+- Actual macOS compilation, packaged launch, rendering/shaders, input/audio/voice, account and cross-platform network verification on both architectures.
+- Final diff review, logical commits and verified artifacts.
+
+## Implementation progress (not macOS-verified)
+
+- Native Security.framework Keychain store/lookup/update/delete integrated into LiveAccounts; dedicated native test added.
+- QFileOpenEvent invitation handling and Launch Services registration added; bundle URL metadata supplied.
+- Launcher and child game microphone usage metadata added. SDL microphone permission behavior still needs real-device verification.
+- AppleClang compatibility and SIGPIPE handling added, including shared game sockets.
+- Native package script and dual-architecture Actions workflow added. Packager audits Mach-O architectures, external dependencies, rpaths and legacy runtime absence; uses ad-hoc signing only.
+- macOS architecture-specific update asset selection added; full installation/recovery still outstanding.
+- Confirmed graphics parity blocker: ShaderProgramSet.cpp loads compute shaders with GLSL >=430, unavailable in system macOS OpenGL 4.1.
+- Build instructions and explicit verification limitations recorded in docs/macos-building.md.
+- Added macOS preferred-language lookup and Mach thread enumeration for crash reports.
+- Added queued/active URL-event test and extended profile persistence test for actual Keychain restoration/expiry.
+- Local checks: six Python package-audit tests passed; both property lists parsed; git diff --check passed. These are not macOS runtime validation.
+- User intends to authorize GitHub CLI. Last auth check still reported no logged-in hosts. Wait for user confirmation while doing independent work; do not scrape credentials.
+- User explicitly approved Sparkle. Added pinned 2.11.0 native updater integration; requires publisher public key and architecture-specific HTTPS appcast. No private key generated or read. End-to-end update/recovery remains unverified.
+- Commits: 64996ca1 platform/Keychain/URL support; 52d41a60 Sparkle integration. No push or release publication performed yet.
+- Next: authorize gh, commit packaging/workflow, push feat/macos-native to trigger macOS matrix, inspect actual build failures. Configure signed appcast/public key for end-to-end updater checks. Graphic compute parity remains a separate unresolved implementation requirement.
+
+## Rules
+
+Use existing native release implementation. No Node fallback, stubs, disabled features, weakened tests or invented results. Preserve user changes. Keep changes minimal and consistent with project. Continue through remaining work; a commit or successful test is not completion. Record blockers precisely. No release publication, force push or destructive operations. No subagents without permission. Unverified items remain unfinished.

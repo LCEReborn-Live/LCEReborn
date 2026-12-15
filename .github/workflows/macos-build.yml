@@ -1,0 +1,74 @@
+name: Native macOS client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/macos-native]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare dependencies
+        run: |
+          python -m pip install cmake ninja
+          python tools/build/deps.py build/deps
+          python tools/build/layout.py build/deps build/third_party
+          python tools/build/qt.py
+          python tools/bundled_assets.py
+          python -m unittest discover -s tools/tests -p test_macos_package.py
+      - name: Configure and build native client
+        env:
+          MACOS_FEED: ${{ matrix.arch == 'arm64' && vars.MACOS_ARM64_UPDATE_FEED || vars.MACOS_X64_UPDATE_FEED }}
+          MACOS_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
+        run: |
+          cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DLCE_MACOS_UPDATE_FEED="$MACOS_FEED" -DLCE_MACOS_UPDATE_PUBLIC_KEY="$MACOS_PUBLIC_KEY" \
+            -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON \
+            -DLCE_BUILD_GAME_DOWNLOAD_TESTS=ON -DLCE_BUILD_PROFILE_TESTS=ON
+          cmake --build build/macos --parallel 3
+      - name: Native integration checks
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          build/macos/launcher/LCERebornNativeLiveTest
+          build/macos/LCERebornLiveJoinUrlTest
+          build/macos/LCERebornProfileAccountsTest
+          build/macos/launcher/LCERebornMacKeychainTest
+          build/macos/launcher/LCERebornMacOpenUrlTest
+          python tools/tests/native_game_download_test.py build/macos/LCERebornGameFilesTest
+      - name: Package standalone application
+        run: python tools/package_macos.py --build build/macos --output build/macos-package --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LCEReborn-macOS-${{ matrix.arch }}
+          path: |
+            build/macos-package/*.zip
+            build/macos-package/*.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macOS-build-logs-${{ matrix.arch }}
+          path: |
+            build/macos/CMakeFiles/CMakeConfigureLog.yaml
+            build/macos/CMakeCache.txt

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Deploy the native macOS client; run on the target architecture after building."""
+import argparse
+import hashlib
+import json
+import platform
+import shutil
+import subprocess
+from pathlib import Path
+
+from bundled_assets import verify
+from package_pc import component_text, game_components
+
+ROOT = Path(__file__).resolve().parents[1]
+MACH_MAGICS = (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",
+               b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca")
+
+
+def run(*args):
+    return subprocess.check_output([str(arg) for arg in args], text=True).strip()
+
+
+def binaries(app):
+    for path in app.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            with path.open("rb") as handle:
+                if handle.read(4) in MACH_MAGICS:
+                    yield path
+
+
+def audit(app, arch):
+    """Reject foreign architectures, legacy runtime and non-relocatable dependencies."""
+    for path in app.rglob("*"):
+        if path.name in ("node", "node.exe", "npm", "node_modules", "game-session.js"):
+            raise RuntimeError("Legacy runtime in native package: " + str(path))
+        if path.is_symlink() and not path.resolve().is_relative_to(app.resolve()):
+            raise RuntimeError("Bundle symlink escapes package: " + str(path))
+    found = list(binaries(app))
+    if not found:
+        raise RuntimeError("No Mach-O binaries in package")
+    for binary in found:
+        if arch not in run("lipo", "-archs", binary).split():
+            raise RuntimeError("Wrong architecture: " + str(binary))
+        for line in run("otool", "-L", binary).splitlines()[1:]:
+            dependency = line.strip().split(" (", 1)[0]
+            if not dependency.startswith(("@rpath/", "@loader_path/", "@executable_path/",
+                                          "/System/Library/", "/usr/lib/")):
+                raise RuntimeError("External dependency in %s: %s" % (binary, dependency))
+            if dependency.startswith("@rpath/"):
+                relative = dependency.removeprefix("@rpath/")
+                if not (app / "Contents/Frameworks" / relative).exists():
+                    raise RuntimeError("Missing bundled dependency: " + dependency)
+        lines = run("otool", "-l", binary).splitlines()
+        for index, line in enumerate(lines):
+            if line.strip() == "cmd LC_RPATH":
+                value = lines[index + 2].strip().split(" (", 1)[0].removeprefix("path ")
+                if not value.startswith(("@loader_path", "@executable_path")):
+                    raise RuntimeError("Non-relocatable rpath in %s: %s" % (binary, value))
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, default=ROOT / "build/macos")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--arch", choices=("x86_64", "arm64"), required=True)
+    args = parser.parse_args()
+    if platform.system() != "Darwin" or platform.machine() != args.arch:
+        parser.error("Package on a native macOS host of the requested architecture")
+    build = args.build.resolve()
+    cache = (build / "CMakeCache.txt").read_text()
+    if "LCE_BUILD_NATIVE_LIVE:BOOL=ON" not in cache:
+        raise RuntimeError("Native Live must be enabled")
+    args.output.mkdir(parents=True, exist_ok=True)
+    app = args.output.resolve() / "LCEReborn Live.app"
+    if app.exists():
+        raise RuntimeError("Output app already exists; choose a fresh output directory")
+    shutil.copytree(build / "LCERebornLauncher.app", app, symlinks=True)
+    executable_dir = app / "Contents/MacOS"
+    shutil.copy2(build / "LCEReborn", executable_dir / "LCEReborn")
+    for source, relative in verify(ROOT / "assets"):
+        destination = executable_dir / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+    if (ROOT / "packs").is_dir():
+        shutil.copytree(ROOT / "packs", executable_dir / "packs")
+    shutil.copy2(ROOT / "LICENSE", app / "Contents/Resources/LICENSE.txt")
+    notices = app / "Contents/Resources/licenses"
+    shutil.copytree(ROOT / "tools/package/p2p", notices / "network")
+    shutil.copytree(ROOT / "tools/package/licenses", notices / "common")
+    (notices / "game-notices.txt").write_text(
+        "\n".join(component_text(component) for component in game_components(str(build))), encoding="utf-8")
+    for dependency, license_name in (("sdl3", "LICENSE.txt"), ("opus", "COPYING"), ("rnnoise", "COPYING")):
+        shutil.copy2(build / "_deps" / (dependency + "-src") / license_name, notices / (dependency + ".txt"))
+    pins = json.loads((ROOT / "tools/build/qt.json").read_text())
+    qt = ROOT / "build/qt" / pins["version"] / pins["hosts"]["darwin"]["folder"]
+    shutil.copytree(qt / "licenses", notices / "Qt")
+    shutil.copy2(build / "_deps/live_sparkle-src/LICENSE", notices / "Sparkle-LICENSE.txt")
+    run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2",
+        "-executable=" + str(executable_dir / "LCEReborn"))
+    # Deployment must remove build-only search paths before signing.
+    for binary in binaries(app):
+        lines = run("otool", "-l", binary).splitlines()
+        for index, line in enumerate(lines):
+            if line.strip() == "cmd LC_RPATH":
+                value = lines[index + 2].strip().split(" (", 1)[0].removeprefix("path ")
+                if not value.startswith(("@loader_path", "@executable_path")):
+                    run("install_name_tool", "-delete_rpath", value, binary)
+    for binary in audit(app, args.arch):
+        run("codesign", "--force", "--sign", "-", binary)
+    run("codesign", "--force", "--deep", "--sign", "-", app)
+    run("codesign", "--verify", "--deep", "--strict", app)
+    # Exercise the deployed dependency graph, not the binaries in the build tree.
+    run(executable_dir / "LCEReborn", "--help")
+    suffix = "ARM64" if args.arch == "arm64" else "x86_64"
+    archive = args.output.resolve() / ("LCEReborn-Live-macOS-" + suffix + ".zip")
+    run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
+    with archive.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    archive.with_suffix(".zip.sha256").write_text(digest + "  " + archive.name + "\n")
+    print(archive)
+
+
+if __name__ == "__main__":
+    main()

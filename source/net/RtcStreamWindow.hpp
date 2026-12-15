@@ -22,7 +22,7 @@ public:
 
     size_t SendBudget() const
     {
-        return m_localFin ? 0 : (m_sendCredit < Chunk ? m_sendCredit : Chunk);
+        return m_localFin ? 0 : (m_sendCredit < Chunk ? m_sendCredit : static_cast<size_t>(Chunk));
     }
 
     bool Sent(size_t bytes)

@@ -1,4 +1,7 @@
 #include "MainWindow.hpp"
+#ifdef Q_OS_MACOS
+#include "MacUpdater.hpp"
+#endif
 
 #include "LiveCosmeticPack.hpp"
 
@@ -332,6 +335,9 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     });
     connect(update, &GameButton::clicked, this, &MainWindow::DownloadLauncherUpdate);
     connect(profiles, &ProfilesTab::ReimportRequested, this, [this] {
+#ifdef Q_OS_MACOS
+        if (MacUpdateInProgress()) return;
+#endif
 #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
         if (mPartialUpdateBusy)
             return;
@@ -423,6 +429,15 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
 
 void MainWindow::DownloadLauncherUpdate()
 {
+#ifdef Q_OS_MACOS
+    if (mGameLaunchPending || mRunner->IsRunning() || mSetup->IsBusy())
+    {
+        QMessageBox::information(this, "Update LCEReborn Live", "Close the game or finish setup before updating.");
+        return;
+    }
+    const QString error = MacCheckForUpdates();
+    if (!error.isEmpty()) QMessageBox::warning(this, "Update LCEReborn Live", error);
+#endif
 #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (mUpdateName.isEmpty() || mPartialUpdateBusy)
         return;
@@ -1308,6 +1323,13 @@ void MainWindow::Play()
 
 void MainWindow::StartGame()
 {
+#ifdef Q_OS_MACOS
+    if (MacUpdateInProgress())
+    {
+        QMessageBox::information(this, "LCEReborn Live", "Finish or cancel the launcher update before starting the game.");
+        return;
+    }
+#endif
     const QString problem = GameRunner::CheckGameReady();
     if (!problem.isEmpty())
     {

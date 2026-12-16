@@ -55,6 +55,23 @@ class MacPackageTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Missing bundled dependency"):
             self.audit(dependency="@rpath/libmissing.dylib")
 
+    def test_relocate_absolute_framework_install_name(self):
+        framework = self.app / "Contents/Frameworks/QtCore.framework/Versions/A/QtCore"
+        relative = "@rpath/QtCore.framework/Versions/A/QtCore"
+
+        def run(command, *args):
+            if command != "otool":
+                return ""
+            kind = "LC_ID_DYLIB" if args[1] == framework else "LC_LOAD_DYLIB"
+            return f"Load command 0\n          cmd {kind}\n      cmdsize 96\n         name {framework} (offset 24)"
+
+        with patch.object(package_macos, "binaries", return_value=[framework, self.binary]), \
+             patch.object(package_macos, "run", side_effect=run) as calls:
+            package_macos.relocate(self.app)
+
+        calls.assert_any_call("install_name_tool", "-id", relative, framework)
+        calls.assert_any_call("install_name_tool", "-change", str(framework), relative, self.binary)
+
 
 if __name__ == "__main__":
     unittest.main()

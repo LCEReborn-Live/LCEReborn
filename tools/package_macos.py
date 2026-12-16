@@ -30,6 +30,27 @@ def binaries(app):
                     yield path
 
 
+def relocate(app):
+    frameworks = app / "Contents/Frameworks"
+    for binary in binaries(app):
+        commands = run("otool", "-l", binary).splitlines()
+        for index, line in enumerate(commands):
+            command = line.strip().removeprefix("cmd ")
+            if command == "LC_RPATH":
+                value = commands[index + 2].strip().split(" (", 1)[0].removeprefix("path ")
+                if not value.startswith(("@loader_path", "@executable_path")):
+                    run("install_name_tool", "-delete_rpath", value, binary)
+            elif command == "LC_ID_DYLIB" or command in (
+                "LC_LOAD_DYLIB", "LC_LOAD_WEAK_DYLIB", "LC_REEXPORT_DYLIB", "LC_LOAD_UPWARD_DYLIB"
+            ):
+                name = commands[index + 2].strip().split(" (", 1)[0].removeprefix("name ")
+                path = Path(name)
+                if path.is_absolute() and path.is_relative_to(frameworks) and path.is_file():
+                    relative = "@rpath/" + path.relative_to(frameworks).as_posix()
+                    args = ("-id", relative) if command == "LC_ID_DYLIB" else ("-change", name, relative)
+                    run("install_name_tool", *args, binary)
+
+
 def audit(app, arch):
     """Reject foreign architectures, legacy runtime and non-relocatable dependencies."""
     for path in app.rglob("*"):
@@ -126,14 +147,7 @@ def main():
     shutil.copy2(build / "_deps/live_sparkle-src/LICENSE", notices / "Sparkle-LICENSE.txt")
     run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2", "-no-codesign",
         "-executable=" + str(executable_dir / "LCEReborn"))
-    # Deployment must remove build-only search paths before signing.
-    for binary in binaries(app):
-        lines = run("otool", "-l", binary).splitlines()
-        for index, line in enumerate(lines):
-            if line.strip() == "cmd LC_RPATH":
-                value = lines[index + 2].strip().split(" (", 1)[0].removeprefix("path ")
-                if not value.startswith(("@loader_path", "@executable_path")):
-                    run("install_name_tool", "-delete_rpath", value, binary)
+    relocate(app)
     launcher = executable_dir / "LCERebornLauncher"
     # Signing the launcher also seals its application bundle. Sign dependencies
     # and helpers first; sign the launcher only through the outer bundle.

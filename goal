@@ -9,6 +9,8 @@
 - External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
 
 ## Remaining
+ - Run 49799878078 attempt 2: ARM64 compiled and passed integration tests. Package audit rejected QtNetwork's absolute install name inside the bundle. Normalize in-bundle framework IDs and references to `@rpath` before signing; retain the audit for external dependencies.
+ - Run 49799878078 (`f1d39861`): Intel compilation, native integration checks, standalone packaging, and upload all succeeded. Artifact `LCEReborn-macOS-x86_64`, ID 17003162162. ARM64 attempt 1 cancelled before runner acquisition; attempt 2 acquired a `macos-26` runner and started checkout. Full gameplay parity remains unverified.
  - Run 49796707186: Intel compilation/tests passed; packaging reached signing but tried the launcher before the unsigned `libdatachannel.0.dylib`. Sign child binaries before sealing the outer app. Switch ARM64 to the standard `macos-26` runner after repeated capacity cancellations on `macos-15`.
  - Run 49793373373: Intel passed compilation and native integration checks with ccache. Packaging reached codesign, which rejected UI data under `Contents/MacOS`. Move assets, resources and packs to `Contents/Resources` and sign once after deploying libraries and rewriting rpaths. ARM64 still did not acquire a hosted runner.
  - Run 49782078839: Intel compiled and passed native integration checks, then packaging failed because the macOS Qt SDK has no `licenses` directory. Package upstream license texts from the SHA-256-pinned Qt Base source archive. ARM64 was again cancelled before runner acquisition.

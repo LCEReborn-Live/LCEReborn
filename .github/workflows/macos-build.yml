@@ -30,19 +30,39 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: dependency-cache
         with:
           path: |
             build/deps
             build/qt/[0-9]*
           key: macos-deps-${{ matrix.arch }}-${{ hashFiles('tools/build/deps.json', 'tools/build/qt.json') }}
-      - name: Prepare dependencies
+      - name: Install build tools
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          PIP_DEFAULT_TIMEOUT: '30'
         run: |
           python -m pip install cmake ninja
           command -v ccache >/dev/null || brew install ccache
+      - name: Prepare source dependencies
+        timeout-minutes: 10
+        run: |
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
-          python tools/build/qt.py
+      - name: Install Qt
+        timeout-minutes: 15
+        run: python tools/build/qt.py
+      - uses: actions/cache/save@v4
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/deps
+            build/qt/[0-9]*
+          key: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+      - name: Verify assets and package audit
+        timeout-minutes: 5
+        run: |
           python tools/bundled_assets.py
           python -m unittest discover -s tools/tests -p test_macos_package.py
       - name: Identify compiler and SDK

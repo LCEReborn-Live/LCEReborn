@@ -84,8 +84,10 @@ def main():
         shutil.copy2(source, destination)
     if (ROOT / "packs").is_dir():
         shutil.copytree(ROOT / "packs", executable_dir / "packs")
-    shutil.copy2(ROOT / "LICENSE", app / "Contents/Resources/LICENSE.txt")
-    notices = app / "Contents/Resources/licenses"
+    resources = app / "Contents/Resources"
+    resources.mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "LICENSE", resources / "LICENSE.txt")
+    notices = resources / "licenses"
     shutil.copytree(ROOT / "tools/package/p2p", notices / "network")
     shutil.copytree(ROOT / "tools/package/licenses", notices / "common")
     (notices / "game-notices.txt").write_text(

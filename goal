@@ -9,6 +9,7 @@
 - External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
 
 ## Remaining
+ - Cancelled Intel log confirmed Homebrew was rebuilding ccache dependencies from source (CMake alone took 35 minutes; Z3 was still compiling at cancellation). Use the upstream macOS binary of ccache 4.14.4 with a verified SHA-256 and job-local installation instead.
  - Intel job 153299160199 spent over 105 minutes in the combined dependency preparation step without reaching compilation. Split the step into bounded tool, source dependency, Qt, and asset checks. Save prepared dependencies before compilation so a later build failure does not discard that cache.
  - Run 49762063226: GitHub cancelled ARM64 before execution because no hosted runner acquired the job. Intel remains active. GitHub rejects a single-job retry while the parent run is active (HTTP 403); retry ARM64 after it finishes.
  - Run 49755017270 passed libpng compilation; both architectures failed at `PcDiscord.cpp` with ambiguous `std::to_string` on Darwin's file clock representation. Select the `long long` overload explicitly. Cache pinned dependencies and compiled objects across retries, including failed builds, with compiler caches split by architecture and toolchain.

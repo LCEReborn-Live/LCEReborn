@@ -40,11 +40,19 @@ jobs:
       - name: Install build tools
         timeout-minutes: 10
         env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
           PIP_DEFAULT_TIMEOUT: '30'
         run: |
           python -m pip install cmake ninja
-          command -v ccache >/dev/null || brew install ccache
+          version=4.14.4
+          archive="ccache-$version-darwin.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            -o "$archive" "https://github.com/ccache/ccache/releases/download/v$version/$archive"
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $archive" | shasum -a 256 -c
+          tar -xzf "$archive"
+          "./ccache-$version-darwin/install.sh" --prefix="$RUNNER_TEMP/ccache"
+          "$RUNNER_TEMP/ccache/bin/ccache" --version
+          echo "$RUNNER_TEMP/ccache/bin" >> "$GITHUB_PATH"
       - name: Prepare source dependencies
         timeout-minutes: 10
         run: |

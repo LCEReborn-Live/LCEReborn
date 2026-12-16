@@ -33,6 +33,11 @@ endif()
 target_compile_features(lce_game_archive PRIVATE cxx_std_17)
 target_include_directories(lce_game_archive PRIVATE "${minizip}")
 target_link_libraries(lce_game_archive PRIVATE Qt6::Widgets lce_zlib)
+if(APPLE)
+  # Darwin's off_t is already 64-bit; it has no separate *64 stdio symbols.
+  target_compile_definitions(lce_game_archive PRIVATE
+    fopen64=fopen ftello64=ftello fseeko64=fseeko)
+endif()
 
 qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   BlockIcons.cpp

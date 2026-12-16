@@ -9,6 +9,7 @@
 - External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
 
 ## Remaining
+ - Run 49665753224 passed CMake generation on Intel, then failed compiling minizip ioapi.c: Darwin lacks fopen64/ftello64/fseeko64. Map those symbols to native 64-bit-offset stdio on Apple. ARM64 job was cancelled without executing steps.
  - Active target: obtain actual macOS builds within the user's eight-hour window. First ARM64 run failed during CMake generation: missing OBJCXX compile/archive rules. Enable OBJCXX in the root directory so all targets share its language rules.
 
 - Keychain persistence, launch URL events, microphone permission and bundle metadata.

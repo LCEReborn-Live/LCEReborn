@@ -270,6 +270,11 @@ list(TRANSFORM LCE_PNG_SOURCES PREPEND "${LCE_THIRD_PARTY}/libpng/")
 add_library(lce_png STATIC ${LCE_PNG_SOURCES} "${LCE_THIRD_PARTY}/libpng-wiiu/pngwrite.c")
 target_include_directories(lce_png PUBLIC "${LCE_THIRD_PARTY}/libpng-wiiu" "${LCE_THIRD_PARTY}/libpng")
 target_link_libraries(lce_png PUBLIC lce_zlib)
+if(APPLE)
+  # libpng 1.6.2 mistakes TARGET_OS_MAC for classic Mac OS. Its own
+  # pngpriv.h skips the obsolete fp.h when math.h is already included.
+  target_compile_options(lce_png PRIVATE -include math.h)
+endif()
 
 if(MSVC)
   target_compile_definitions(lce_zlib PRIVATE _CRT_SECURE_NO_WARNINGS)

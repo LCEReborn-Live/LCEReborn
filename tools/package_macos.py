@@ -134,8 +134,12 @@ def main():
                 value = lines[index + 2].strip().split(" (", 1)[0].removeprefix("path ")
                 if not value.startswith(("@loader_path", "@executable_path")):
                     run("install_name_tool", "-delete_rpath", value, binary)
+    launcher = executable_dir / "LCERebornLauncher"
+    # Signing the launcher also seals its application bundle. Sign dependencies
+    # and helpers first; sign the launcher only through the outer bundle.
     for binary in audit(app, args.arch):
-        run("codesign", "--force", "--sign", "-", binary)
+        if binary != launcher:
+            run("codesign", "--force", "--sign", "-", binary)
     run("codesign", "--force", "--deep", "--sign", "-", app)
     run("codesign", "--verify", "--deep", "--strict", app)
     # Exercise the deployed dependency graph, not the binaries in the build tree.

@@ -6,6 +6,8 @@ import json
 import platform
 import shutil
 import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
 
 from bundled_assets import verify
@@ -96,7 +98,31 @@ def main():
         shutil.copy2(build / "_deps" / (dependency + "-src") / license_name, notices / (dependency + ".txt"))
     pins = json.loads((ROOT / "tools/build/qt.json").read_text())
     qt = ROOT / "build/qt" / pins["version"] / pins["hosts"]["darwin"]["folder"]
-    shutil.copytree(qt / "licenses", notices / "Qt")
+    qt_notices = notices / "Qt"
+    qt_notices.mkdir()
+    version = pins["version"]
+    source_url = f"https://codeload.github.com/qt/qtbase/tar.gz/refs/tags/v{version}"
+    # The macOS Qt binary archive does not ship the upstream license directory.
+    with tempfile.TemporaryDirectory() as temporary:
+        source_archive = Path(temporary) / "qtbase.tar.gz"
+        run("curl", "--fail", "--location", "--retry", "2", "--max-time", "90",
+            "--output", source_archive, source_url)
+        with source_archive.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != pins["qtbase_source_sha256"]:
+                raise RuntimeError("Qt source archive SHA-256 mismatch")
+        with tarfile.open(source_archive, "r:gz") as archive:
+            prefix = f"qtbase-{version}/LICENSES/"
+            for member in archive:
+                name = member.name.removeprefix(prefix)
+                if member.isfile() and member.name.startswith(prefix) and "/" not in name and name.endswith(".txt"):
+                    with archive.extractfile(member) as license_file:
+                        (qt_notices / name).write_bytes(license_file.read())
+    for name in ("LGPL-3.0-only.txt", "GPL-3.0-only.txt"):
+        if not (qt_notices / name).is_file():
+            raise RuntimeError("Missing Qt license: " + name)
+    (qt_notices / "SOURCE.txt").write_text(f"Qt Base {version} (LGPL-3.0)\n{source_url}\n", encoding="utf-8")
+    for sbom in (qt / "sbom").glob("qtbase-*.spdx.json"):
+        shutil.copy2(sbom, qt_notices / sbom.name)
     shutil.copy2(build / "_deps/live_sparkle-src/LICENSE", notices / "Sparkle-LICENSE.txt")
     run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2",
         "-executable=" + str(executable_dir / "LCEReborn"))

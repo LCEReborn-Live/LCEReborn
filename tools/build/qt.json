@@ -1,5 +1,6 @@
 {
   "version": "6.12.0",
+  "qtbase_source_sha256": "dff6570582c272cbe744d2e460700318262af505460f4215276459970ae31b46",
   "aqtinstall": "git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7",
   "archives": [
     "qtbase"

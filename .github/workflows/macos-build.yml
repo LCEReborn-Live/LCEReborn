@@ -20,6 +20,9 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,25 +30,54 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/deps
+            build/qt/[0-9]*
+          key: macos-deps-${{ matrix.arch }}-${{ hashFiles('tools/build/deps.json', 'tools/build/qt.json') }}
       - name: Prepare dependencies
         run: |
           python -m pip install cmake ninja
+          command -v ccache >/dev/null || brew install ccache
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
           python tools/build/qt.py
           python tools/bundled_assets.py
           python -m unittest discover -s tools/tests -p test_macos_package.py
+      - name: Identify compiler and SDK
+        id: toolchain
+        run: |
+          fingerprint=$( { xcrun clang --version; xcrun --sdk macosx --show-sdk-build-version; ccache --version; } | shasum -a 256 | cut -d ' ' -f 1 )
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: compiler-cache
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: macos-ccache-v1-${{ matrix.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: macos-ccache-v1-${{ matrix.arch }}-${{ steps.toolchain.outputs.fingerprint }}-
       - name: Configure and build native client
+        id: compile
         env:
           MACOS_FEED: ${{ matrix.arch == 'arm64' && vars.MACOS_ARM64_UPDATE_FEED || vars.MACOS_X64_UPDATE_FEED }}
           MACOS_PUBLIC_KEY: ${{ vars.MACOS_UPDATE_PUBLIC_KEY }}
         run: |
           cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
             -DLCE_MACOS_UPDATE_FEED="$MACOS_FEED" -DLCE_MACOS_UPDATE_PUBLIC_KEY="$MACOS_PUBLIC_KEY" \
             -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON \
             -DLCE_BUILD_GAME_DOWNLOAD_TESTS=ON -DLCE_BUILD_PROFILE_TESTS=ON
           cmake --build build/macos --parallel 3
+      - name: Report compiler cache statistics
+        if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') }}
+        run: ccache --show-stats
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') }}
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
       - name: Native integration checks
         env:
           QT_QPA_PLATFORM: offscreen

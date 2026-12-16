@@ -370,7 +370,7 @@ static std::string PlayerHeadUrl(int player)
         const auto modified = std::filesystem::last_write_time(skin, error);
         if (!error)
             return "https://api.lcereborn.xyz/v1/users/" + profile->accountId + "/head?v=" +
-                   std::to_string(modified.time_since_epoch().count());
+                   std::to_string(static_cast<long long>(modified.time_since_epoch().count()));
     }
     static const char colors[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     std::array<uint32_t, 192> pixels;

@@ -9,6 +9,7 @@
 - External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
 
 ## Remaining
+ - Run 49793373373: Intel passed compilation and native integration checks with ccache. Packaging reached codesign, which rejected UI data under `Contents/MacOS`. Move assets, resources and packs to `Contents/Resources` and sign once after deploying libraries and rewriting rpaths. ARM64 still did not acquire a hosted runner.
  - Run 49782078839: Intel compiled and passed native integration checks, then packaging failed because the macOS Qt SDK has no `licenses` directory. Package upstream license texts from the SHA-256-pinned Qt Base source archive. ARM64 was again cancelled before runner acquisition.
  - Cancelled Intel log confirmed Homebrew was rebuilding ccache dependencies from source (CMake alone took 35 minutes; Z3 was still compiling at cancellation). Use the upstream macOS binary of ccache 4.14.4 with a verified SHA-256 and job-local installation instead.
  - Intel job 153299160199 spent over 105 minutes in the combined dependency preparation step without reaching compilation. Split the step into bounded tool, source dependency, Qt, and asset checks. Save prepared dependencies before compilation so a later build failure does not discard that cache.

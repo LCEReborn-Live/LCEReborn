@@ -219,8 +219,13 @@ if(NOT LCE_BUILD_NATIVE_LIVE)
   add_custom_command(TARGET LCERebornLauncher POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/live" "$<TARGET_FILE_DIR:LCERebornLauncher>/live")
 endif()
+if(APPLE)
+  set(launcher_resources_dir "$<TARGET_BUNDLE_CONTENT_DIR:LCERebornLauncher>/Resources")
+else()
+  set(launcher_resources_dir "$<TARGET_FILE_DIR:LCERebornLauncher>")
+endif()
 add_custom_command(TARGET LCERebornLauncher POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/resources/pc" "$<TARGET_FILE_DIR:LCERebornLauncher>/resources")
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/resources/pc" "${launcher_resources_dir}/resources")
 
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(LCERebornLauncher PRIVATE PartialUpdate.cpp PartialUpdateDownload.cpp)

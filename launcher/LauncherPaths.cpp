@@ -15,7 +15,11 @@ namespace LauncherPaths
 {
 QString InstallDir()
 {
+#ifdef Q_OS_MACOS
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../Resources");
+#else
     return QDir(QCoreApplication::applicationDirPath()).absolutePath();
+#endif
 }
 
 QString DataDir()
@@ -45,6 +49,8 @@ QString GameExecutable()
 {
 #if defined(Q_OS_WIN)
     return InstallDir() + "/LCEReborn.exe";
+#elif defined(Q_OS_MACOS)
+    return QCoreApplication::applicationDirPath() + "/LCEReborn";
 #else
     return InstallDir() + "/LCEReborn";
 #endif

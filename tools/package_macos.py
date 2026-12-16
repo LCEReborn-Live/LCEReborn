@@ -79,14 +79,14 @@ def main():
         raise RuntimeError("Output app already exists; choose a fresh output directory")
     shutil.copytree(build / "LCERebornLauncher.app", app, symlinks=True)
     executable_dir = app / "Contents/MacOS"
+    resources = app / "Contents/Resources"
     shutil.copy2(build / "LCEReborn", executable_dir / "LCEReborn")
     for source, relative in verify(ROOT / "assets"):
-        destination = executable_dir / relative
+        destination = resources / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
     if (ROOT / "packs").is_dir():
-        shutil.copytree(ROOT / "packs", executable_dir / "packs")
-    resources = app / "Contents/Resources"
+        shutil.copytree(ROOT / "packs", resources / "packs")
     resources.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE.txt")
     notices = resources / "licenses"
@@ -124,7 +124,7 @@ def main():
     for sbom in (qt / "sbom").glob("qtbase-*.spdx.json"):
         shutil.copy2(sbom, qt_notices / sbom.name)
     shutil.copy2(build / "_deps/live_sparkle-src/LICENSE", notices / "Sparkle-LICENSE.txt")
-    run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2",
+    run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2", "-no-codesign",
         "-executable=" + str(executable_dir / "LCEReborn"))
     # Deployment must remove build-only search paths before signing.
     for binary in binaries(app):

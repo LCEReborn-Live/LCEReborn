@@ -30,10 +30,21 @@ def binaries(app):
                     yield path
 
 
-def relocate(app):
+def relocate(app, arch):
     frameworks = app / "Contents/Frameworks"
-    for binary in binaries(app):
-        commands = run("otool", "-l", binary).splitlines()
+    for binary in sorted(binaries(app)):
+        architectures = run("lipo", "-archs", binary).split()
+        if arch not in architectures:
+            raise RuntimeError("Wrong architecture: " + str(binary))
+        if len(architectures) > 1:
+            # Qt and Sparkle ship universal binaries. Normalize one slice at a time:
+            # the deployed bundle targets only this architecture.
+            with tempfile.TemporaryDirectory(dir=binary.parent) as temporary:
+                thin = Path(temporary) / binary.name
+                run("lipo", binary, "-thin", arch, "-output", thin)
+                shutil.copymode(binary, thin)
+                thin.replace(binary)
+        commands = run("otool", "-arch", arch, "-l", binary).splitlines()
         for index, line in enumerate(commands):
             command = line.strip().removeprefix("cmd ")
             if command == "LC_RPATH":
@@ -45,9 +56,10 @@ def relocate(app):
             ):
                 name = commands[index + 2].strip().split(" (", 1)[0].removeprefix("name ")
                 path = Path(name)
-                if path.is_absolute() and path.is_relative_to(frameworks) and path.is_file():
-                    relative = "@rpath/" + path.relative_to(frameworks).as_posix()
+                if path.is_absolute() and path.is_file() and path.resolve().is_relative_to(frameworks.resolve()):
+                    relative = "@rpath/" + path.resolve().relative_to(frameworks.resolve()).as_posix()
                     args = ("-id", relative) if command == "LC_ID_DYLIB" else ("-change", name, relative)
+                    print(f"Relocate {binary.relative_to(app)}: {name} to {relative}", flush=True)
                     run("install_name_tool", *args, binary)
 
 
@@ -62,7 +74,7 @@ def audit(app, arch):
     if not found:
         raise RuntimeError("No Mach-O binaries in package")
     for binary in found:
-        if arch not in run("lipo", "-archs", binary).split():
+        if run("lipo", "-archs", binary).split() != [arch]:
             raise RuntimeError("Wrong architecture: " + str(binary))
         for line in run("otool", "-L", binary).splitlines()[1:]:
             dependency = line.strip().split(" (", 1)[0]
@@ -147,7 +159,7 @@ def main():
     shutil.copy2(build / "_deps/live_sparkle-src/LICENSE", notices / "Sparkle-LICENSE.txt")
     run(qt / "bin/macdeployqt", app, "-always-overwrite", "-verbose=2", "-no-codesign",
         "-executable=" + str(executable_dir / "LCEReborn"))
-    relocate(app)
+    relocate(app, args.arch)
     launcher = executable_dir / "LCERebornLauncher"
     # Signing the launcher also seals its application bundle. Sign dependencies
     # and helpers first; sign the launcher only through the outer bundle.

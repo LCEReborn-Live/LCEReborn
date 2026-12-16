@@ -9,6 +9,7 @@
 - External blocker: gh auth status reports no authenticated GitHub hosts. No macOS runner execution available through GitHub CLI yet.
 
 ## Remaining
+ - Run 49816622474 attempt 2: ARM64 still showed an absolute QtNetwork install name after deployment. Thin universal Qt/Sparkle binaries to the package architecture before rewriting, inspect that exact Mach-O slice, and log each rewrite. Intel has a verified CI artifact from run 49799878078.
  - Run 49799878078 attempt 2: ARM64 compiled and passed integration tests. Package audit rejected QtNetwork's absolute install name inside the bundle. Normalize in-bundle framework IDs and references to `@rpath` before signing; retain the audit for external dependencies.
  - Run 49799878078 (`f1d39861`): Intel compilation, native integration checks, standalone packaging, and upload all succeeded. Artifact `LCEReborn-macOS-x86_64`, ID 17003162162. ARM64 attempt 1 cancelled before runner acquisition; attempt 2 acquired a `macos-26` runner and started checkout. Full gameplay parity remains unverified.
  - Run 49796707186: Intel compilation/tests passed; packaging reached signing but tried the launcher before the unsigned `libdatachannel.0.dylib`. Sign child binaries before sealing the outer app. Switch ARM64 to the standard `macos-26` runner after repeated capacity cancellations on `macos-15`.

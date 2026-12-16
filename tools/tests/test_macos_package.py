@@ -37,6 +37,8 @@ class MacPackageTest(unittest.TestCase):
     def test_wrong_architecture(self):
         with self.assertRaisesRegex(RuntimeError, "Wrong architecture"):
             self.audit(archs="x86_64")
+        with self.assertRaisesRegex(RuntimeError, "Wrong architecture"):
+            self.audit(archs="x86_64 arm64")
 
     def test_homebrew_dependency(self):
         with self.assertRaisesRegex(RuntimeError, "External dependency"):
@@ -60,14 +62,17 @@ class MacPackageTest(unittest.TestCase):
         relative = "@rpath/QtCore.framework/Versions/A/QtCore"
 
         def run(command, *args):
+            if command == "lipo":
+                return "arm64"
             if command != "otool":
                 return ""
-            kind = "LC_ID_DYLIB" if args[1] == framework else "LC_LOAD_DYLIB"
+            self.assertEqual(args[:3], ("-arch", "arm64", "-l"))
+            kind = "LC_ID_DYLIB" if args[3] == framework else "LC_LOAD_DYLIB"
             return f"Load command 0\n          cmd {kind}\n      cmdsize 96\n         name {framework} (offset 24)"
 
         with patch.object(package_macos, "binaries", return_value=[framework, self.binary]), \
              patch.object(package_macos, "run", side_effect=run) as calls:
-            package_macos.relocate(self.app)
+            package_macos.relocate(self.app, "arm64")
 
         calls.assert_any_call("install_name_tool", "-id", relative, framework)
         calls.assert_any_call("install_name_tool", "-change", str(framework), relative, self.binary)

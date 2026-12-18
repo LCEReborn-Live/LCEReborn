@@ -1104,7 +1104,13 @@ bool Minecraft::InMiniGame(EMiniGameId miniGameId, bool includeNextGameMode)
 
     const MiniGameDef* miniGame = GetInstance()->GetMiniGame();
     if (includeNextGameMode && miniGameId != eMiniGameId_Lobby && miniGame->GetId() == eMiniGameId_Lobby)
+    {
+        if (CMinecraftApp::IsDedicatedServer())
+            return gMinecraftServer != NULL && gMinecraftServer->mMasterGameMode != NULL
+                       ? gMinecraftServer->mMasterGameMode->GetNextGameMode() == miniGameId
+                       : gApp.GetFirstMiniGameType() == miniGameId;
         return GetInstance()->GetClientMasterGameMode()->GetNextGameMode() == miniGameId;
+    }
 
     return miniGame->GetId() == miniGameId;
 }
@@ -1113,7 +1119,12 @@ EMiniGameId Minecraft::GetMiniGameId()
 {
     const MiniGameDef* miniGame = GetInstance()->GetMiniGame();
     if (miniGame->GetId() == eMiniGameId_Lobby)
+    {
+        if (CMinecraftApp::IsDedicatedServer())
+            return gMinecraftServer != NULL && gMinecraftServer->mMasterGameMode != NULL
+                       ? gMinecraftServer->mMasterGameMode->GetNextGameMode() : gApp.GetFirstMiniGameType();
         return GetInstance()->GetClientMasterGameMode()->GetNextGameMode();
+    }
     return miniGame->GetId();
 }
 

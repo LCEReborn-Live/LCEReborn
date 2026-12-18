@@ -289,6 +289,7 @@ public:
     static int GetOptionsCount(EMiniGameId miniGame, eCustomGameModeHostOption option);
     static std::wstring GetOptionName(EMiniGameId miniGame, eCustomGameModeHostOption option);
     bool IsPlayerReady(unsigned int playerIndex);
+    void RemoveCameraParticipant(boost::shared_ptr<ServerPlayer> player);
 
 private:
     friend class CheckpointCommand;

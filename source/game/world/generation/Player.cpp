@@ -127,6 +127,7 @@ const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_LEFT = NULL;
 const EntityDataAccessor<CompoundTag*>* Player::DATA_SHOULDER_RIGHT = NULL;
 const EntityDataAccessor<bool>* Player::DATA_SEATED = NULL;
 const EntityDataAccessor<bool>* Player::DATA_LYING_DOWN = NULL;
+const EntityDataAccessor<bool>* Player::DATA_CAMERA_OPERATOR = NULL;
 std::vector<unsigned int> Player::sDlcSkinIds;
 
 Player::ChatVisiblity::ChatVisiblity(int id) : mId(id)
@@ -230,6 +231,8 @@ void Player::staticCtor()
                                              EntityDataSerializers::BOOLEAN);
     DATA_LYING_DOWN = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
                                                 EntityDataSerializers::BOOLEAN);
+    DATA_CAMERA_OPERATOR = SynchedEntityData::defineId(EntityType::PLAYER, EntityType::LIVING_ENTITY,
+                                                      EntityDataSerializers::BOOLEAN);
 
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin00000107"));
     sDlcSkinIds.push_back(CMinecraftApp::getSkinIdFromPath(L"dlcskin20000107"));
@@ -273,6 +276,7 @@ void Player::defineSynchedData()
     mEntityData->define(DATA_SHOULDER_RIGHT, new CompoundTag());
     mEntityData->define(DATA_SEATED, false);
     mEntityData->define(DATA_LYING_DOWN, false);
+    mEntityData->define(DATA_CAMERA_OPERATOR, false);
 }
 
 bool Player::shouldRenderAtSqrDistance(double distance)
@@ -637,7 +641,7 @@ uint32_t Player::CanChangeThirdPersonView()
 
 bool Player::PositionLocked()
 {
-    return mPositionLocked;
+    return !isCameraOperator() && mPositionLocked;
 }
 
 void Player::SetPositionLocked(bool locked)
@@ -1347,6 +1351,8 @@ void Player::SetCameraController(CameraController* controller, bool owned)
 
 void Player::SetCamera(boost::shared_ptr<Entity> entity)
 {
+    if (isCameraOperator())
+        entity.reset();
     boost::shared_ptr<Entity> self = shared_from_this();
     if (!entity || entity == self)
     {
@@ -1370,6 +1376,8 @@ boost::shared_ptr<Entity> Player::GetCamera()
 
 uint8_t Player::SpectateAsOtherEntity()
 {
+    if (isCameraOperator())
+        return 0;
     uint32_t spectating = 0;
     if (isAlive())
     {
@@ -1383,12 +1391,22 @@ uint8_t Player::SpectateAsOtherEntity()
 
 bool Player::SpectateAsFloatingHead()
 {
-    return isAlive() && Minecraft::GetInstance()->GetSpectateMode() == eSpectateMode_FloatingHead;
+    return !isCameraOperator() && isAlive() && Minecraft::GetInstance()->GetSpectateMode() == eSpectateMode_FloatingHead;
 }
 
 bool Player::SpectateAsInvisible()
 {
-    return isAlive() && Minecraft::GetInstance()->GetSpectateMode() == eSpectateMode_Invisible;
+    return isCameraOperator() || (isAlive() && Minecraft::GetInstance()->GetSpectateMode() == eSpectateMode_Invisible);
+}
+
+bool Player::isCameraOperator()
+{
+    return mEntityData->get(DATA_CAMERA_OPERATOR);
+}
+
+void Player::setCameraOperator(bool enabled)
+{
+    mEntityData->set(DATA_CAMERA_OPERATOR, enabled, true);
 }
 
 uint64_t Player::GetSpectateEntity()
@@ -1629,6 +1647,8 @@ bool Player::canUnlock(LockCode* lock)
 
 bool Player::isInvisibleTo(boost::shared_ptr<Player> player)
 {
+    if (isCameraOperator())
+        return true;
     if (!isInvisible())
         return false;
     Minecraft* minecraft = Minecraft::GetInstance();
@@ -2260,6 +2280,8 @@ void Player::_init()
 
 void Player::tick()
 {
+    if (!mLevel->mIsClientSide || isLocalPlayer())
+        mNoPhysics = isCameraOperator();
     updateRestingPose();
     // The authoritative server uses the existing sneak and item-use entity flags.
     if (!mLevel->mIsClientSide)

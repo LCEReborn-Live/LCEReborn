@@ -119,6 +119,9 @@ void UIScene_HUD::SetSelectedLabel(const std::wstring& label)
 
 bool UIScene_HUD::HideMainHUD()
 {
+    boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
+    if (player && player->isCameraOperator())
+        return true;
     return Minecraft::InMiniGame(eMiniGameId_Any, true) && Minecraft::GetInstance()->GetMiniGame()->IsHUDDisabled();
 }
 
@@ -291,6 +294,11 @@ void UIScene_HUD::updateEffectsDisplay()
     if (player == 0)
         return;
 
+    if (player->isCameraOperator())
+    {
+        getFJ_Hud()->UpdateStatusEffectTile(0, 0, 0, false, 0.0f);
+        return;
+    }
     std::vector<MobEffectInstance*>* effects = player->getActiveEffects();
     if (effects->empty())
     {
@@ -371,6 +379,12 @@ void UIScene_HUD::tick()
             ShowArmorIcons(3, m_armorIcons[3]);
 
         updateEffectsDisplay();
+
+        if (minecraft->mLocalPlayers[m_playerId]->isCameraOperator())
+        {
+            SetNumBossBars(0);
+            return;
+        }
 
         int index = 0;
         boost::unordered_map<std::wstring, LerpingBossEvent*> bossEvents =
@@ -1452,10 +1466,10 @@ void UIScene_HUD::updateFrameTick()
         SetOpacity(static_cast<float>(hudOpacity) * 0.01f);
     }
 
-    if (gApp.GetGameStarted() == 0 || gConsoleUIController.GetMenuDisplayed(pad) != 0
+    if (player == 0 || gApp.GetGameStarted() == 0 || gConsoleUIController.GetMenuDisplayed(pad) != 0
         || gConsoleUIController.IsSceneInStack(pad, EUIScene_ConnectingProgress) != 0
         || gApp.GetXuiAction(pad) == eXuiAction_AutoSave
-        || GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) == 0 || player == 0)
+        || (GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) == 0 && !player->isCameraOperator()))
     {
         SetVisible(false);
     }
@@ -1474,7 +1488,8 @@ void UIScene_HUD::updateFrameTick()
     else
     {
         boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = player;
-        if (!Minecraft::InMiniGame(eMiniGameId_Glide, true) || player->GetGameType() == GameType::LOBBY)
+        if (player->isCameraOperator() || !Minecraft::InMiniGame(eMiniGameId_Glide, true)
+            || player->GetGameType() == GameType::LOBBY)
         {
             ClearGlideHUD(pad);
         }
@@ -1885,7 +1900,9 @@ void UIScene_HUD::updateFrameTick()
             }
             else if (clientGameMode->IsRoundEnding())
             {
-                if (!Minecraft::InMiniGame(eMiniGameId_Glide, true))
+                if (!Minecraft::InMiniGame(eMiniGameId_Glide, true)
+                    || (localPlayer->isCameraOperator() && scoreboard != 0
+                        && scoreboard->mCurrentRound != static_cast<int>(minecraft->GetMiniGame()->GetFinalRoundIndex())))
                 {
                     if (scoreboard == 0 || !scoreboard->HasWinner(-1))
                     {
@@ -2013,6 +2030,37 @@ void UIScene_HUD::handleGameTick()
 
     m_layer->showComponent(playerId, EUIScene_HUD, true);
     updateFrameTick();
+    if (minecraft->mLocalPlayers[playerId]->isCameraOperator())
+    {
+        // Keep the original FUI animated splashes, hide all gameplay HUD components.
+        SetHudGameMode(0);
+        ShowGameModePlayers(false);
+        SetGameModeNumPlayers(0, false);
+        ShowCrosshair(false);
+        ShowQuickSelect(false);
+        ShowOffhandSlot(false);
+        ShowHealth(false);
+        ShowFood(false);
+        ShowAir(false);
+        ShowArmour(false);
+        ShowExpBar(false);
+        ShowHorseHealth(false);
+        ShowDisplayName(false);
+        for (int index = 0; index < 4; ++index)
+            ShowArmorIcons(index, false);
+        ShowScore(false);
+        SetRoundNumber(0, 0, false);
+        SetTooltipsEnabled(false);
+        SetNumBossBars(0);
+        ShowAttackIndicator(false, 0.0f, 0);
+        ShowPulser(false);
+        HideSelectedLabel();
+        for (int index = 0; index < 10; ++index)
+        {
+            m_messageLabels[index].setVisible(false);
+            m_messageControls[index].setVisible(false);
+        }
+    }
     GetHudLoading();
 }
 void UIScene_HUD::render(int width, int height, C4JRender::eViewportType viewport)

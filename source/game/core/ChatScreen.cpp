@@ -1562,6 +1562,8 @@ void Render(int pad, Gui& gui, Font& font, int width, int height, float pixelsPe
     if (!s.open)
     {
         if (GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) != 0
+            && (!Minecraft::GetInstance()->mLocalPlayers[pad]
+                || !Minecraft::GetInstance()->mLocalPlayers[pad]->isCameraOperator())
             && !gConsoleUIController.GetMenuDisplayed(pad))
         {
             const int historyWidth = width * 3 / 4;

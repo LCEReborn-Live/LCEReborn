@@ -207,6 +207,9 @@ bool GameModeConstraints::HasGlobalConstraint(int state)
 int GameModeConstraints::canMoveToPosition(double oldX, double oldY, double oldZ, double newX, double newY, double newZ,
                                            Vec3* clampedPosition)
 {
+    if (Minecraft::GetInstance()->mLocalPlayers[playerId]
+        && Minecraft::GetInstance()->mLocalPlayers[playerId]->isCameraOperator())
+        return 0;
     int canMove = 0;
     for (ConstraintList::iterator it = constraints[currentState].begin(); it < constraints[currentState].end(); ++it)
     {

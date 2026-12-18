@@ -267,7 +267,7 @@ void PlayerRenderer::render(boost::shared_ptr<Entity>& entity, double x, double 
     {
         return;
     }
-    if (player->hasInvisiblePrivilege())
+    if (player->hasInvisiblePrivilege() || player->isCameraOperator())
     {
         return;
     }

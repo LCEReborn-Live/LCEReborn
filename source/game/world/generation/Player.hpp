@@ -107,6 +107,9 @@ public:
     static const EntityDataAccessor<CompoundTag*>* DATA_SHOULDER_RIGHT;
     static const EntityDataAccessor<bool>* DATA_SEATED;
     static const EntityDataAccessor<bool>* DATA_LYING_DOWN;
+    static const EntityDataAccessor<bool>* DATA_CAMERA_OPERATOR;
+    bool isCameraOperator();
+    void setCameraOperator(bool enabled);
     bool isSeated();
     bool isLyingDown();
     bool canRest();

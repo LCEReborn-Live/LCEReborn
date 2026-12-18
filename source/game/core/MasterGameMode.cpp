@@ -157,6 +157,8 @@ std::vector<boost::shared_ptr<ServerPlayer> > MasterGameMode::GetPlayers(bool ex
     std::vector<boost::shared_ptr<ServerPlayer> > result;
     for (unsigned int i = 0; i < players->size(); ++i)
     {
+        if (players->at(i)->isCameraOperator())
+            continue;
         if (excludeSpectators && players->at(i)->isSpectator())
             continue;
         if (readyOnly && !mPlayerReady[players->at(i)->mPlayerIndex])
@@ -169,6 +171,23 @@ std::vector<boost::shared_ptr<ServerPlayer> > MasterGameMode::GetPlayers(bool ex
 int MasterGameMode::GetPlayerCount(bool excludeSpectators, bool readyOnly)
 {
     return GetPlayers(excludeSpectators, readyOnly).size();
+}
+
+void MasterGameMode::RemoveCameraParticipant(boost::shared_ptr<ServerPlayer> player)
+{
+    mGameStats.RemovePlayerStats(player);
+    for (unsigned int slot = 0; slot < mPlayerSpawnSlots.length; ++slot)
+        if (mPlayerSpawnSlots.data[slot] == player->mPlayerIndex)
+            mPlayerSpawnSlots.data[slot] = EMPTY_SPAWN_SLOT;
+    for (unsigned int slot = 0; slot < mSpectatorSpawnSlots.length; ++slot)
+        if (mSpectatorSpawnSlots.data[slot] == player->mPlayerIndex)
+            mSpectatorSpawnSlots.data[slot] = EMPTY_SPAWN_SLOT;
+    mPlayerReady[player->mPlayerIndex] = false;
+    ServerPlayers()->broadcastAll(boost::shared_ptr<Packet>(new PlayerReadyPacket(player->mPlayerIndex, false)));
+    Scoreboard* scoreboard = gMinecraftServer->getLevel(0)->GetScoreboard();
+    PlayerTeam* team = scoreboard->getPlayerTeam(SPECTATOR_TEAM_NAME);
+    if (team != NULL)
+        scoreboard->addPlayerToTeam(player->mXuid, team);
 }
 
 long long MasterGameMode::GetCurrentTimeMillis()
@@ -724,12 +743,7 @@ void MasterGameMode::CompleteTimer(ETimerID timer)
 
 void MasterGameMode::CheckReadyStates()
 {
-    unsigned int readyPlayers = 0;
-    for (int playerIndex = 0; playerIndex < MAX_PLAYERS; ++playerIndex)
-    {
-        if (mPlayerReady[playerIndex])
-            ++readyPlayers;
-    }
+    const unsigned int readyPlayers = GetPlayerCount(false, true);
 
     const unsigned int minimumPlayers = GetMinimumPlayersToStart();
     unsigned int playerCount = GetPlayerCount(false, false);
@@ -1195,6 +1209,13 @@ int MasterGameMode::GetSpawnLayerIndex() const
 
 void MasterGameMode::PlacePlayers(std::vector<boost::shared_ptr<ServerPlayer> >* players, bool atStart, bool spectators)
 {
+    std::vector<boost::shared_ptr<ServerPlayer> > participants;
+    for (size_t index = 0; index < players->size(); ++index)
+    {
+        if (!players->at(index)->isCameraOperator())
+            participants.push_back(players->at(index));
+    }
+    players = &participants;
     LevelRuleset* ruleset = gApp.getGameRuleDefinitions();
 
     for (std::vector<boost::shared_ptr<ServerPlayer> >::iterator playerIt = players->begin();
@@ -1322,6 +1343,17 @@ void MasterGameMode::PlacePlayers(std::vector<boost::shared_ptr<ServerPlayer> >*
 void MasterGameMode::PositionPlayersAtStartingPosition()
 {
     PlacePlayers(ServerPlayers()->getPlayers(), true, false);
+    // Bring cameras to the new map without assigning a participant spawn slot.
+    const std::vector<boost::shared_ptr<ServerPlayer> > participants = GetPlayers(false, false);
+    if (!participants.empty())
+    {
+        const boost::shared_ptr<ServerPlayer>& anchor = participants.front();
+        std::vector<boost::shared_ptr<ServerPlayer> >* players = ServerPlayers()->getPlayers();
+        for (size_t index = 0; index < players->size(); ++index)
+            if (players->at(index)->isCameraOperator())
+                players->at(index)->teleportTo(anchor->mX, anchor->mY + 3.0, anchor->mZ,
+                                               anchor->mYRot, anchor->mXRot);
+    }
 }
 
 void MasterGameMode::RemoveAllEntities(bool keepLobby)
@@ -1335,7 +1367,8 @@ void MasterGameMode::RemoveAllEntities(bool keepLobby)
 
 void MasterGameMode::AddPlayersToTeams()
 {
-    std::vector<boost::shared_ptr<ServerPlayer> >* players = ServerPlayers()->getPlayers();
+    std::vector<boost::shared_ptr<ServerPlayer> > participants = GetPlayers(false, false);
+    std::vector<boost::shared_ptr<ServerPlayer> >* players = &participants;
     if (GetTeamCount() > 1)
         GameModeUtilities::DistributePlayersInTeams(players, gMinecraftServer->getLevel(0)->GetScoreboard());
 }
@@ -1490,6 +1523,11 @@ void MasterGameMode::ResetPlayersEquipmentAndInventory(std::vector<boost::shared
 
 void MasterGameMode::PreparePlayersForGamemode(std::vector<boost::shared_ptr<ServerPlayer> >* players)
 {
+    std::vector<boost::shared_ptr<ServerPlayer> > participants;
+    for (size_t index = 0; index < players->size(); ++index)
+        if (!players->at(index)->isCameraOperator())
+            participants.push_back(players->at(index));
+    players = &participants;
     ResetPlayersFlyingState(players);
     UpdatePlayersAbilities(players);
     ResetPlayersEquipmentAndInventory(players);
@@ -2340,6 +2378,11 @@ bool MasterGameMode::IsInRound()
 
 void MasterGameMode::PlaceSpectators(std::vector<boost::shared_ptr<ServerPlayer> >* players)
 {
+    std::vector<boost::shared_ptr<ServerPlayer> > spectators;
+    for (size_t index = 0; index < players->size(); ++index)
+        if (!players->at(index)->isCameraOperator())
+            spectators.push_back(players->at(index));
+    players = &spectators;
     LevelRuleset* ruleset = gApp.getGameRuleDefinitions();
     if (!GetMiniGame()->ForceSpectateModeFollow() && ruleset != NULL)
     {
@@ -2602,6 +2645,8 @@ void MasterGameMode::OnJoin(boost::shared_ptr<ServerPlayer> player)
 
 void MasterGameMode::OnFollow(boost::shared_ptr<ServerPlayer> player, bool follow, bool previous)
 {
+    if (player->isCameraOperator())
+        return;
     if (!follow)
     {
         if (player->IsSpectatingOtherPlayer())
@@ -2867,6 +2912,8 @@ unsigned int MasterGameMode::GetLastCheckpointID(const StatsUID& uid)
 
 void MasterGameMode::CatchUpCheckpointCheck(boost::shared_ptr<ServerPlayer> player, AABB* sweptVolume)
 {
+    if (player->isCameraOperator())
+        return;
     unsigned int checkpointIndex = 0;
     for (std::vector<CheckpointRuleDefinition*>::iterator checkpointIt = mCheckpoints.begin();
          checkpointIt != mCheckpoints.end(); ++checkpointIt, ++checkpointIndex)
@@ -2987,6 +3034,10 @@ bool MasterGameMode::IsPlayerReady(unsigned int playerIndex)
 
 void MasterGameMode::SetPlayerReady(unsigned int playerIndex, bool ready)
 {
+    std::vector<boost::shared_ptr<ServerPlayer> >* players = ServerPlayers()->getPlayers();
+    for (size_t index = 0; index < players->size(); ++index)
+        if (players->at(index)->mPlayerIndex == playerIndex && players->at(index)->isCameraOperator())
+            return;
     const EInternalGameModeState state = GetState();
     if (state != eInternalGameModeState_Lobby && state != eInternalGameModeState_LobbyCountdown)
         return;
@@ -3103,6 +3154,8 @@ Scoreboard* MasterGameMode::getScoreboard()
 void MasterGameMode::OnCheckpointEnter(const boost::shared_ptr<Player>& player, unsigned int checkpointIndex,
                                        CheckpointRuleDefinition* checkpoint)
 {
+    if (player->isCameraOperator())
+        return;
     CommonMasterGameMode::OnCheckpointEnter(player, checkpointIndex, checkpoint);
     mLastKnownPositionPlayers.push_back(player->getSUID());
 }

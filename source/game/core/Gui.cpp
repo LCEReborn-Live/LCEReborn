@@ -211,6 +211,8 @@ void Gui::renderThermalOverlay(ThermalAreaRuleDefinition* rule, float partialTic
 
 void Gui::render(float partialTick, bool hideGui, int width, int height)
 {
+    if (mMinecraft->mPlayer->isCameraOperator())
+        return;
     const int playerIndex = mMinecraft->mPlayer->mUserIndex;
     int guiScale;
     if (mMinecraft->mPlayer->mViewport == C4JRender::eViewportType_FullScreen)

@@ -6,6 +6,7 @@
 #include "game/command/CommandArguments.hpp"
 #include "game/command/CommandSource.hpp"
 #include "game/command/chat/ClearChatCommand.hpp"
+#include "game/command/chat/CameraChatCommand.hpp"
 #include "game/command/chat/DefaultGameModeChatCommand.hpp"
 #include "game/command/chat/DifficultyChatCommand.hpp"
 #include "game/command/chat/GameRuleChatCommand.hpp"
@@ -73,6 +74,7 @@ std::vector<ChatCommand*>& Storage()
                                          new TimeChatCommand(),
                                          new WeatherChatCommand(),
                                          new GameModeChatCommand(),
+                                         new CameraChatCommand(),
                                          new TeleportChatCommand(),
                                          new KillChatCommand(),
                                          new GiveChatCommand(),

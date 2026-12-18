@@ -470,6 +470,8 @@ void LivingEntityRenderer::scale(boost::shared_ptr<LivingEntity>&, float)
 
 void LivingEntityRenderer::renderName(boost::shared_ptr<Entity>& entity, double x, double y, double z)
 {
+    if (Minecraft::GetInstance()->mPlayer && Minecraft::GetInstance()->mPlayer->isCameraOperator())
+        return;
     if (shouldShowName(entity) || Minecraft::renderDebug())
     {
         double distanceSqr = entity->distanceToSqr(Minecraft::GetInstance()->mPlayer->GetCamera());

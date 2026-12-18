@@ -86,6 +86,10 @@ Type `help`, `save-all` or `stop` in the server console. Ctrl+C also saves and
 stops the server. This executable hosts the game world; the LiveAPI and relay
 services are managed separately and are not installed by this package.
 
+For a fresh minigame lobby, set `minigame=battle`, `tumble`, `glide`, or `build`.
+The default `minigame=none` hosts an ordinary saved world. See
+[minigame filming](minigame-filming.md) for camera commands and setup requirements.
+
 ## Packaging from source
 
 ```sh

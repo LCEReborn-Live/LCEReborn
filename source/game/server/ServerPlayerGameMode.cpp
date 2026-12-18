@@ -130,7 +130,7 @@ int ServerPlayerGameMode::destroyBlock(const BlockPos& pos)
 
     if (GetGameType()->isBlockPlacingRestricted())
     {
-        if (GetGameType() != GameType::SPECTATOR
+        if (mPlayer->isCameraOperator() || GetGameType() != GameType::SPECTATOR
             || !Minecraft::GetInstance()->GetMiniGame()->HasSpectatorParticipation())
         {
             if (GetGameType() == GameType::SPECTATOR)
@@ -204,6 +204,8 @@ InteractionResult::EInteractionResult ServerPlayerGameMode::useItemOn(boost::sha
                                                                       float hitX, float hitY, float hitZ, bool simulate,
                                                                       bool* result)
 {
+    if (player->isCameraOperator())
+        return InteractionResult::eInteractionResult_Fail;
     if (GetGameType() == GameType::SPECTATOR)
     {
         boost::shared_ptr<BlockEntity> blockEntity = level->getBlockEntity(pos);
@@ -312,7 +314,7 @@ bool ServerPlayerGameMode::startDestroyBlock(const BlockPos& pos, const Directio
         bool spectatorParticipation = false;
         if (GetGameType() == GameType::SPECTATOR)
         {
-            if (Minecraft::GetInstance()->GetMiniGame()->HasSpectatorParticipation())
+            if (!mPlayer->isCameraOperator() && Minecraft::GetInstance()->GetMiniGame()->HasSpectatorParticipation())
                 spectatorParticipation = true;
         }
 
@@ -381,6 +383,9 @@ InteractionResult::EInteractionResult ServerPlayerGameMode::useItem(boost::share
 {
     not_null_ptr<ItemInstance> item = player->getItemInHand(hand);
 
+    if (player->isCameraOperator())
+        return InteractionResult::eInteractionResult_Fail;
+
     if (Minecraft::InMiniGame(eMiniGameId_Glide, false))
     {
         if (!mMinecraft->GetMiniGame()->ArePowerupsActive())
@@ -445,6 +450,8 @@ InteractionResult::EInteractionResult ServerPlayerGameMode::useItem(boost::share
 }
 void ServerPlayerGameMode::SetGameType(const GameType* gameType)
 {
+    if (mPlayer->isCameraOperator())
+        gameType = GameType::SPECTATOR;
     mGameType = gameType;
 
     gameType->updatePlayerAbilities(&mPlayer->mAbilities);

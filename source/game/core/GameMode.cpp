@@ -64,6 +64,8 @@ bool GameMode::CanRecordStatsAndAchievements()
 
 bool GameMode::MayDestroy(const BlockPos& pos)
 {
+    if (GetPlayer()->isCameraOperator())
+        return false;
     if (isSpectator() && !Minecraft::GetInstance()->GetMiniGame()->HasSpectatorParticipation())
         return false;
 

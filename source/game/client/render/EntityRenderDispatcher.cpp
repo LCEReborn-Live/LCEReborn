@@ -412,6 +412,9 @@ void EntityRenderDispatcher::render(boost::shared_ptr<Entity>& entity, double x,
                                     float partialTicks, bool renderOutlines, bool itemFrame, bool renderShadow,
                                     bool renderLeash)
 {
+    if (eTYPE_DERIVED_FROM(EntityType::PLAYER, entity->GetType())
+        && boost::static_pointer_cast<Player>(entity)->isCameraOperator())
+        return;
     EntityRenderer* renderer = getRenderer(entity);
     if (renderer == NULL || mTextures == NULL)
         return;

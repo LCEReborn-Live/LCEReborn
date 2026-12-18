@@ -977,6 +977,8 @@ void ServerPlayer::die(const DamageSource* source)
 
 bool ServerPlayer::hurt(const DamageSource* source, float damage)
 {
+    if (isCameraOperator())
+        return false;
     if (isInvulnerableTo(source)
         || ((!mServer->isPvpAllowed() || Minecraft::InMiniGame(eMiniGameId_Battle, false)) && mSpawnInvulnerableTime > 0
             && source != DamageSource::OUT_OF_WORLD && source != DamageSource::CREATIVE_PLAYER))
@@ -1863,6 +1865,7 @@ void ServerPlayer::completeUsingItem()
 
 void ServerPlayer::restoreFrom(boost::shared_ptr<Player> oldPlayer, bool keepEverything)
 {
+    setCameraOperator(oldPlayer->isCameraOperator());
     if (keepEverything)
     {
         mInventory->replaceWith(oldPlayer->mInventory);
@@ -1960,6 +1963,8 @@ void ServerPlayer::onUpdateAbilities()
 
 void ServerPlayer::setGameMode(const GameType* gameType)
 {
+    if (isCameraOperator())
+        gameType = GameType::SPECTATOR;
     mGameMode->SetGameType(gameType);
     setPlayerGamePrivilege(Player::ePlayerGamePrivilege_CreativeMode, mGameMode->isCreative());
     if (gameType == GameType::SPECTATOR)
@@ -2081,6 +2086,8 @@ void ServerPlayer::handleCollectItem(not_null_ptr<ItemInstance> item)
 
 void ServerPlayer::SetCamera(boost::shared_ptr<Entity> entity)
 {
+    if (isCameraOperator())
+        entity.reset();
     Player::SetCamera(entity);
     if (isSpectator() && IsSpectatingOtherPlayer() && mCamera)
     {

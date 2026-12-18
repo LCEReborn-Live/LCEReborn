@@ -1,5 +1,6 @@
 #include "game/client/render/GameRenderer.hpp"
 #include "game/core/ChatScreen.hpp"
+#include "game/core/ConsoleUIController.hpp"
 
 #include "game/client/render/ShaderPackBridge.hpp"
 #include "game/core/VideoSettings.hpp"

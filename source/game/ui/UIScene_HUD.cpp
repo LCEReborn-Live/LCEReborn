@@ -119,10 +119,14 @@ void UIScene_HUD::SetSelectedLabel(const std::wstring& label)
 
 bool UIScene_HUD::HideMainHUD()
 {
-    boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mLocalPlayers[getPad()];
+    // HUD scenes are constructed before the Minecraft instance during startup.
+    Minecraft* minecraft = Minecraft::GetInstance();
+    if (minecraft == NULL)
+        return false;
+    boost::shared_ptr<MultiplayerLocalPlayer> player = minecraft->mLocalPlayers[getPad()];
     if (player && player->isCameraOperator())
         return true;
-    return Minecraft::InMiniGame(eMiniGameId_Any, true) && Minecraft::GetInstance()->GetMiniGame()->IsHUDDisabled();
+    return Minecraft::InMiniGame(eMiniGameId_Any, true) && minecraft->GetMiniGame()->IsHUDDisabled();
 }
 
 unsigned int UIScene_HUD::mapElementsAndNames()

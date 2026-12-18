@@ -115,11 +115,40 @@ While `/camera on` is active:
 Keyboard shortcuts (camera mode only, with chat and menus closed):
 
 - Hold `C`, then press `1`–`9` to save a view.
-- Hold `X`, then press `1`–`9` to load a view.
+- Hold `X`, then press `1`–`9` to fly to a view over 3 seconds.
+- `/camera load <slot>` remains the instant-load alternative; `/camera load <slot> <seconds>`
+  specifies another duration.
 - These use the existing `SaveHotbar` / `LoadHotbar` bindings; remapped modifier
   keys apply here too. Number keys alone do not load views.
 - Shortcuts send the same server-validated commands as chat. Empty slots and
   views from another dimension are rejected by the server.
+
+| Default shortcut | Action |
+| --- | --- |
+| `C` + `1` | Save position and direction to slot 1 |
+| `C` + `2` | Save position and direction to slot 2 |
+| `C` + `3` | Save position and direction to slot 3 |
+| `C` + `4` | Save position and direction to slot 4 |
+| `C` + `5` | Save position and direction to slot 5 |
+| `C` + `6` | Save position and direction to slot 6 |
+| `C` + `7` | Save position and direction to slot 7 |
+| `C` + `8` | Save position and direction to slot 8 |
+| `C` + `9` | Save position and direction to slot 9 |
+| `X` + `1` | Smooth transition to slot 1 in 3 seconds |
+| `X` + `2` | Smooth transition to slot 2 in 3 seconds |
+| `X` + `3` | Smooth transition to slot 3 in 3 seconds |
+| `X` + `4` | Smooth transition to slot 4 in 3 seconds |
+| `X` + `5` | Smooth transition to slot 5 in 3 seconds |
+| `X` + `6` | Smooth transition to slot 6 in 3 seconds |
+| `X` + `7` | Smooth transition to slot 7 in 3 seconds |
+| `X` + `8` | Smooth transition to slot 8 in 3 seconds |
+| `X` + `9` | Smooth transition to slot 9 in 3 seconds |
+| Mouse wheel up | Increase free-flight speed |
+| Mouse wheel down | Decrease free-flight speed |
+
+Hold the modifier before pressing the number. These controls require camera mode
+with chat and menus closed. Opening chat or a menu pauses a transition, so its
+3-second duration excludes that pause. FOV is not saved in view slots.
 
 Forward/back follows the look direction, strafe moves sideways, jump rises and
 sneak descends. Diagonal input is normalized. Opening chat or a menu stops camera

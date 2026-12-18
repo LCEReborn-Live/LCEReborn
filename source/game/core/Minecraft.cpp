@@ -1695,6 +1695,8 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                             std::wstring command = cameraAction == PointerEvent::SaveHotbar
                                 ? L"/camera save " : L"/camera load ";
                             command += static_cast<wchar_t>(L'1' + cameraSlot);
+                            if (cameraAction == PointerEvent::LoadHotbar)
+                                command += L" 3";
                             mPlayer->chat(command);
                         }
                     }

@@ -261,6 +261,7 @@
 #include "game/world/block/MinecartCommandBlock.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "game/world/block/CompressedBlockStorage.hpp"
+#include "game/server/MinecraftServer.hpp"
 #include "game/server/ServerLevel.hpp"
 #include "platform/C4JThreadImpl.hpp"
 #include "game/core/MemSect.hpp"

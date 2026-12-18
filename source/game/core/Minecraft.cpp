@@ -1678,6 +1678,30 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
             }
 
+#if LCE_PLATFORM_PC
+            if (mPlayer->isCameraOperator() && !ChatScreen::IsOpen(playerIdx))
+            {
+                int cameraSlot;
+                int cameraSteps;
+                C_4JInput::ContainerPointerEvent::Phase cameraAction;
+                if (g_pInput->ConsumeHotbarInput(playerIdx, &cameraSlot, &cameraSteps, &cameraAction))
+                {
+                    mPlayer->adjustCameraSpeed(-cameraSteps);
+                    if (cameraSlot >= 0 && cameraSlot < 9)
+                    {
+                        using PointerEvent = C_4JInput::ContainerPointerEvent;
+                        if (cameraAction == PointerEvent::SaveHotbar || cameraAction == PointerEvent::LoadHotbar)
+                        {
+                            std::wstring command = cameraAction == PointerEvent::SaveHotbar
+                                ? L"/camera save " : L"/camera load ";
+                            command += static_cast<wchar_t>(L'1' + cameraSlot);
+                            mPlayer->chat(command);
+                        }
+                    }
+                }
+            }
+#endif
+
             if (!mPlayer->isSpectator())
             {
                 Tooltips::ResetTooltip(playerIdx, EControllerActions_SpectateCancel);
@@ -1752,15 +1776,10 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 using PointerEvent = C_4JInput::ContainerPointerEvent;
                 PointerEvent::Phase hotbarAction;
                 if (g_pInput->ConsumeHotbarInput(playerIdx, &hotbarSlot, &hotbarSteps, &hotbarAction)
-                    && (mPlayer->isCameraOperator()
-                        || (mGameMode->isInputAllowed(EControllerActions_CycleHeldItemLeft)
-                            && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemRight))))
+                    && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemLeft)
+                    && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemRight))
                 {
-                    if (mPlayer->isCameraOperator())
-                    {
-                        mPlayer->adjustCameraSpeed(-hotbarSteps);
-                    }
-                    else if (hotbarSlot >= 0)
+                    if (hotbarSlot >= 0)
                     {
 #if !LCE_PLATFORM_SWITCH
                         if (mPlayer->mAbilities.mInstabuild && mGameMode->isCreative()

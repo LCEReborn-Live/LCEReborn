@@ -263,6 +263,9 @@ void PlayerRenderer::render(boost::shared_ptr<Entity>& entity, double x, double 
                             float partialTick)
 {
     boost::shared_ptr<Player> player = boost::static_pointer_cast<Player>(entity);
+    if (Minecraft::GetInstance()->mPlayer
+        && Minecraft::GetInstance()->mPlayer->isCameraPovTarget(player.get()))
+        return;
     if (player->isLocalPlayer() && boost::static_pointer_cast<LocalPlayer>(player)->IsSpectatingOtherPlayer())
     {
         return;

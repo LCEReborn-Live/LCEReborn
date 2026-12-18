@@ -3456,7 +3456,9 @@ static void ApplyMouseLook(Minecraft* minecraft)
             static_cast<float>(GameSettings::GetGameSettings(player, eGameSetting_GameSensitivity)) / 200.0f * 0.6f
             + 0.2f;
         float scale = sensitivity * sensitivity * sensitivity * 8.0f;
-        if (localPlayer->isCameraOperator())
+        if (localPlayer->isCameraOperator() && localPlayer->isCameraFollowing())
+            localPlayer->resetCameraLook();
+        else if (localPlayer->isCameraOperator())
             localPlayer->smoothCameraLook(x * scale, y * scale);
         else
         {

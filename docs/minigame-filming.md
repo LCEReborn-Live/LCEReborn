@@ -46,6 +46,30 @@ and can therefore change the outcome of the current match.
 
 ## Camera and interface
 
+### Player following
+
+`/camera follow <player>` follows a player currently loaded on the client, keeping
+the camera's world-space offset at the time the command is entered and aiming at
+the player's eyes. Position the camera at the desired distance and height first.
+Names containing spaces are accepted without quotes. `/camera follow off` returns
+to free flight. The offset does not rotate when the target turns.
+
+Movement uses `/camera smooth`; aiming uses `/camera looksmooth`. While following,
+manual flight and mouse look are ignored; the wheel still sets the speed for later
+free flight. Chat and menus pause following. Loading a view, teleporting the
+operator, toggling camera mode, losing the target, or target death ends following.
+A target displacement over 128 blocks from the desired camera position also ends
+following. Following does not request distant players or chunks from the server.
+
+`/camera pov <player>` switches to the player's eye position and copies their
+yaw/pitch, forcing first-person view. The target's body is hidden in the operator's
+view. This is a world-camera view, not a copy of the target's screen: their HUD,
+inventory and first-person hands are not reproduced. Network updates determine
+how closely the view matches the target. `/camera pov off` or `/camera follow off`
+ends either mode at the camera's current position. Chat/menu opening pauses POV
+as well as offset following. Switching to `/camera follow <player>` keeps the
+current offset, so exit POV and move away first for an external shot.
+
 ### Flight controls and saved views
 
 While `/camera on` is active:
@@ -63,6 +87,15 @@ While `/camera on` is active:
   This setting affects mouse input only, not controller sticks.
 - `/camera save 1` saves position and look direction in slot 1–9 on the server.
 - `/camera load 1` returns to that view using a server-authorized teleport.
+
+Keyboard shortcuts (camera mode only, with chat and menus closed):
+
+- Hold `C`, then press `1`–`9` to save a view.
+- Hold `X`, then press `1`–`9` to load a view.
+- These use the existing `SaveHotbar` / `LoadHotbar` bindings; remapped modifier
+  keys apply here too. Number keys alone do not load views.
+- Shortcuts send the same server-validated commands as chat. Empty slots and
+  views from another dimension are rejected by the server.
 
 Forward/back follows the look direction, strafe moves sideways, jump rises and
 sneak descends. Diagonal input is normalized. Opening chat or a menu stops camera

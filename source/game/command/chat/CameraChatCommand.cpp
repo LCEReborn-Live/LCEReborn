@@ -10,8 +10,8 @@
 #include "game/server/ServerPlayer.hpp"
 
 CameraChatCommand::CameraChatCommand()
-    : ChatCommand(L"camera", L"<on|off> [player] | <save|load> <1-9> | <speed|fov|smooth|looksmooth> <value>",
-                  L"on|off|save|load|speed|fov|smooth|looksmooth targets", ePermission_Everyone)
+    : ChatCommand(L"camera", L"<on|off> [player] | <save|load> <1-9> | <speed|fov|smooth|looksmooth> <value> | <follow|pov> <player|off>",
+                  L"on|off|save|load|speed|fov|smooth|looksmooth|follow|pov targets", ePermission_Everyone)
 {
 }
 
@@ -46,7 +46,8 @@ bool CameraChatCommand::run(const CommandSource& source, const Words& words)
                 Fail(source, L"No camera view in this slot for the current map/dimension.");
             else
             {
-                source.player->teleportTo(view.x, view.y, view.z, view.yaw, view.pitch);
+                // Preserve yaw/pitch order; ServerPlayer::teleportTo swaps these arguments.
+                source.player->mConnection->teleport(view.x, view.y, view.z, view.yaw, view.pitch, true, true);
                 Tell(source, L"Camera view loaded: " + words[2]);
             }
             return true;

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <boost/shared_ptr.hpp>
+#include <boost/weak_ptr.hpp>
 
 #include "game/world/generation/AbstractClientPlayer.hpp"
 #include "game/core/SmoothFloat.hpp"
@@ -118,6 +119,11 @@ public:
     void resetCameraMotion();
     void resetCameraLook();
     void smoothCameraLook(float x, float y);
+    bool isCameraFollowing() const { return !mCameraFollowTarget.expired(); }
+    bool isCameraPovTarget(const Player* player)
+    {
+        return isCameraOperator() && mCameraPov && mCameraFollowTarget.lock().get() == player;
+    }
     float getCameraFov() const { return mCameraFov; }
     void travel(float x, float y, float z) override;
     bool swing(InteractionHand::EInteractionHand);
@@ -172,6 +178,11 @@ public:
 
 private:
     float mCameraSpeed = 0.3f;
+    boost::weak_ptr<Player> mCameraFollowTarget;
+    bool mCameraPov = false;
+    double mCameraFollowX = 0.0;
+    double mCameraFollowY = 0.0;
+    double mCameraFollowZ = 0.0;
     float mCameraFov = 70.0f;
     float mCameraSmoothing = 0.2f;
     float mCameraLookSmoothing = 0.12f;

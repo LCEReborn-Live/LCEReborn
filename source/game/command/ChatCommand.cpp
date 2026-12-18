@@ -233,6 +233,8 @@ bool ChatCommand::ParseGameType(const std::wstring& word, const GameType** type)
         *type = GameType::CREATIVE;
     else if (value == L"adventure" || value == L"a" || value == L"2")
         *type = GameType::ADVENTURE;
+    else if (value == L"spectator" || value == L"sp" || value == L"3")
+        *type = GameType::SPECTATOR;
     else
         return false;
     return true;

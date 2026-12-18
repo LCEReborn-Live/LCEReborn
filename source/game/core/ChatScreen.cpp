@@ -80,7 +80,8 @@ const unsigned int kKeyFocusFill = 0x47FFFFFF;
 const wchar_t* const kSelectors[] = {L"@p", L"@a", L"@r", L"@s", L"@e"};
 const wchar_t* const kSelectorKeys[] = {L"type=", L"name=", L"r=",  L"rm=", L"c=",  L"m=",  L"l=",
                                         L"lm=",   L"x=",    L"y=",  L"z=",  L"dx=", L"dy=", L"dz="};
-const wchar_t* const kGameModes[] = {L"survival", L"creative", L"adventure"};
+const wchar_t* const kGameModes[] = {L"survival", L"creative", L"adventure", L"spectator"};
+const int kGameModeCount = sizeof(kGameModes) / sizeof(kGameModes[0]);
 
 const wchar_t* const kQuickPhrases[] = {L"Hello!",      L"Follow me", L"Come here", L"Wait for me",
                                         L"Help!",       L"Thanks!",   L"Good game"};
@@ -333,7 +334,7 @@ bool SuggestSelector(State& s, const std::wstring& word)
         options.insert(std::lower_bound(options.begin(), options.end(), std::wstring(L"player")), L"player");
     }
     else if (key == L"m")
-        options.assign(kGameModes, kGameModes + 3);
+        options.assign(kGameModes, kGameModes + kGameModeCount);
     else if (key == L"name")
         options = PlayerNames();
     for (size_t index = 0; index < options.size(); ++index)
@@ -370,7 +371,7 @@ std::vector<std::wstring> ArgumentOptions(const State& s, const std::wstring& ki
     else if (kind == L"entity")
         options = EntityNames();
     else if (kind == L"mode")
-        options.assign(kGameModes, kGameModes + 3);
+        options.assign(kGameModes, kGameModes + kGameModeCount);
     else if (kind == L"coord")
     {
         options.push_back(L"~");

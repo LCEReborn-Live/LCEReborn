@@ -1069,11 +1069,21 @@ unsigned int GameRenderer::getCameraThirdPerson()
 
 float GameRenderer::getCameraYRot(float amount)
 {
+    if (mMinecraft->mPlayer->isCameraOperator() && mMinecraft->mPlayer->isCameraFollowing())
+    {
+        boost::shared_ptr<Entity> target = mMinecraft->mPlayer->GetCamera();
+        return target->mYRotO + Mth::wrapDegrees(target->mYRot - target->mYRotO) * amount;
+    }
     return (mMinecraft->mPlayer->mYRot - mMinecraft->mPlayer->mYRotO) * amount + mMinecraft->mPlayer->mYRotO;
 }
 
 float GameRenderer::getCameraXRot(float amount)
 {
+    if (mMinecraft->mPlayer->isCameraOperator() && mMinecraft->mPlayer->isCameraFollowing())
+    {
+        boost::shared_ptr<Entity> target = mMinecraft->mPlayer->GetCamera();
+        return target->mXRotO + (target->mXRot - target->mXRotO) * amount;
+    }
     return (mMinecraft->mPlayer->mXRot - mMinecraft->mPlayer->mXRotO) * amount + mMinecraft->mPlayer->mXRotO;
 }
 
@@ -3456,7 +3466,8 @@ static void ApplyMouseLook(Minecraft* minecraft)
             static_cast<float>(GameSettings::GetGameSettings(player, eGameSetting_GameSensitivity)) / 200.0f * 0.6f
             + 0.2f;
         float scale = sensitivity * sensitivity * sensitivity * 8.0f;
-        if (localPlayer->isCameraOperator() && localPlayer->isCameraFollowing())
+        if (localPlayer->isCameraOperator() && (localPlayer->isCameraFollowing() || localPlayer->isCameraOrbiting()
+                                               || localPlayer->isCameraTransitioning()))
             localPlayer->resetCameraLook();
         else if (localPlayer->isCameraOperator())
             localPlayer->smoothCameraLook(x * scale, y * scale);

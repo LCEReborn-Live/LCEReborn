@@ -8,10 +8,12 @@
 #include "game/network/ServerGamePacketListenerImpl.hpp"
 #include "game/server/MinecraftServer.hpp"
 #include "game/server/ServerPlayer.hpp"
+#include "game/network/ClientboundPlayerPositionPacket.hpp"
+#include <cmath>
 
 CameraChatCommand::CameraChatCommand()
     : ChatCommand(L"camera", L"<on|off> [player] | <save|load> <1-9> | <speed|fov|smooth|looksmooth> <value> | <follow|pov> <player|off>",
-                  L"on|off|save|load|speed|fov|smooth|looksmooth|follow|pov targets", ePermission_Everyone)
+                  L"on|off|save|load|speed|fov|smooth|looksmooth|follow|pov|orbit targets", ePermission_Everyone)
 {
 }
 
@@ -28,8 +30,16 @@ bool CameraChatCommand::run(const CommandSource& source, const Words& words)
                 return true;
             }
             int slot;
-            if (words.size() != 3 || !CommandArguments::ParseInt(words[2], 1, 9, &slot))
+            double seconds = 0.0;
+            if ((words.size() != 3 && !(action == L"load" && words.size() == 4))
+                || !CommandArguments::ParseInt(words[2], 1, 9, &slot))
                 return false;
+            if (words.size() == 4 && (!CommandArguments::ParseNumber(words[3], &seconds)
+                || !std::isfinite(seconds) || seconds < 0.1 || seconds > 60.0))
+            {
+                Fail(source, L"Transition duration must be 0.1..60 seconds.");
+                return true;
+            }
             ServerPlayer::CameraView& view = source.player->mCameraViews[slot - 1];
             if (action == L"save")
             {
@@ -47,7 +57,16 @@ bool CameraChatCommand::run(const CommandSource& source, const Words& words)
             else
             {
                 // Preserve yaw/pitch order; ServerPlayer::teleportTo swaps these arguments.
-                source.player->mConnection->teleport(view.x, view.y, view.z, view.yaw, view.pitch, true, true);
+                if (seconds > 0.0)
+                {
+                    boost::unordered_set<const ClientboundPlayerPositionPacket::RelativeArgument*> relative;
+                    boost::shared_ptr<ClientboundPlayerPositionPacket> packet(new ClientboundPlayerPositionPacket(
+                        view.x, view.y, view.z, view.yaw, view.pitch, relative, -1));
+                    packet->cameraTransitionSeconds = static_cast<float>(seconds);
+                    source.player->mConnection->send(packet);
+                }
+                else
+                    source.player->mConnection->teleport(view.x, view.y, view.z, view.yaw, view.pitch, true, true);
                 Tell(source, L"Camera view loaded: " + words[2]);
             }
             return true;
@@ -80,9 +99,11 @@ bool CameraChatCommand::run(const CommandSource& source, const Words& words)
             gMinecraftServer->mMasterGameMode->RemoveCameraParticipant(player);
         player->StopSpectatingPlayer();
         player->updateClientsCameras();
-        // Leaving filming mode during a minigame stays spectator until the next round.
-        player->setGameMode(value == L"on" || Minecraft::InMiniGame(eMiniGameId_Any, true)
-                                ? GameType::SPECTATOR : GameType::SURVIVAL);
+        if (value == L"off" && Minecraft::InMiniGame(eMiniGameId_Any, true)
+            && gMinecraftServer->mMasterGameMode != NULL)
+            gMinecraftServer->mMasterGameMode->RestoreCameraParticipant(player);
+        else
+            player->setGameMode(value == L"on" ? GameType::SPECTATOR : GameType::SURVIVAL);
         player->mFallDistance = 0.0f;
     }
     Tell(source, value == L"on" ? L"Camera mode enabled." : L"Camera mode disabled.");

@@ -484,7 +484,7 @@ public:
     void SetNoCollisionSize();
     void setName(const std::wstring& name);
     virtual void onCrafted(not_null_ptr<ItemInstance> item);
-    boost::shared_ptr<Entity> GetCamera();
+    virtual boost::shared_ptr<Entity> GetCamera();
     void Follow(bool follow);
     uint8_t SpectateAsSkull();
     bool SpectateAsInvisible();

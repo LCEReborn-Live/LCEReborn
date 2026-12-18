@@ -190,6 +190,19 @@ void MasterGameMode::RemoveCameraParticipant(boost::shared_ptr<ServerPlayer> pla
         scoreboard->addPlayerToTeam(player->mXuid, team);
 }
 
+void MasterGameMode::RestoreCameraParticipant(boost::shared_ptr<ServerPlayer> player)
+{
+    std::vector<boost::shared_ptr<ServerPlayer> > players(1, player);
+    player->setGameMode(GetMiniGame()->getPlayerGameType());
+    mGameStats.AddPlayerStats(player);
+    GameModeUtilities::DistributePlayersInTeams(&players, gMinecraftServer->getLevel(0)->GetScoreboard());
+    PlacePlayers(&players, false, false);
+    PreparePlayersForGamemode(&players);
+    SetPlayerInvulnerable(player, mPlayersInvulnerable);
+    SetLockPlayerPosition(player, mState == eInternalGameModeState_PreparingRound
+        || mState == eInternalGameModeState_WaitingToStart || mState == eInternalGameModeState_RoundStarting);
+}
+
 long long MasterGameMode::GetCurrentTimeMillis()
 {
     return System::processTimeInMilliSecs();

@@ -1362,6 +1362,15 @@ void ClientPacketListener::handleRemoveEntity(boost::shared_ptr<ClientboundRemov
 
 void ClientPacketListener::handleMovePlayer(boost::shared_ptr<ClientboundPlayerPositionPacket> packet)
 {
+    if (packet->getId() == -1)
+    {
+        boost::shared_ptr<MultiplayerLocalPlayer> camera = m_minecraft->mLocalPlayers[m_playerId];
+        if (camera && camera->isCameraOperator() && packet->cameraTransitionSeconds >= 0.1f
+            && packet->cameraTransitionSeconds <= 60.0f)
+            camera->startCameraTransition(packet->getX(), packet->getY(), packet->getZ(),
+                                          packet->getYRot(), packet->getXRot(), packet->cameraTransitionSeconds);
+        return;
+    }
     boost::shared_ptr<Player> player = m_minecraft->mLocalPlayers[m_playerId];
     double x = packet->getX();
     double y = packet->getY();

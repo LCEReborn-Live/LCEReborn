@@ -48,29 +48,48 @@ and can therefore change the outcome of the current match.
 
 ### Player following
 
-`/camera follow <player>` follows a player currently loaded on the client, keeping
-the camera's world-space offset at the time the command is entered and aiming at
-the player's eyes. Position the camera at the desired distance and height first.
-Names containing spaces are accepted without quotes. `/camera follow off` returns
-to free flight. The offset does not rotate when the target turns.
+`/camera follow <player>` uses the target entity as the rendered camera, through
+the same entity-camera path used by minigame spectators, with standard third-person
+distance and collision handling. The target remains visible. Names containing
+spaces are accepted without quotes. `/camera follow off` returns to free flight.
 
-Movement uses `/camera smooth`; aiming uses `/camera looksmooth`. While following,
-manual flight and mouse look are ignored; the wheel still sets the speed for later
-free flight. Chat and menus pause following. Loading a view, teleporting the
-operator, toggling camera mode, losing the target, or target death ends following.
-A target displacement over 128 blocks from the desired camera position also ends
-following. Following does not request distant players or chunks from the server.
+Tracking uses the target's interpolated position and rotation rather than moving
+and turning a separate camera each tick. Free-flight smoothing settings do not
+apply. Manual flight and mouse look are ignored; the wheel sets later free-flight
+speed. Tracking continues while chat or menus are open. Loading a view, teleporting
+the operator, toggling camera mode, losing the target, or target death ends tracking.
+Only targets already loaded on the client can be selected.
 
 `/camera pov <player>` switches to the player's eye position and copies their
 yaw/pitch, forcing first-person view. The target's body is hidden in the operator's
 view. This is a world-camera view, not a copy of the target's screen: their HUD,
 inventory and first-person hands are not reproduced. Network updates determine
 how closely the view matches the target. `/camera pov off` or `/camera follow off`
-ends either mode at the camera's current position. Chat/menu opening pauses POV
-as well as offset following. Switching to `/camera follow <player>` keeps the
-current offset, so exit POV and move away first for an external shot.
+ends either mode near the target's current position. Switch directly between
+`follow` and `pov` to change between third-person and first-person views.
 
 ### Flight controls and saved views
+
+### Orbit
+
+Position the camera 2–64 blocks horizontally from the desired centre, with an eye
+height difference of at most 64 blocks. Then use:
+
+- `/camera orbit player Alex` — orbit a loaded player, aiming at their eyes.
+- `/camera orbit point 100 70 200` — orbit an absolute world-space point.
+- `/camera orbit speed 15` — angular speed in degrees per second (default 15).
+  Range: -90 to 90; negative reverses direction, zero stops angular movement.
+- `/camera orbit off` — return to free flight at the current position.
+
+Radius, height and starting angle come from the current camera position. Names
+with spaces are supported after `player`. Point coordinates must be absolute
+numbers; relative coordinates are not supported. Manual movement and mouse look
+are ignored during orbit; chat/menus pause it. Look smoothing controls aiming.
+Player loss/death, operator teleport, loading a view, or a target displacement
+over 128 blocks stops orbit. Selecting follow/POV replaces orbit and vice versa.
+Orbit uses spectator no-clip and can pass through terrain. Start with a clear shot.
+
+### Free flight
 
 While `/camera on` is active:
 
@@ -87,6 +106,11 @@ While `/camera on` is active:
   This setting affects mouse input only, not controller sticks.
 - `/camera save 1` saves position and look direction in slot 1–9 on the server.
 - `/camera load 1` returns to that view using a server-authorized teleport.
+- `/camera load 1 5` flies to that view in 5 seconds (0.1–60 seconds), with
+  eased position and shortest-path yaw interpolation. Chat/menus pause the flight;
+  follow, POV, orbit, another view load or a server teleport cancels it. The path
+  is a straight no-clip segment and does not avoid terrain. FOV is unchanged.
+  This transition packet extension requires matching updated client/server builds.
 
 Keyboard shortcuts (camera mode only, with chat and menus closed):
 
@@ -113,8 +137,10 @@ An authorized operator can save/load their own views without host permissions.
 - Gameplay HUD, chat history, tooltips and name tags are hidden. Chat still opens for
   entering commands.
 - Original FUI round splashes remain, including Showdown and the actual winner's name.
-- `/camera off` leaves a minigame camera as a normal spectator until the next round;
-  in an ordinary world it returns to Survival. Disconnecting clears camera status.
+- `/camera off` restores minigame participation, places the player at a spawn and
+  restores minigame abilities/equipment and team assignment. Round statistics start
+  fresh; prior elimination and progress are not restored. In an ordinary world it
+  returns to Survival. Disconnecting clears camera status.
 
 Record the camera client's window with OBS. The dedicated server itself has no
 rendered camera window. This does not add camera paths or replay recording.

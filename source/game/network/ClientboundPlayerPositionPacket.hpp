@@ -54,6 +54,7 @@ public:
     float getYRot();
     float getXRot();
     int getId();
+    float cameraTransitionSeconds = 0.0f;
     bool hasRot();
     const boost::unordered_set<const RelativeArgument*>& getRelativeArguments();
 

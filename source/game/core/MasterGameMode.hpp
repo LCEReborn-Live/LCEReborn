@@ -290,6 +290,7 @@ public:
     static std::wstring GetOptionName(EMiniGameId miniGame, eCustomGameModeHostOption option);
     bool IsPlayerReady(unsigned int playerIndex);
     void RemoveCameraParticipant(boost::shared_ptr<ServerPlayer> player);
+    void RestoreCameraParticipant(boost::shared_ptr<ServerPlayer> player);
 
 private:
     friend class CheckpointCommand;

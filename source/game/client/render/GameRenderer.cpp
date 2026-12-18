@@ -1,4 +1,5 @@
 #include "game/client/render/GameRenderer.hpp"
+#include "game/core/ChatScreen.hpp"
 
 #include "game/client/render/ShaderPackBridge.hpp"
 #include "game/core/VideoSettings.hpp"
@@ -978,6 +979,8 @@ float GameRenderer::getFov(float amount, bool useSmoothing)
     boost::shared_ptr<MultiplayerLocalPlayer> player = Minecraft::GetInstance()->mPlayer;
     const int playerIndex = player != NULL ? player->mUserIndex : 0;
 
+    if (player && player->isCameraOperator())
+        return player->getCameraFov();
     float fov = static_cast<float>(VideoSettings::FOV_NORMAL);
     if (useSmoothing)
     {
@@ -1039,6 +1042,8 @@ void GameRenderer::bobHurt(float partialTick)
 
 void GameRenderer::bobView(float partialTick)
 {
+    if (mMinecraft->mPlayer && mMinecraft->mPlayer->isCameraOperator())
+        return;
     if (!eTYPE_DERIVED_FROM(EntityType::PLAYER, getCamera()->GetType()))
         return;
 
@@ -3420,12 +3425,17 @@ static void ApplyMouseLook(Minecraft* minecraft)
     {
         float x;
         float y;
-        if (!g_pInput->ConsumeMouseLook(player, &x, &y))
-            continue;
         boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = minecraft->mLocalPlayers[player];
         MultiPlayerGameMode* gameMode = minecraft->mGameModes[player];
-        if (localPlayer == NULL || gameMode == NULL || minecraft->mScreen != NULL)
+        const bool mouseActive = g_pInput->ConsumeMouseLook(player, &x, &y);
+        if (localPlayer == NULL)
             continue;
+        if (!mouseActive || gameMode == NULL || minecraft->mScreen != NULL
+            || gConsoleUIController.GetMenuDisplayed(player) || ChatScreen::IsOpen(player))
+        {
+            localPlayer->resetCameraLook();
+            continue;
+        }
         if (!gameMode->isInputAllowed(EControllerActions_LookLeft)
             && !gameMode->isInputAllowed(EControllerActions_LookRight))
             x = 0.0f;
@@ -3445,7 +3455,13 @@ static void ApplyMouseLook(Minecraft* minecraft)
             static_cast<float>(GameSettings::GetGameSettings(player, eGameSetting_GameSensitivity)) / 200.0f * 0.6f
             + 0.2f;
         float scale = sensitivity * sensitivity * sensitivity * 8.0f;
-        localPlayer->turn(x * scale, y * scale);
+        if (localPlayer->isCameraOperator())
+            localPlayer->smoothCameraLook(x * scale, y * scale);
+        else
+        {
+            localPlayer->resetCameraLook();
+            localPlayer->turn(x * scale, y * scale);
+        }
     }
 }
 #endif

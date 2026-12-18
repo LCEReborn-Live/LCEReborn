@@ -1752,10 +1752,15 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 using PointerEvent = C_4JInput::ContainerPointerEvent;
                 PointerEvent::Phase hotbarAction;
                 if (g_pInput->ConsumeHotbarInput(playerIdx, &hotbarSlot, &hotbarSteps, &hotbarAction)
-                    && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemLeft)
-                    && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemRight))
+                    && (mPlayer->isCameraOperator()
+                        || (mGameMode->isInputAllowed(EControllerActions_CycleHeldItemLeft)
+                            && mGameMode->isInputAllowed(EControllerActions_CycleHeldItemRight))))
                 {
-                    if (hotbarSlot >= 0)
+                    if (mPlayer->isCameraOperator())
+                    {
+                        mPlayer->adjustCameraSpeed(-hotbarSteps);
+                    }
+                    else if (hotbarSlot >= 0)
                     {
 #if !LCE_PLATFORM_SWITCH
                         if (mPlayer->mAbilities.mInstabuild && mGameMode->isCreative()

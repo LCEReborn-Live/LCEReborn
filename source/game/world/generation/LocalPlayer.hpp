@@ -114,6 +114,12 @@ public:
     bool isControlledCamera();
     virtual unsigned int getPermissionLevel();
     void chat(const std::wstring&);
+    void adjustCameraSpeed(int steps);
+    void resetCameraMotion();
+    void resetCameraLook();
+    void smoothCameraLook(float x, float y);
+    float getCameraFov() const { return mCameraFov; }
+    void travel(float x, float y, float z) override;
     bool swing(InteractionHand::EInteractionHand);
     void respawn();
     void actuallyHurt(const DamageSource*, float);
@@ -165,6 +171,16 @@ public:
     int getTicksInWater();
 
 private:
+    float mCameraSpeed = 0.3f;
+    float mCameraFov = 70.0f;
+    float mCameraSmoothing = 0.2f;
+    float mCameraLookSmoothing = 0.12f;
+    double mCameraLookX = 0.0;
+    double mCameraLookY = 0.0;
+    long long mCameraLookTime = 0;
+    double mCameraVelocityX = 0.0;
+    double mCameraVelocityY = 0.0;
+    double mCameraVelocityZ = 0.0;
     friend class Boat;
     friend class ChangeStateConstraint;
     friend class CGameNetworkManager;

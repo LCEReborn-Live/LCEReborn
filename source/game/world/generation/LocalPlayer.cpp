@@ -7,6 +7,10 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include "game/command/CommandArguments.hpp"
+#include "game/core/ChatScreen.hpp"
+#include "game/core/System.hpp"
 
 #include "game/core/GameSettings.hpp"
 #include "game/network/ClientboundContainerOpenPacket.hpp"
@@ -476,6 +480,8 @@ boost::shared_ptr<Entity> LocalPlayer::changeDimension(int dimension)
 void LocalPlayer::onSyncedDataUpdated(const EntityDataAccessor_Base* accessor)
 {
     Player::onSyncedDataUpdated(accessor);
+    if (DATA_CAMERA_OPERATOR->getId() == accessor->getId())
+        resetCameraMotion();
     if (DATA_LIVING_ENTITY_FLAGS->getId() != accessor->getId())
         return;
 
@@ -910,7 +916,7 @@ void LocalPlayer::aiStep()
 
     const float creativeFlyVerticalSpeed = 0.57f;
 
-    if (mAbilities.mFlying && isControlledCamera())
+    if (!isCameraOperator() && mAbilities.mFlying && isControlledCamera())
     {
         if ((mButtonsDown & (1LL << EControllerActions_Sneak)) != 0)
             mYd -= creativeFlyVerticalSpeed;
@@ -985,7 +991,7 @@ void LocalPlayer::aiStep()
 
     if (mAbilities.mMayfly || isAllowedToFly() || !mOnGround)
     {
-        if (mAbilities.mFlying)
+        if (mAbilities.mFlying && !isCameraOperator())
         {
             Vec3* look = getViewVector(1.0f);
             if (!isSprinting() && !isSpectator())
@@ -1111,6 +1117,80 @@ void LocalPlayer::move(MoverType type, double xa, double ya, double za, bool col
     double zOld = mZ;
     Entity::move(type, xa, ya, za, collide);
     updateAutoJump(static_cast<float>(mX - xOld), static_cast<float>(mZ - zOld));
+}
+
+void LocalPlayer::adjustCameraSpeed(int steps)
+{
+    if (isCameraOperator())
+        mCameraSpeed = static_cast<float>(std::max(0.02, std::min(2.0,
+            mCameraSpeed * std::pow(1.2, std::max(-20, std::min(20, steps))))));
+}
+
+void LocalPlayer::resetCameraMotion()
+{
+    mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+    resetCameraLook();
+}
+
+void LocalPlayer::resetCameraLook()
+{
+    mCameraLookX = mCameraLookY = 0.0;
+    mCameraLookTime = 0;
+}
+
+void LocalPlayer::smoothCameraLook(float x, float y)
+{
+    const long long now = System::processTimeInNanoSecs();
+    const double elapsed = mCameraLookTime == 0 ? 1.0 / 60.0
+        : std::max(0.0, std::min(0.1, (now - mCameraLookTime) / 1000000000.0));
+    mCameraLookTime = now;
+    mCameraLookX += x;
+    mCameraLookY += y;
+    // Clamp the pending pitch target too, avoiding a backlog at vertical limits.
+    mCameraLookY = std::max((mXRot - 90.0) / 0.15,
+                           std::min((mXRot + 90.0) / 0.15, mCameraLookY));
+    const double response = mCameraLookSmoothing <= 0.0f ? 1.0
+        : 1.0 - std::exp(-elapsed / mCameraLookSmoothing);
+    const float dx = static_cast<float>(mCameraLookX * response);
+    const float dy = static_cast<float>(mCameraLookY * response);
+    mCameraLookX -= dx;
+    mCameraLookY -= dy;
+    turn(dx, dy);
+}
+
+void LocalPlayer::travel(float x, float y, float z)
+{
+    if (!isCameraOperator())
+    {
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+        Player::travel(x, y, z);
+        return;
+    }
+
+    // One movement path for filming: no extra spectator drift or vertical acceleration.
+    const bool active = isControlledCamera() && mMinecraft->mScreen == NULL
+                        && !gConsoleUIController.GetMenuDisplayed(mUserIndex)
+                        && !ChatScreen::IsOpen(mUserIndex);
+    const double forward = active ? mInput->mMoveForward : 0.0;
+    const double strafe = active ? mInput->mMoveStrafe : 0.0;
+    const double vertical = active ? (mInput->mJumping ? 1.0 : 0.0)
+        - (g_pInput->ButtonDown(mUserIndex, EControllerActions_Sneak) ? 1.0 : 0.0) : 0.0;
+    const double yaw = mYRot * 3.141592653589793 / 180.0;
+    Vec3* look = getViewVector(1.0f);
+    double dx = look->x * forward + std::cos(yaw) * strafe;
+    double dy = look->y * forward + vertical;
+    double dz = look->z * forward + std::sin(yaw) * strafe;
+    const double length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const double scale = mCameraSpeed / std::max(1.0, length);
+    mCameraVelocityX += (dx * scale - mCameraVelocityX) * mCameraSmoothing;
+    mCameraVelocityY += (dy * scale - mCameraVelocityY) * mCameraSmoothing;
+    mCameraVelocityZ += (dz * scale - mCameraVelocityZ) * mCameraSmoothing;
+    if (!active)
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+    mNoPhysics = true;
+    Entity::move(eMoverType_Self, mCameraVelocityX, mCameraVelocityY, mCameraVelocityZ, false);
+    mXd = mYd = mZd = 0.0;
+    mFallDistance = 0.0f;
 }
 
 int LocalPlayer::openFireworks(int x, int y, int z)
@@ -2225,6 +2305,39 @@ unsigned long long LocalPlayer::sendPosition()
 
 void LocalPlayer::chat(const std::wstring& message)
 {
+    const std::vector<std::wstring> words = CommandArguments::Split(message);
+    if (words.size() >= 2 && CommandArguments::Lower(words[0]) == L"/camera")
+    {
+        const std::wstring action = CommandArguments::Lower(words[1]);
+        if (action == L"speed" || action == L"fov" || action == L"smooth" || action == L"looksmooth")
+        {
+            double value = 0.0;
+            std::wstring reply;
+            if (!isCameraOperator())
+                reply = L"Enable /camera on first.";
+            else if (words.size() != 3 || !CommandArguments::ParseNumber(words[2], &value)
+                     || !std::isfinite(value)
+                     || (action == L"speed" && (value < 0.02 || value > 2.0))
+                     || (action == L"fov" && (value < 20.0 || value > 110.0))
+                     || (action == L"smooth" && (value < 0.05 || value > 1.0))
+                     || (action == L"looksmooth" && (value < 0.0 || value > 0.5)))
+                reply = L"Usage: /camera speed 0.02..2 | fov 20..110 | smooth 0.05..1 | looksmooth 0..0.5";
+            else
+            {
+                if (action == L"speed") mCameraSpeed = static_cast<float>(value);
+                if (action == L"fov") mCameraFov = static_cast<float>(value);
+                if (action == L"smooth") mCameraSmoothing = static_cast<float>(value);
+                if (action == L"looksmooth")
+                {
+                    mCameraLookSmoothing = static_cast<float>(value);
+                    resetCameraLook();
+                }
+                reply = L"Camera " + action + L" = " + words[2];
+            }
+            mMinecraft->mGui->addChatLine(reply, mUserIndex, 0xFFFFFF);
+            return;
+        }
+    }
     mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundChatPacket(message)));
 }
 

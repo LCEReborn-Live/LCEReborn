@@ -1342,6 +1342,10 @@ void MasterGameMode::PlacePlayers(std::vector<boost::shared_ptr<ServerPlayer> >*
 
 void MasterGameMode::PositionPlayersAtStartingPosition()
 {
+    std::vector<boost::shared_ptr<ServerPlayer> >* allPlayers = ServerPlayers()->getPlayers();
+    for (size_t index = 0; index < allPlayers->size(); ++index)
+        for (int slot = 0; slot < 9; ++slot)
+            allPlayers->at(index)->mCameraViews[slot].valid = false;
     PlacePlayers(ServerPlayers()->getPlayers(), true, false);
     // Bring cameras to the new map without assigning a participant spawn slot.
     const std::vector<boost::shared_ptr<ServerPlayer> > participants = GetPlayers(false, false);

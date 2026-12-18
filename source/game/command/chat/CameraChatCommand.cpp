@@ -10,12 +10,48 @@
 #include "game/server/ServerPlayer.hpp"
 
 CameraChatCommand::CameraChatCommand()
-    : ChatCommand(L"camera", L"<on|off> [player]", L"on|off targets", ePermission_Everyone)
+    : ChatCommand(L"camera", L"<on|off> [player] | <save|load> <1-9> | <speed|fov|smooth|looksmooth> <value>",
+                  L"on|off|save|load|speed|fov|smooth|looksmooth targets", ePermission_Everyone)
 {
 }
 
 bool CameraChatCommand::run(const CommandSource& source, const Words& words)
 {
+    if (words.size() >= 2)
+    {
+        const std::wstring action = CommandArguments::Lower(words[1]);
+        if (action == L"save" || action == L"load")
+        {
+            if (!source.player || !source.player->isCameraOperator())
+            {
+                Fail(source, L"Enable camera mode before saving or loading a view.");
+                return true;
+            }
+            int slot;
+            if (words.size() != 3 || !CommandArguments::ParseInt(words[2], 1, 9, &slot))
+                return false;
+            ServerPlayer::CameraView& view = source.player->mCameraViews[slot - 1];
+            if (action == L"save")
+            {
+                view.valid = true;
+                view.dimension = source.player->mDimension;
+                view.x = source.player->mX;
+                view.y = source.player->mY;
+                view.z = source.player->mZ;
+                view.yaw = source.player->mYRot;
+                view.pitch = source.player->mXRot;
+                Tell(source, L"Camera view saved: " + words[2]);
+            }
+            else if (!view.valid || view.dimension != source.player->mDimension)
+                Fail(source, L"No camera view in this slot for the current map/dimension.");
+            else
+            {
+                source.player->teleportTo(view.x, view.y, view.z, view.yaw, view.pitch);
+                Tell(source, L"Camera view loaded: " + words[2]);
+            }
+            return true;
+        }
+    }
     // Filming is host/moderator controlled, also in minigames with cheats disabled.
     INetworkPlayer* network = source.player && source.player->mConnection
                                  ? source.player->mConnection->getNetworkPlayer() : NULL;

@@ -1401,7 +1401,10 @@ void ClientPacketListener::handleMovePlayer(boost::shared_ptr<ClientboundPlayerP
         yRot += player->mYRot;
     boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = boost::dynamic_pointer_cast<MultiplayerLocalPlayer>(player);
     if (localPlayer != 0)
+    {
         localPlayer->fjResetBounceHeight();
+        localPlayer->resetCameraMotion();
+    }
     if (hasRot)
     {
         player->absMoveTo(x, y, z, yRot, xRot);

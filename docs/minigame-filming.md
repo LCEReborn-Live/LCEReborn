@@ -46,6 +46,33 @@ and can therefore change the outcome of the current match.
 
 ## Camera and interface
 
+### Flight controls and saved views
+
+While `/camera on` is active:
+
+- Mouse wheel changes flight speed by 20% per step, within 0.02–2 blocks per tick.
+- `/camera speed 0.3` sets flight speed (default 0.3 blocks per tick).
+- `/camera smooth 0.2` sets acceleration/braking response, from 0.05 (soft) to
+  1 (instant). Default: 0.2. This smooths movement, not mouse rotation.
+- `/camera fov 70` sets a fixed camera FOV between 20 and 110 degrees, unaffected
+  by sprinting or water. Default: 70.
+- `/camera looksmooth 0.12` smooths mouse rotation with a time constant in seconds
+  (0–0.5, default 0.12). Larger values give softer, slower response; 0 disables
+  smoothing. Mouse sensitivity and invert-look still apply. Pending rotation is
+  cleared on chat/menu opening, loss of mouse capture, teleport, and camera toggle.
+  This setting affects mouse input only, not controller sticks.
+- `/camera save 1` saves position and look direction in slot 1–9 on the server.
+- `/camera load 1` returns to that view using a server-authorized teleport.
+
+Forward/back follows the look direction, strafe moves sideways, jump rises and
+sneak descends. Diagonal input is normalized. Opening chat or a menu stops camera
+motion immediately. Camera view bobbing is disabled.
+
+Flight settings are local to the current player instance and reset on respawn or
+reconnection. Saved views do not include FOV; they reset on respawn, reconnection,
+or the start of another round/subround, and cannot load across dimensions.
+An authorized operator can save/load their own views without host permissions.
+
 - Free spectator flight, no player model, name tag or shadow.
 - No participant spawn slot, combat, block breaking, item use or forced winner camera.
 - Camera status survives respawn and the return to the lobby. At map start the camera

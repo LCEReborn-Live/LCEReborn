@@ -781,7 +781,10 @@ bool CInput::ConsumeMouseLook(int pad, float* x, float* y)
     {
         return false;
     }
-    return keyboardMouse.ConsumeLook(x, y);
+    *x = *y = 0.0f;
+    keyboardMouse.ConsumeLook(x, y);
+    // Report active mouse capture even on idle frames so camera smoothing can settle.
+    return true;
 }
 
 void CInput::UpdateMouseCapture()

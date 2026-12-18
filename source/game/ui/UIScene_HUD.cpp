@@ -2052,8 +2052,7 @@ void UIScene_HUD::handleGameTick()
         SetRoundNumber(0, 0, false);
         SetTooltipsEnabled(false);
         SetNumBossBars(0);
-        ShowAttackIndicator(false, 0.0f, 0);
-        ShowPulser(false);
+        getFJ_Hud()->ShowPulser(false);
         HideSelectedLabel();
         for (int index = 0; index < 10; ++index)
         {

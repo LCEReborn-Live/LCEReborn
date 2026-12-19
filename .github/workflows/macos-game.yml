@@ -1,0 +1,31 @@
+name: macOS game and launcher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+      - name: Prepare dependencies
+        run: |
+          python tools/build/deps.py build/deps
+          python tools/build/layout.py build/deps build/third_party
+      - name: Configure full game and launcher
+        run: cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release
+      - name: Compile full game and launcher
+        run: cmake --build build/macos --parallel 3

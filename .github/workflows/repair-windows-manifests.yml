@@ -1,0 +1,25 @@
+name: Repair Windows update manifests
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: update-manifest-publication
+  queue: max
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Test publication with actual Windows filenames
+        run: python -m unittest discover -s tools/tests -p test_manifest_publication.py
+      - name: Recover published Windows metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/repair_windows_manifests.py

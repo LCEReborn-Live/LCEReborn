@@ -8,7 +8,7 @@ import re
 import subprocess
 import tempfile
 
-PATTERN = re.compile(r'^LCE-(?:Windows|Linux)-(?:x64|arm64)-(?:Install|Updates|AppImage)\.json$')
+PATTERN = re.compile(r'^LCE-(?:Windows(?:-x64)?|Linux-(?:x64|arm64))-(?:Install|Updates|AppImage)\.json$')
 
 
 def gh(repo, *args):
@@ -33,6 +33,15 @@ def publish(root, tag, repo):
     if not files:
         raise ValueError('No update manifests found')
     with tempfile.TemporaryDirectory() as temporary:
+        # Retain versioned-release copies for existing clients, while keeping
+        # all update payloads in the permanent metadata release too.
+        for path in root.rglob('*.lcepatch'):
+            asset = next((a for a in release['assets'] if a['name'] == path.name), {})
+            digest = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+            if asset.get('size') != path.stat().st_size or asset.get('digest') != digest:
+                raise ValueError('Published patch does not match local payload: ' + path.name)
+            if hashes.get(path.name) != digest:
+                gh(repo, 'release', 'upload', 'update-manifests', str(path), '--clobber')
         for path in files:
             raw = path.read_bytes()
             data = json.loads(raw)

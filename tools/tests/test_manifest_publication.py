@@ -13,7 +13,7 @@ class PublicationTests(unittest.TestCase):
     def test_refuse_catalog_before_matching_payload(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / 'LCE-Windows-x64-Updates.json').write_text(json.dumps({
+            (root / 'LCE-Windows-Updates.json').write_text(json.dumps({
                 'version': 'v1.2.3', 'packages': [{'name': 'delta.lcepatch', 'bytes': 10, 'sha256': 'a' * 64}]}))
             with patch.object(publish_manifests, 'gh', side_effect=[
                     json.dumps({'isDraft': False, 'assets': []}), json.dumps({'assets': []})]) as gh:
@@ -24,7 +24,7 @@ class PublicationTests(unittest.TestCase):
     def test_metadata_uses_permanent_release_and_versioned_name(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / 'LCE-Linux-arm64-Install.json').write_text(json.dumps({'version': 'v1.2.3'}))
+            (root / 'LCE-Windows-Install.json').write_text(json.dumps({'version': 'v1.2.3'}))
             calls = []
             def gh(repo, *args):
                 calls.append(args)
@@ -33,7 +33,7 @@ class PublicationTests(unittest.TestCase):
                 if args[:2] == ('release', 'view'):
                     return json.dumps({'assets': []})
                 self.assertEqual(args[:3], ('release', 'upload', 'update-manifests'))
-                self.assertEqual(Path(args[3]).name, 'v1.2.3--LCE-Linux-arm64-Install.json')
+                self.assertEqual(Path(args[3]).name, 'v1.2.3--LCE-Windows-Install.json')
                 return ''
             with patch.object(publish_manifests, 'gh', side_effect=gh):
                 publish_manifests.publish(root, 'v1.2.3', 'owner/repo')

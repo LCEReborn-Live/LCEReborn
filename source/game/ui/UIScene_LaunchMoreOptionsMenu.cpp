@@ -203,6 +203,11 @@ void UIScene_LaunchMoreOptionsMenu::UpdateDescriptionText()
     if (m_focusedItemId == -1)
         return;
 
+    if (m_focusedItemId == 0x50)
+    {
+        m_gameDescription.setLabel(UIString(L"Maximum connections: 8 or 16, including spectators and camera operators. Requires matching updated clients."), false, false);
+        return;
+    }
     int descriptionId = m_focusedItemId == WORLD_SIZE_SLIDER_ID ? static_cast<int>(IDS_GAMEOPTION_WORLD_SIZE)
                                                               : descriptionIds[m_focusedItemId];
     std::wstring description(L"");
@@ -260,6 +265,9 @@ void UIScene_LaunchMoreOptionsMenu::_init()
         {
             m_focusedItemId = 0;
             m_gameOptionsList.AddNewLabel(std::wstring(L10N::GetString(IDS_GAME_OPTIONS)), 0x34);
+            m_gameOptionsList.AddNewSlider(
+                std::wstring(m_initData->mPlayerSettings.mMaxPlayers == 16 ? L"Max players: 16" : L"Max players: 8"),
+                0x50, 0, 1, m_initData->mPlayerSettings.mMaxPlayers == 16 ? 1 : 0, false, 7, 3);
 
             if (MiniGameDef::GetCustomGameModeById(m_initData->mMiniGameId, true)->HasGameVariants())
             {
@@ -834,6 +842,12 @@ void UIScene_LaunchMoreOptionsMenu::handleSliderElementMove(int, int second, int
     case 0x1c:
         m_initData->mMatchmakingFilters[0] = value;
         m_lootSet.Update(m_gameOptionsList, value);
+        m_initData->mSettingsChanged = true;
+        return;
+    case 0x50:
+        m_initData->mPlayerSettings.mMaxPlayers = value == 1 ? 16 : 8;
+        m_initData->mPlayerSettings.mHostOptions.Set(eCustomGameModeHostOption_MaxPlayers, value == 1 ? 1 : 0);
+        m_gameOptionsList.SetItemLabel(0x50, UIString(value == 1 ? L"Max players: 16" : L"Max players: 8"), false);
         m_initData->mSettingsChanged = true;
         return;
     case 0x1d:

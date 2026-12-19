@@ -1,0 +1,34 @@
+name: Launcher FUI window controls
+on:
+  push:
+    paths: ['launcher/**', 'tools/tests/launcher_frame_test.cpp', 'tools/tests/launcher-frame/**', '.github/workflows/launcher-frame.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+      - name: Install Linux window system
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libxcb-cursor0
+      - name: Configure
+        run: cmake -S tools/tests/launcher-frame -B build/frame
+      - name: Build
+        run: cmake --build build/frame --config Release
+      - name: Check controls
+        if: runner.os != 'Linux'
+        run: ctest --test-dir build/frame -C Release --output-on-failure
+      - name: Check Linux controls
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ctest --test-dir build/frame -C Release --output-on-failure

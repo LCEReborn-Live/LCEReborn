@@ -52,7 +52,7 @@ class Vec3;
 class MasterGameMode : public CommonMasterGameMode
 {
 public:
-    static const int MAX_PLAYERS = 8;
+    static const int MAX_PLAYERS = 16;
 
     enum ETimerID
     {
@@ -289,6 +289,8 @@ public:
     static int GetOptionsCount(EMiniGameId miniGame, eCustomGameModeHostOption option);
     static std::wstring GetOptionName(EMiniGameId miniGame, eCustomGameModeHostOption option);
     bool IsPlayerReady(unsigned int playerIndex);
+    void RemoveCameraParticipant(boost::shared_ptr<ServerPlayer> player);
+    void RestoreCameraParticipant(boost::shared_ptr<ServerPlayer> player);
 
 private:
     friend class CheckpointCommand;

@@ -261,6 +261,7 @@
 #include "game/world/block/MinecartCommandBlock.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "game/world/block/CompressedBlockStorage.hpp"
+#include "game/server/MinecraftServer.hpp"
 #include "game/server/ServerLevel.hpp"
 #include "platform/C4JThreadImpl.hpp"
 #include "game/core/MemSect.hpp"
@@ -1104,7 +1105,13 @@ bool Minecraft::InMiniGame(EMiniGameId miniGameId, bool includeNextGameMode)
 
     const MiniGameDef* miniGame = GetInstance()->GetMiniGame();
     if (includeNextGameMode && miniGameId != eMiniGameId_Lobby && miniGame->GetId() == eMiniGameId_Lobby)
+    {
+        if (CMinecraftApp::IsDedicatedServer())
+            return gMinecraftServer != NULL && gMinecraftServer->mMasterGameMode != NULL
+                       ? gMinecraftServer->mMasterGameMode->GetNextGameMode() == miniGameId
+                       : gApp.GetFirstMiniGameType() == miniGameId;
         return GetInstance()->GetClientMasterGameMode()->GetNextGameMode() == miniGameId;
+    }
 
     return miniGame->GetId() == miniGameId;
 }
@@ -1113,7 +1120,12 @@ EMiniGameId Minecraft::GetMiniGameId()
 {
     const MiniGameDef* miniGame = GetInstance()->GetMiniGame();
     if (miniGame->GetId() == eMiniGameId_Lobby)
+    {
+        if (CMinecraftApp::IsDedicatedServer())
+            return gMinecraftServer != NULL && gMinecraftServer->mMasterGameMode != NULL
+                       ? gMinecraftServer->mMasterGameMode->GetNextGameMode() : gApp.GetFirstMiniGameType();
         return GetInstance()->GetClientMasterGameMode()->GetNextGameMode();
+    }
     return miniGame->GetId();
 }
 
@@ -1665,6 +1677,32 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 }
                 gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
             }
+
+#if LCE_PLATFORM_PC && LCE_DEVELOPER_BUILD
+            if (mPlayer->isCameraOperator() && !ChatScreen::IsOpen(playerIdx))
+            {
+                int cameraSlot;
+                int cameraSteps;
+                C_4JInput::ContainerPointerEvent::Phase cameraAction;
+                if (g_pInput->ConsumeHotbarInput(playerIdx, &cameraSlot, &cameraSteps, &cameraAction))
+                {
+                    mPlayer->adjustCameraSpeed(-cameraSteps);
+                    if (cameraSlot >= 0 && cameraSlot < 9)
+                    {
+                        using PointerEvent = C_4JInput::ContainerPointerEvent;
+                        if (cameraAction == PointerEvent::SaveHotbar || cameraAction == PointerEvent::LoadHotbar)
+                        {
+                            std::wstring command = cameraAction == PointerEvent::SaveHotbar
+                                ? L"/camera save " : L"/camera load ";
+                            command += static_cast<wchar_t>(L'1' + cameraSlot);
+                            if (cameraAction == PointerEvent::LoadHotbar)
+                                command += L" 3";
+                            mPlayer->chat(command);
+                        }
+                    }
+                }
+            }
+#endif
 
             if (!mPlayer->isSpectator())
             {

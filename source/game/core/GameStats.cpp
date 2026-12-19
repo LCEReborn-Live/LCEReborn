@@ -713,6 +713,8 @@ void GameStats::CalculateStats(const std::vector<boost::shared_ptr<ServerPlayer>
 
 void GameStats::AddPlayerStats(const boost::shared_ptr<ServerPlayer>& player)
 {
+    if (player->isCameraOperator())
+        return;
     if (mPlayerStats.find(player->getSUID()) == mPlayerStats.end())
     {
         PlayerStats* stats = new PlayerStats(player->getSUID());

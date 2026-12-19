@@ -119,7 +119,14 @@ void UIScene_HUD::SetSelectedLabel(const std::wstring& label)
 
 bool UIScene_HUD::HideMainHUD()
 {
-    return Minecraft::InMiniGame(eMiniGameId_Any, true) && Minecraft::GetInstance()->GetMiniGame()->IsHUDDisabled();
+    // HUD scenes are constructed before the Minecraft instance during startup.
+    Minecraft* minecraft = Minecraft::GetInstance();
+    if (minecraft == NULL)
+        return false;
+    boost::shared_ptr<MultiplayerLocalPlayer> player = minecraft->mLocalPlayers[getPad()];
+    if (player && player->isCameraOperator())
+        return true;
+    return Minecraft::InMiniGame(eMiniGameId_Any, true) && minecraft->GetMiniGame()->IsHUDDisabled();
 }
 
 unsigned int UIScene_HUD::mapElementsAndNames()
@@ -291,6 +298,11 @@ void UIScene_HUD::updateEffectsDisplay()
     if (player == 0)
         return;
 
+    if (player->isCameraOperator())
+    {
+        getFJ_Hud()->UpdateStatusEffectTile(0, 0, 0, false, 0.0f);
+        return;
+    }
     std::vector<MobEffectInstance*>* effects = player->getActiveEffects();
     if (effects->empty())
     {
@@ -371,6 +383,12 @@ void UIScene_HUD::tick()
             ShowArmorIcons(3, m_armorIcons[3]);
 
         updateEffectsDisplay();
+
+        if (minecraft->mLocalPlayers[m_playerId]->isCameraOperator())
+        {
+            SetNumBossBars(0);
+            return;
+        }
 
         int index = 0;
         boost::unordered_map<std::wstring, LerpingBossEvent*> bossEvents =
@@ -1155,9 +1173,12 @@ void UIScene_HUD::updateGameModePlayers()
     Minecraft* minecraft = Minecraft::GetInstance();
     const int pad = static_cast<int>(getPad());
     const int networkPlayerCount = CGameNetworkManager::sInstance.GetPlayerCount();
-    int slotStates[8];
-    for (int i = 0; i < 8; ++i)
+    int slotStates[16];
+    for (int i = 0; i < 16; ++i)
+    {
         slotStates[i] = 8;
+        m_gameModePlayerSlots[i] = -1;
+    }
 
     boost::shared_ptr<MultiplayerLocalPlayer>& localPlayer = minecraft->mLocalPlayers[pad];
     bool showNumPlayers = true;
@@ -1179,7 +1200,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    for (int index = 0; index < 8; ++index)
+    for (int index = 0; index < 16; ++index)
     {
         boost::shared_ptr<Player> player = Minecraft::GetInstance()->GetPlayerByPlayerIndex(index);
         if (player != 0 && !player->isSpectator())
@@ -1194,7 +1215,7 @@ void UIScene_HUD::updateGameModePlayers()
             if (!alive)
                 slotStates[player->mPlayerIndex] = 9;
             else
-                slotStates[player->mPlayerIndex] = player->mPlayerIndex;
+                slotStates[player->mPlayerIndex] = player->mPlayerIndex % 8;
         }
     }
 
@@ -1214,7 +1235,7 @@ void UIScene_HUD::updateGameModePlayers()
         displaySlot = 1;
     }
 
-    for (int group = 0; group < 4; ++group)
+    for (int group = 0; group < 8; ++group)
     {
         for (int pair = 0; pair < 2; ++pair)
         {
@@ -1228,7 +1249,7 @@ void UIScene_HUD::updateGameModePlayers()
                 visible = false;
 
             const int state = slotStates[playerIndex];
-            if (state != 9 && state != 8 && (localIndex != playerIndex || !glideLayout))
+            if (displaySlot < 8 && state != 9 && state != 8 && (localIndex != playerIndex || !glideLayout))
             {
                 SetGameModePlayerState(displaySlot, static_cast<eGameModePlayerState>(state), visible);
                 m_gameModePlayerSlots[playerIndex] = displaySlot;
@@ -1237,7 +1258,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    for (int group = 0; group < 4; ++group)
+    for (int group = 0; group < 8; ++group)
     {
         for (int pair = 0; pair < 2; ++pair)
         {
@@ -1251,7 +1272,7 @@ void UIScene_HUD::updateGameModePlayers()
                 visible = false;
 
             const int state = slotStates[playerIndex];
-            if ((state == 9 || state == 8) && (localIndex != playerIndex || !glideLayout))
+            if (displaySlot < 8 && (state == 9 || state == 8) && (localIndex != playerIndex || !glideLayout))
             {
                 SetGameModePlayerState(displaySlot, static_cast<eGameModePlayerState>(state), visible);
                 m_gameModePlayerSlots[playerIndex] = displaySlot;
@@ -1260,7 +1281,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    if (!showGhost)
+    if (!showGhost || networkPlayerCount >= 8)
     {
         m_ghostPlayerSlot = -1;
         return;
@@ -1452,10 +1473,10 @@ void UIScene_HUD::updateFrameTick()
         SetOpacity(static_cast<float>(hudOpacity) * 0.01f);
     }
 
-    if (gApp.GetGameStarted() == 0 || gConsoleUIController.GetMenuDisplayed(pad) != 0
+    if (player == 0 || gApp.GetGameStarted() == 0 || gConsoleUIController.GetMenuDisplayed(pad) != 0
         || gConsoleUIController.IsSceneInStack(pad, EUIScene_ConnectingProgress) != 0
         || gApp.GetXuiAction(pad) == eXuiAction_AutoSave
-        || GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) == 0 || player == 0)
+        || (GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) == 0 && !player->isCameraOperator()))
     {
         SetVisible(false);
     }
@@ -1474,7 +1495,8 @@ void UIScene_HUD::updateFrameTick()
     else
     {
         boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = player;
-        if (!Minecraft::InMiniGame(eMiniGameId_Glide, true) || player->GetGameType() == GameType::LOBBY)
+        if (player->isCameraOperator() || !Minecraft::InMiniGame(eMiniGameId_Glide, true)
+            || player->GetGameType() == GameType::LOBBY)
         {
             ClearGlideHUD(pad);
         }
@@ -1814,13 +1836,13 @@ void UIScene_HUD::updateFrameTick()
                 }
             }
 
-            for (int index = 0; index < 8; ++index)
+            for (int index = 0; index < 16; ++index)
             {
                 boost::shared_ptr<Player> trackedPlayer = Minecraft::GetInstance()->GetPlayerByPlayerIndex(index);
                 if (trackedPlayer == localPlayer && localPlayer->isSpectator()
                     && eTYPE_DERIVED_FROM(EntityType::PLAYER, localPlayer->GetCamera()->GetType()))
                     trackedPlayer = boost::static_pointer_cast<Player>(localPlayer->GetCamera());
-                if (trackedPlayer != 0)
+                if (trackedPlayer != 0 && m_gameModePlayerSlots[index] >= 0)
                 {
                     SetPercentageMapTraversed(m_gameModePlayerSlots[index],
                                               Minecraft::GetInstance()->GetClientMasterGameMode()->GetPlayerMapProgress(
@@ -1885,7 +1907,9 @@ void UIScene_HUD::updateFrameTick()
             }
             else if (clientGameMode->IsRoundEnding())
             {
-                if (!Minecraft::InMiniGame(eMiniGameId_Glide, true))
+                if (!Minecraft::InMiniGame(eMiniGameId_Glide, true)
+                    || (localPlayer->isCameraOperator() && scoreboard != 0
+                        && scoreboard->mCurrentRound != static_cast<int>(minecraft->GetMiniGame()->GetFinalRoundIndex())))
                 {
                     if (scoreboard == 0 || !scoreboard->HasWinner(-1))
                     {
@@ -2013,6 +2037,36 @@ void UIScene_HUD::handleGameTick()
 
     m_layer->showComponent(playerId, EUIScene_HUD, true);
     updateFrameTick();
+    if (minecraft->mLocalPlayers[playerId]->isCameraOperator())
+    {
+        // Keep the original FUI animated splashes, hide all gameplay HUD components.
+        SetHudGameMode(0);
+        ShowGameModePlayers(false);
+        SetGameModeNumPlayers(0, false);
+        ShowCrosshair(false);
+        ShowQuickSelect(false);
+        ShowOffhandSlot(false);
+        ShowHealth(false);
+        ShowFood(false);
+        ShowAir(false);
+        ShowArmour(false);
+        ShowExpBar(false);
+        ShowHorseHealth(false);
+        ShowDisplayName(false);
+        for (int index = 0; index < 4; ++index)
+            ShowArmorIcons(index, false);
+        ShowScore(false);
+        SetRoundNumber(0, 0, false);
+        SetTooltipsEnabled(false);
+        SetNumBossBars(0);
+        getFJ_Hud()->ShowPulser(false);
+        HideSelectedLabel();
+        for (int index = 0; index < 10; ++index)
+        {
+            m_messageLabels[index].setVisible(false);
+            m_messageControls[index].setVisible(false);
+        }
+    }
     GetHudLoading();
 }
 void UIScene_HUD::render(int width, int height, C4JRender::eViewportType viewport)

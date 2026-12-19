@@ -140,3 +140,11 @@ LCEReborn основан на восстановленном коде Minecraft:
 ## Contributors
 
 - [@kkerneldev](https://github.com/kkerneldev)
+# Game assets and update metadata
+
+Prepared game content is downloaded from the permanent `game-assets` release,
+verified against `resources/game-assets.json`, and restored to ignored `assets/`.
+GitHub Actions performs this automatically before packaging. Update manifests live
+in the separate `update-manifests` release; binaries remain versioned.
+See [asset and release pipeline documentation](docs/asset-releases.md).
+

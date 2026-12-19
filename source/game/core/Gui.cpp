@@ -335,6 +335,25 @@ void Gui::render(float partialTick, bool hideGui, int width, int height)
     }
 
     mMinecraft->mGameRenderer->setupGuiScreen(guiScale);
+    if (mMinecraft->mPlayer->isCameraOperator())
+    {
+        // Keep the chat editor available while gameplay HUD is hidden for filming.
+        const bool chatDrawn = ChatScreen::DrawnOverHud(playerIndex);
+        if (!chatDrawn && ChatScreen::IsOpen(playerIndex))
+        {
+            GlStateManager::pushMatrix();
+            if (joinedLayout)
+                GlStateManager::scalef(xScale, yScale, 1.0f);
+            ChatScreen::Render(playerIndex, *this, *mMinecraft->mFont,
+                               static_cast<int>(static_cast<float>(screenWidth) / xScale),
+                               static_cast<int>(static_cast<float>(screenHeight) / yScale), gGuiScreenScale);
+            GlStateManager::popMatrix();
+        }
+        GlStateManager::color4f(1.0f, 1.0f, 1.0f, 1.0f);
+        GlStateManager::disableBlend();
+        GlStateManager::enableAlphaTest();
+        return;
+    }
     mMinecraft->mGameRenderer->renderItemActivationAnimation(screenWidth, screenHeight, partialTick);
     GlStateManager::enableBlend();
     GlStateManager::blendFunc(4, 5);

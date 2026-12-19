@@ -20,7 +20,7 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     concurrency:
-      group: release-description-${{ inputs.tag }}
+      group: update-manifest-publication
       queue: max
     steps:
       - name: Check out release notes
@@ -39,7 +39,8 @@ jobs:
       - name: Download Linux build artifact
         uses: actions/download-artifact@v7
         with:
-          name: LCEReborn-Live-Linux
+          pattern: LCEReborn-Live-Linux*
+          merge-multiple: true
           path: build/release-assets/linux
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -52,7 +53,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
+          mapfile -d '' assets < <(find build/release-assets -type f ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"
@@ -70,6 +71,12 @@ jobs:
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --title "$title" --generate-notes
           fi
+
+      - name: Publish update manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python tools/publish_manifests.py build/release-assets --tag "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
 
   release-banner:
     needs: publish

@@ -400,6 +400,7 @@ void RenderScreen(int pad, int viewport, int width, int height)
     }
     Minecraft* minecraft = Minecraft::GetInstance();
     if (!any || minecraft == NULL || minecraft->mFont == NULL
+        || (minecraft->mLocalPlayers[pad] && minecraft->mLocalPlayers[pad]->isCameraOperator())
         || GameSettings::GetGameSettings(pad, eGameSetting_DisplayHUD) == 0
         || gConsoleUIController.IsSceneInStack(pad, EUIScene_DebugOverlayMenu))
         return;

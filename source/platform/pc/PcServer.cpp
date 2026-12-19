@@ -23,6 +23,8 @@
 #include "game/core/DLCPack.hpp"
 #include "game/core/Motd.hpp"
 #include "game/core/GameSettings.hpp"
+#include "game/core/GameType.hpp"
+#include "game/core/ClientMasterGameMode.hpp"
 #include "game/core/IntCache.hpp"
 #include "game/core/L10N.hpp"
 #include "game/core/Minecraft.hpp"
@@ -35,6 +37,7 @@
 #include "game/data/SparseLightStorage.hpp"
 #include "game/item/FireworksRecipe.hpp"
 #include "game/minigame/MiniGameDef.hpp"
+#include "game/world/generation/MiniGamePlayerSettings.hpp"
 #include "game/network/CGameNetworkManager.hpp"
 #include "game/server/MinecraftServer.hpp"
 #include "game/util/AABB.hpp"
@@ -42,6 +45,8 @@
 #include "game/util/phys__Vec2.hpp"
 #include "game/world/Level.hpp"
 #include "game/world/LevelData.hpp"
+#include "game/world/LevelGenerationOptions.hpp"
+#include "game/world/LevelRules.hpp"
 #include "game/world/block/Block.hpp"
 #include "game/world/block/CompressedBlockStorage.hpp"
 #include "game/world/chunk/LevelChunk.hpp"
@@ -88,6 +93,10 @@ const char* const kDefaultProperties =
     "world=world\n"
     "level-seed=\n"
     "gamemode=survival\n"
+    "# minigame: none, battle, tumble, glide, build. Starts a fresh lobby instead of loading world.\n"
+    "minigame=none\n"
+    "# minigame-max-players: 8 or 16 human connections, including camera operators.\n"
+    "minigame-max-players=8\n"
     "difficulty=normal\n"
     "world-size=classic\n"
     "allow-cheats=false\n"
@@ -107,6 +116,8 @@ struct ServerProperties
     std::string world = "world";
     std::string seed;
     int gameType = 0;
+    int miniGame = 0;
+    int miniGameMaxPlayers = 8;
     int difficulty = 2;
     int worldSize = 0;
     bool allowCheats = false;
@@ -267,6 +278,7 @@ bool ParseChoice(const std::string& value, const char* const* names, int count, 
 void ApplyProperty(ServerProperties& properties, const std::string& key, const std::string& value)
 {
     static const char* const kGameTypes[] = {"survival", "creative", "adventure"};
+    static const char* const kMiniGames[] = {"none", "battle", "tumble", "glide", "build"};
     static const char* const kDifficulties[] = {"peaceful", "easy", "normal", "hard"};
     static const char* const kWorldSizes[] = {"classic", "small", "medium", "large"};
 
@@ -284,6 +296,18 @@ void ApplyProperty(ServerProperties& properties, const std::string& key, const s
         properties.seed = value;
     else if (key == "gamemode")
         valid = ParseChoice(value, kGameTypes, 3, properties.gameType);
+    else if (key == "minigame-max-players")
+    {
+        if (value == "8" || value == "16")
+            properties.miniGameMaxPlayers = value == "16" ? 16 : 8;
+        else
+        {
+            properties.miniGameMaxPlayers = 8;
+            LOG_WARN(sLog, "minigame-max-players must be 8 or 16; using 8");
+        }
+    }
+    else if (key == "minigame")
+        valid = ParseChoice(value, kMiniGames, 5, properties.miniGame);
     else if (key == "difficulty")
         valid = ParseChoice(value, kDifficulties, 4, properties.difficulty);
     else if (key == "world-size")
@@ -540,6 +564,8 @@ void PrintCommandOutput(const std::wstring& text)
 
 void RequestSave(eXuiServerAction action)
 {
+    if (gApp.GetGameHostOption(eGameHostOption_MiniGame) != 0)
+        return;
     const int pad = gProfile->GetPrimaryPad();
     if (gApp.GetXuiServerAction(pad) == eXuiServerAction_Idle)
         gApp.SetXuiServerAction(pad, action, NULL);
@@ -562,6 +588,11 @@ void HandleConsoleLine(const std::string& rawLine)
     }
     if (command == "save-all" || command == "save")
     {
+        if (gApp.GetGameHostOption(eGameHostOption_MiniGame) != 0)
+        {
+            LOG_INFO(sLog, "Minigame sessions are not saved");
+            return;
+        }
         RequestSave(eXuiServerAction_SaveGame);
         LOG_INFO(sLog, "Saving the world");
         return;
@@ -740,7 +771,52 @@ int PcServerMain()
     gApp.SetGameHostOption(eGameHostOption_Gamertags, properties.showNameTags ? 1 : 0);
 
     _NetworkGameInitData* initData;
-    if (PcSaveFolderExists(properties.world))
+    if (properties.miniGame != 0)
+    {
+        const EMiniGameId miniGame = static_cast<EMiniGameId>(properties.miniGame);
+        LevelGenerationOptions* lobby = NULL;
+        std::vector<LevelGenerationOptions*>* generators = gApp.mGameRuleManager.getLevelGenerators();
+        for (size_t index = 0; index < generators->size(); ++index)
+        {
+            if ((*generators)[index]->isGameModeLobby())
+            {
+                lobby = (*generators)[index];
+                break;
+            }
+        }
+        if (lobby == NULL)
+        {
+            LOG_FATAL(sLog, "Minigame lobby is missing. Check the prepared game assets (WiiU/Lobby).");
+            StopWithError();
+        }
+        ServerProperties minigameProperties = properties;
+        minigameProperties.world = "minigame-session";
+        initData = PrepareNewWorld(minigameProperties);
+        gApp.getLevelRules()->getRulesByType(LevelRules::GetRuleTypeForMiniGame(miniGame), &initData->m_ruleGroups);
+        if (initData->m_ruleGroups.empty())
+        {
+            LOG_FATAL(sLog, "No maps loaded for minigame %d. Check the bundled minigame packs.", properties.miniGame);
+            StopWithError();
+        }
+        gApp.SetGameHostOption(eGameHostOption_MiniGame, 1);
+        gApp.SetGameHostOption(eGameHostOption_GameType, GameType::LOBBY->getId());
+        gApp.SetFirstMiniGameType(miniGame);
+        Minecraft::GetInstance()->GetClientMasterGameMode()->Setup(miniGame);
+        MiniGamePlayerSettings playerSettings;
+        MiniGameDef::GetPlayerSettings(playerSettings);
+        playerSettings.mMaxPlayers = properties.miniGameMaxPlayers;
+        MiniGameDef::SetPlayerSettings(playerSettings);
+        initData->m_gameType = GameType::LOBBY->getId();
+        initData->m_hostOptions = gApp.GetGameHostOption(eGameHostOption_All);
+        initData->m_miniGameHostOptions = MiniGameDef::GetCustomGameModeById(miniGame, true)
+                                            ->GetHostOption(eCustomGameModeHostOption_All);
+        initData->m_levelGenerationOptions = lobby;
+        initData->m_texturePackId = lobby->getTexturePackId();
+        lobby->loadBaseSaveData();
+        LOG_INFO(sLog, "Starting minigame %d with %u map groups", properties.miniGame,
+                 static_cast<unsigned int>(initData->m_ruleGroups.size()));
+    }
+    else if (PcSaveFolderExists(properties.world))
     {
         std::string error;
         initData = PcPrepareWorldLoad(properties.world, error);
@@ -776,7 +852,9 @@ int PcServerMain()
     CGameNetworkManager::sInstance.SetListenPort(static_cast<unsigned short>(properties.port));
     CGameNetworkManager::sInstance.SetMotd(properties.motd);
     CGameNetworkManager::sInstance.HostGame(0, true, !properties.lanVisible,
-                                            static_cast<unsigned char>(initData->m_gameType), eMiniGameId_Any, 0, 0);
+                                            static_cast<unsigned char>(initData->m_gameType),
+                                            properties.miniGame == 0 ? eMiniGameId_Any
+                                                : static_cast<EMiniGameId>(properties.miniGame), 0, 0);
     if (CGameNetworkManager::sInstance.GetListenPort() == 0)
     {
         LOG_FATAL(sLog, "Can't accept players on port %d. Choose another port in server.properties.", properties.port);
@@ -823,7 +901,8 @@ int PcServerMain()
             }
             for (std::deque<std::string>::iterator it = lines.begin(); it != lines.end(); ++it)
                 HandleConsoleLine(*it);
-            if (properties.autosaveMinutes > 0 && std::chrono::steady_clock::now() >= nextAutosave)
+            if (properties.miniGame == 0 && properties.autosaveMinutes > 0
+                && std::chrono::steady_clock::now() >= nextAutosave)
             {
                 RequestSave(eXuiServerAction_AutoSaveGame);
                 nextAutosave = std::chrono::steady_clock::now() + std::chrono::minutes(properties.autosaveMinutes);
@@ -835,7 +914,7 @@ int PcServerMain()
     if (started && gMinecraftServer != NULL)
     {
         LOG_INFO(sLog, "Saving and stopping");
-        gMinecraftServer->saveOnExit = true;
+        gMinecraftServer->saveOnExit = properties.miniGame == 0;
         MinecraftServer::HaltServer(false);
         CGameNetworkManager::sInstance.ServerStoppedWait();
         while (gStorage->GetSaveState() != C4JStorage::ESaveGame_Idle)

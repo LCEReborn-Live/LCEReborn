@@ -69,7 +69,7 @@ void ServerConnectionListener::tick()
 
 void ServerConnectionListener::sendPreLoginResponse()
 {
-    PlayerUID* playerUids = new PlayerUID[8];
+    PlayerUID* playerUids = new PlayerUID[16];
     unsigned int playerCount = 0;
     unsigned int hostPlayerIndex = 0;
     unsigned int guestFlags = 0;

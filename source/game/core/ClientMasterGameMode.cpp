@@ -580,13 +580,13 @@ std::wstring ClientMasterGameMode::GetTransitionTextOverride()
 
 void ClientMasterGameMode::SetPlayerReady(unsigned int playerIndex, bool ready)
 {
-    if (playerIndex < 8)
+    if (playerIndex < 16)
         mPlayerReady[playerIndex] = ready;
 }
 
 bool ClientMasterGameMode::IsPlayerReady(unsigned int playerIndex)
 {
-    if (playerIndex < 8)
+    if (playerIndex < 16)
         return mPlayerReady[playerIndex];
     return false;
 }

@@ -4,6 +4,9 @@
 #include "platform/pc/PcPaths.hpp"
 #include "platform/pc/PcPromptArt.hpp"
 #include "platform/pc/Renderer.hpp"
+#include "game/core/Minecraft.hpp"
+#include "game/world/generation/MultiplayerLocalPlayer.hpp"
+#include "game/core/ChatScreen.hpp"
 #if LCE_PLATFORM_SWITCH
 #include "platform/switch/SwitchRuntime.hpp"
 #include <switch.h>
@@ -506,6 +509,23 @@ void CInput::HandleEvent(const SDL_Event& event)
         }
         else if (windowFocused && keyboardState == EKeyboardState_Idle && errorViewerState == EErrorViewerState_None)
         {
+#if LCE_DEVELOPER_BUILD
+            const int cameraKey = event.key.scancode >= SDL_SCANCODE_F6 && event.key.scancode <= SDL_SCANCODE_F10
+                ? event.key.scancode - SDL_SCANCODE_F6 : event.key.scancode == SDL_SCANCODE_F12 ? 5 : -1;
+            if (!(event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) && cameraKey >= 0)
+            {
+                Minecraft* minecraft = Minecraft::GetInstance();
+                const int player = KeyboardPlayer();
+                if (minecraft && minecraft->mScreen == NULL && player >= 0 && player < 4
+                    && minecraft->mLocalPlayers[player] && !IsKeyboardInMenu() && !ChatScreen::IsOpen(player))
+                {
+                    if (!event.key.repeat)
+                        minecraft->mLocalPlayers[player]->cameraShortcut(cameraKey + 1
+                            + ((event.key.mod & SDL_KMOD_SHIFT) ? 6 : 0));
+                    break;
+                }
+            }
+#endif
             keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured, containerPointer, containerMouseGestures);
         }
         break;
@@ -781,7 +801,10 @@ bool CInput::ConsumeMouseLook(int pad, float* x, float* y)
     {
         return false;
     }
-    return keyboardMouse.ConsumeLook(x, y);
+    *x = *y = 0.0f;
+    keyboardMouse.ConsumeLook(x, y);
+    // Report active mouse capture even on idle frames so camera smoothing can settle.
+    return true;
 }
 
 void CInput::UpdateMouseCapture()
@@ -1083,6 +1106,8 @@ void CInput::UpdateJoypads()
         }
         if (joypad.connected)
         {
+            const bool stickWasActive = std::fabs(joypad.leftX) > 0.35f || std::fabs(joypad.leftY) > 0.35f
+                || std::fabs(joypad.rightX) > 0.35f || std::fabs(joypad.rightY) > 0.35f;
             SetJoypadValues(pad, &joypad);
             joypad.rawValue |= joypad.touchValue;
             joypad.touchValue = 0;
@@ -1096,7 +1121,9 @@ void CInput::UpdateJoypads()
                 joypad.pressedValue = 0;
                 joypad.releasedValue = 0;
             }
-            if (joypad.pressedValue != 0)
+            const bool stickActive = std::fabs(joypad.leftX) > 0.35f || std::fabs(joypad.leftY) > 0.35f
+                || std::fabs(joypad.rightX) > 0.35f || std::fabs(joypad.rightY) > 0.35f;
+            if (joypad.pressedValue != 0 || (stickActive && !stickWasActive))
             {
                 lastInputJoypad = pad;
             }
@@ -1126,20 +1153,38 @@ void CInput::Tick()
     TickVerifyStrings();
     UpdateMouseCapture();
     UpdateJoypads();
-    if (!PcGetLaunchOptions().splitScreen)
-        FollowDeviceInUse();
+    FollowDeviceInUse();
 }
 
 void CInput::FollowDeviceInUse()
 {
     if (!windowFocused || textCapture || keyboardState != EKeyboardState_Idle)
         return;
+    // Split-screen availability must not disable switching for a solo player.
+    // Once another local player exists, preserve all device assignments.
+    Minecraft* minecraft = Minecraft::GetInstance();
+    if (PcGetLaunchOptions().splitScreen)
+    {
+        if (minecraft == NULL || !minecraft->mLocalPlayers[0])
+            return;
+        for (int player = 1; player < 4; ++player)
+            if (minecraft->mLocalPlayers[player])
+                return;
+    }
     const int current = padRemap[0];
     const int next = lastInputJoypad;
     if (current < 0 || next == current || static_cast<unsigned int>(next) >= JOYPAD_COUNT
-        || !joypads[next].connected || joypads[next].lockedController >= 0)
+        || !joypads[next].connected)
     {
         return;
+    }
+    const int assigned = joypads[next].lockedController;
+    if (assigned >= 0)
+    {
+        if (assigned == 0 || assigned >= 4 || minecraft == NULL || minecraft->mLocalPlayers[assigned])
+            return;
+        // LockPad may reserve the previous device for an empty split-screen slot.
+        padRemap[assigned] = -1;
     }
     const unsigned int heldButtons = joypads[current].rawValue;
     // Keyboard state lives outside Joypad. Do not resume an old held key when

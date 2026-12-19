@@ -443,6 +443,9 @@ void UIComponent_Tooltips::render(int width, int height, C4JRender::eViewportTyp
         int playerId = m_playerId;
         if (gConsoleUIController.GetMenuDisplayed(playerId) == 0)
         {
+            if (Minecraft::GetInstance()->mLocalPlayers[playerId]
+                && Minecraft::GetInstance()->mLocalPlayers[playerId]->isCameraOperator())
+                return;
             if (GameSettings::GetGameSettings(playerId, eGameSetting_Tooltips) == 0)
                 return;
             if (GameSettings::GetGameSettings(m_playerId, eGameSetting_DisplayHUD) == 0)

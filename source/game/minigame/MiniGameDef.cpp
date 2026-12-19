@@ -1390,6 +1390,8 @@ void MiniGameDef::SetPlayerSettings(const MiniGamePlayerSettings& settings)
 {
     EnterCriticalSection(&sPlayerSettingsMutex);
     sPlayerSettings = settings;
+    sPlayerSettings.mMaxPlayers = settings.mMaxPlayers == 16 ? 16 : 8;
+    sPlayerSettings.mHostOptions.Set(eCustomGameModeHostOption_MaxPlayers, sPlayerSettings.mMaxPlayers == 16 ? 1 : 0);
     LeaveCriticalSection(&sPlayerSettingsMutex);
 }
 void MiniGameDef::GetPlayerSettings(MiniGamePlayerSettings& settings)

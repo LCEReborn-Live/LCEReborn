@@ -63,10 +63,19 @@ jobs:
         run: node --test tools/tests/game_download_test.mjs
 
       - name: Verify bundled game assets
+        uses: ./.github/actions/game-assets
+
+      - name: Verify extracted game assets
         run: python tools/bundled_assets.py
 
       - name: Check bundled asset packaging
         run: python -m unittest discover -s tools/tests -p test_bundled_assets.py
+
+      - name: Check asset archive integrity and extraction
+        run: python -m unittest discover -s tools/tests -p test_game_assets.py
+
+      - name: Check manifest publication
+        run: python -m unittest discover -s tools/tests -p test_manifest_publication.py
 
       - name: Check dedicated server packaging
         run: python -m unittest discover -s tools/tests -p test_server_package.py
@@ -134,7 +143,7 @@ jobs:
               $cacheArgs = @('-DCMAKE_C_COMPILER_LAUNCHER=sccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=sccache')
             }
           }
-          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release @cacheArgs
+          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_PARTIAL_UPDATE_TESTS=ON @cacheArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build/pc --parallel ([Math]::Min(4, [Environment]::ProcessorCount))
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -143,6 +152,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/package_server.py --build build/pc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Windows updater migration and integrity
+        run: python tools/tests/test_partial_update.py --build build/pc --out build/update-regression
 
       - name: Save Windows compiler cache
         if: github.event_name == 'push' && steps.windows-sccache.outcome == 'success'
@@ -258,10 +270,19 @@ jobs:
         run: node --test tools/tests/game_download_test.mjs
 
       - name: Verify bundled game assets
+        uses: ./.github/actions/game-assets
+
+      - name: Verify extracted game assets
         run: python tools/bundled_assets.py
 
       - name: Check bundled asset packaging
         run: python -m unittest discover -s tools/tests -p test_bundled_assets.py
+
+      - name: Check asset archive integrity and extraction
+        run: python -m unittest discover -s tools/tests -p test_game_assets.py
+
+      - name: Check manifest publication
+        run: python -m unittest discover -s tools/tests -p test_manifest_publication.py
 
       - name: Check dedicated server packaging
         run: python -m unittest discover -s tools/tests -p test_server_package.py
@@ -328,7 +349,7 @@ jobs:
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     concurrency:
-      group: release-description-${{ inputs.release_tag || github.ref_name }}
+      group: update-manifest-publication
       queue: max
     permissions:
       actions: read
@@ -411,7 +432,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          mapfile -d '' assets < <(find build/release-assets -type f -print0)
+          mapfile -d '' assets < <(find build/release-assets -type f ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"
@@ -435,6 +456,12 @@ jobs:
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPOSITORY" --verify-tag --title "$title" --generate-notes "${release_flags[@]}"
           fi
+
+      - name: Publish update manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: python tools/publish_manifests.py build/release-assets --tag "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
 
   release-banner:
     needs: release

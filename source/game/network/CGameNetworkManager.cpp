@@ -1,4 +1,5 @@
 #include "game/network/CGameNetworkManager.hpp"
+#include "game/world/generation/MiniGamePlayerSettings.hpp"
 #include <cstring>
 #include <cwchar>
 #include "game/core/StringIds.hpp"
@@ -1696,7 +1697,10 @@ unsigned int CGameNetworkManager::GetMaxPlayers(EMiniGameId miniGameId, unsigned
     {
         MiniGameDef::GetCustomGameModeById(miniGameId, true);
     }
-    return GameSessionData::MAX_SESSION_PLAYERS;
+    MiniGamePlayerSettings settings;
+    MiniGameDef::GetPlayerSettings(settings);
+    const unsigned int limit = miniGameId != eMiniGameId_Any && settings.mMaxPlayers == 16 ? 16 : 8;
+    return limit + (CMinecraftApp::IsDedicatedServer() ? 1 : 0);
 }
 int CGameNetworkManager::GetMaxPlayers(GameSessionData* data)
 {
@@ -1704,11 +1708,13 @@ int CGameNetworkManager::GetMaxPlayers(GameSessionData* data)
     {
         MiniGameDef::GetCustomGameModeById((EMiniGameId)data->m_miniGameId, true);
     }
-    return GameSessionData::MAX_SESSION_PLAYERS;
+    GameModeOptions options;
+    options.Set(eCustomGameModeHostOption_All, data->m_customGameModeHostOptions);
+    return options.Get(eCustomGameModeHostOption_MaxPlayers) == 1 ? 16 : 8;
 }
 unsigned int CGameNetworkManager::GetMaxPlayers()
 {
-    unsigned int players = GameSessionData::MAX_SESSION_PLAYERS;
+    unsigned int players = 8 + (CMinecraftApp::IsDedicatedServer() ? 1 : 0);
     if (Minecraft::InMiniGame(eMiniGameId_Any, true))
     {
         EMiniGameId id = (EMiniGameId)gApp.GetFirstMiniGameType();

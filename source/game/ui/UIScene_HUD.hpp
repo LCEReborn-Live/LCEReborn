@@ -147,7 +147,7 @@ private:
     int m_timedSplashIcon;
     bool m_resultSplashShown;
     bool m_timedSplashLocked;
-    int m_gameModePlayerSlots[8];
+    int m_gameModePlayerSlots[16];
     int m_ghostPlayerSlot;
     int m_lastCheckpointIds[4];
     bool m_checkpointsInitialised;

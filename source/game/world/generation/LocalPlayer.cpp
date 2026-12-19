@@ -7,6 +7,10 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include "game/command/CommandArguments.hpp"
+#include "game/core/ChatScreen.hpp"
+#include "game/core/System.hpp"
 
 #include "game/core/GameSettings.hpp"
 #include "game/network/ClientboundContainerOpenPacket.hpp"
@@ -476,6 +480,8 @@ boost::shared_ptr<Entity> LocalPlayer::changeDimension(int dimension)
 void LocalPlayer::onSyncedDataUpdated(const EntityDataAccessor_Base* accessor)
 {
     Player::onSyncedDataUpdated(accessor);
+    if (DATA_CAMERA_OPERATOR->getId() == accessor->getId())
+        resetCameraMotion();
     if (DATA_LIVING_ENTITY_FLAGS->getId() != accessor->getId())
         return;
 
@@ -910,7 +916,7 @@ void LocalPlayer::aiStep()
 
     const float creativeFlyVerticalSpeed = 0.57f;
 
-    if (mAbilities.mFlying && isControlledCamera())
+    if (!isCameraOperator() && mAbilities.mFlying && isControlledCamera())
     {
         if ((mButtonsDown & (1LL << EControllerActions_Sneak)) != 0)
             mYd -= creativeFlyVerticalSpeed;
@@ -985,7 +991,7 @@ void LocalPlayer::aiStep()
 
     if (mAbilities.mMayfly || isAllowedToFly() || !mOnGround)
     {
-        if (mAbilities.mFlying)
+        if (mAbilities.mFlying && !isCameraOperator())
         {
             Vec3* look = getViewVector(1.0f);
             if (!isSprinting() && !isSpectator())
@@ -1111,6 +1117,193 @@ void LocalPlayer::move(MoverType type, double xa, double ya, double za, bool col
     double zOld = mZ;
     Entity::move(type, xa, ya, za, collide);
     updateAutoJump(static_cast<float>(mX - xOld), static_cast<float>(mZ - zOld));
+}
+
+void LocalPlayer::adjustCameraSpeed(int steps)
+{
+    if (isCameraOperator())
+        mCameraSpeed = static_cast<float>(std::max(0.02, std::min(2.0,
+            mCameraSpeed * std::pow(1.2, std::max(-20, std::min(20, steps))))));
+}
+
+void LocalPlayer::resetCameraMotion()
+{
+    mCameraTransitionTicks = 0;
+    if (isCameraFollowing())
+        SetThirdPersonView(0);
+    mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+    mCameraFollowTarget.reset();
+    mCameraPov = false;
+    mCameraOrbit = false;
+    mCameraOrbitPlayer = false;
+    resetCameraLook();
+}
+
+void LocalPlayer::startCameraTransition(double x, double y, double z, float yaw, float pitch, float seconds)
+{
+    resetCameraMotion();
+    SetThirdPersonView(0);
+    mCameraTransitionStart[0] = mX; mCameraTransitionStart[1] = mY; mCameraTransitionStart[2] = mZ;
+    mCameraTransitionStart[3] = mYRot; mCameraTransitionStart[4] = mXRot;
+    mCameraTransitionEnd[0] = x; mCameraTransitionEnd[1] = y; mCameraTransitionEnd[2] = z;
+    mCameraTransitionEnd[3] = mYRot + std::remainder(yaw - mYRot, 360.0);
+    mCameraTransitionEnd[4] = pitch;
+    mCameraTransitionTick = 0;
+    mCameraTransitionTicks = std::max(2, static_cast<int>(seconds * 20.0f));
+}
+
+void LocalPlayer::resetCameraLook()
+{
+    mCameraLookX = mCameraLookY = 0.0;
+    mCameraLookTime = 0;
+}
+
+boost::shared_ptr<Entity> LocalPlayer::GetCamera()
+{
+    boost::shared_ptr<Player> target = mCameraFollowTarget.lock();
+    if (isCameraOperator() && !mCameraOrbit && target && target->isAlive() && target->mLevel == mLevel)
+        return target;
+    return Player::GetCamera();
+}
+
+void LocalPlayer::smoothCameraLook(float x, float y)
+{
+    const long long now = System::processTimeInNanoSecs();
+    const double elapsed = mCameraLookTime == 0 ? 1.0 / 60.0
+        : std::max(0.0, std::min(0.1, (now - mCameraLookTime) / 1000000000.0));
+    mCameraLookTime = now;
+    mCameraLookX += x;
+    mCameraLookY += y;
+    // Clamp the pending pitch target too, avoiding a backlog at vertical limits.
+    mCameraLookY = std::max((mXRot - 90.0) / 0.15,
+                           std::min((mXRot + 90.0) / 0.15, mCameraLookY));
+    const double response = mCameraLookSmoothing <= 0.0f ? 1.0
+        : 1.0 - std::exp(-elapsed / mCameraLookSmoothing);
+    const float dx = static_cast<float>(mCameraLookX * response);
+    const float dy = static_cast<float>(mCameraLookY * response);
+    mCameraLookX -= dx;
+    mCameraLookY -= dy;
+    turn(dx, dy);
+}
+
+void LocalPlayer::travel(float x, float y, float z)
+{
+    if (!isCameraOperator())
+    {
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+        Player::travel(x, y, z);
+        return;
+    }
+
+    // One movement path for filming: no extra spectator drift or vertical acceleration.
+    const bool active = isControlledCamera() && mMinecraft->mScreen == NULL
+                        && !gConsoleUIController.GetMenuDisplayed(mUserIndex)
+                        && !ChatScreen::IsOpen(mUserIndex);
+    if (mCameraTransitionTicks > 0)
+    {
+        mXd = mYd = mZd = 0.0;
+        resetCameraLook();
+        if (!active)
+            return;
+        const double t = static_cast<double>(++mCameraTransitionTick) / mCameraTransitionTicks;
+        const double blend = t * t * (3.0 - 2.0 * t);
+        double position[5];
+        for (int i = 0; i < 5; ++i)
+            position[i] = mCameraTransitionStart[i] + (mCameraTransitionEnd[i] - mCameraTransitionStart[i]) * blend;
+        mNoPhysics = true;
+        Entity::move(eMoverType_Self, position[0] - mX, position[1] - mY, position[2] - mZ, false);
+        mYRot = static_cast<float>(position[3]);
+        mXRot = static_cast<float>(position[4]);
+        mFallDistance = 0.0f;
+        if (mCameraTransitionTick >= mCameraTransitionTicks)
+            mCameraTransitionTicks = 0;
+        return;
+    }
+    boost::shared_ptr<Player> target = mCameraFollowTarget.lock();
+    if (target && (target->mLevel != mLevel || !target->isAlive() || target->isCameraOperator()
+                   || std::find(mLevel->mPlayers.begin(), mLevel->mPlayers.end(), target) == mLevel->mPlayers.end()))
+    {
+        resetCameraMotion();
+        target.reset();
+        mMinecraft->mGui->addChatLine(L"Camera follow stopped: player unavailable.", mUserIndex, 0xFFFFFF);
+    }
+    if (mCameraOrbit)
+    {
+        if (mCameraOrbitPlayer && !target)
+        {
+            resetCameraMotion();
+            return;
+        }
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+        mXd = mYd = mZd = 0.0;
+        resetCameraLook();
+        SetThirdPersonView(0);
+        if (!active)
+            return;
+        if (target)
+        {
+            mCameraOrbitX = target->mX;
+            mCameraOrbitY = target->mY + target->getEyeHeight();
+            mCameraOrbitZ = target->mZ;
+        }
+        mCameraOrbitAngle = std::remainder(mCameraOrbitAngle
+            + mCameraOrbitSpeed * 0.05 * 3.141592653589793 / 180.0, 2.0 * 3.141592653589793);
+        const double nextX = mCameraOrbitX + std::cos(mCameraOrbitAngle) * mCameraOrbitRadius;
+        const double nextY = mCameraOrbitY + mCameraOrbitHeight - getEyeHeight();
+        const double nextZ = mCameraOrbitZ + std::sin(mCameraOrbitAngle) * mCameraOrbitRadius;
+        const double dx = nextX - mX, dy = nextY - mY, dz = nextZ - mZ;
+        if (dx * dx + dy * dy + dz * dz > 128.0 * 128.0)
+        {
+            resetCameraMotion();
+            return;
+        }
+        mNoPhysics = true;
+        Entity::move(eMoverType_Self, dx, dy, dz, false);
+        const double yaw = std::atan2(mCameraOrbitZ - mZ, mCameraOrbitX - mX)
+            * 180.0 / 3.141592653589793 - 90.0;
+        const double pitch = std::atan2(mCameraOrbitHeight, mCameraOrbitRadius)
+            * 180.0 / 3.141592653589793;
+        const double response = mCameraLookSmoothing <= 0.0f ? 1.0
+            : 1.0 - std::exp(-0.05 / mCameraLookSmoothing);
+        // Keep previous-tick angles for render interpolation instead of Entity::turn's mouse semantics.
+        mYRot += static_cast<float>(std::remainder(yaw - mYRot, 360.0) * response);
+        mXRot += static_cast<float>((pitch - mXRot) * response);
+        mFallDistance = 0.0f;
+        return;
+    }
+    if (target)
+    {
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+        mXd = mYd = mZd = 0.0;
+        mFallDistance = 0.0f;
+        resetCameraLook();
+        // Render the target entity directly, as the minigame spectator camera does.
+        // Keep the operator nearby for chunk tracking, without using its motion for rendering.
+        SetThirdPersonView(mCameraPov ? 0 : 1);
+        mNoPhysics = true;
+        moveTo(target->mX, target->mY, target->mZ, target->mYRot, target->mXRot);
+        return;
+    }
+    const double forward = active ? mInput->mMoveForward : 0.0;
+    const double strafe = active ? mInput->mMoveStrafe : 0.0;
+    const double vertical = active ? (mInput->mJumping ? 1.0 : 0.0)
+        - (g_pInput->ButtonDown(mUserIndex, EControllerActions_Sneak) ? 1.0 : 0.0) : 0.0;
+    const double yaw = mYRot * 3.141592653589793 / 180.0;
+    Vec3* look = getViewVector(1.0f);
+    double dx = look->x * forward + std::cos(yaw) * strafe;
+    double dy = look->y * forward + vertical;
+    double dz = look->z * forward + std::sin(yaw) * strafe;
+    const double length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const double scale = mCameraSpeed / std::max(1.0, length);
+    mCameraVelocityX += (dx * scale - mCameraVelocityX) * mCameraSmoothing;
+    mCameraVelocityY += (dy * scale - mCameraVelocityY) * mCameraSmoothing;
+    mCameraVelocityZ += (dz * scale - mCameraVelocityZ) * mCameraSmoothing;
+    if (!active)
+        mCameraVelocityX = mCameraVelocityY = mCameraVelocityZ = 0.0;
+    mNoPhysics = true;
+    Entity::move(eMoverType_Self, mCameraVelocityX, mCameraVelocityY, mCameraVelocityZ, false);
+    mXd = mYd = mZd = 0.0;
+    mFallDistance = 0.0f;
 }
 
 int LocalPlayer::openFireworks(int x, int y, int z)
@@ -2223,8 +2416,206 @@ unsigned long long LocalPlayer::sendPosition()
     return 0;
 }
 
+void LocalPlayer::cameraShortcut(int action)
+{
+#if LCE_DEVELOPER_BUILD
+    if (action == 1)
+    {
+        chat(isCameraOperator() ? L"/camera off" : L"/camera on");
+        return;
+    }
+    if (!isCameraOperator())
+    {
+        mMinecraft->mGui->addChatLine(L"Enable camera mode with F6 first.", mUserIndex, 0xFFFFFF);
+        return;
+    }
+    if (action == 2)
+    {
+        chat(L"/camera follow off");
+        return;
+    }
+    if (action >= 3 && action <= 6)
+    {
+        if (!mLevel)
+            return;
+        std::vector<boost::shared_ptr<Player> > targets;
+        for (size_t i = 0; i < mLevel->mPlayers.size(); ++i)
+        {
+            boost::shared_ptr<Player> player = mLevel->mPlayers[i];
+            if (player && player.get() != this && player->isAlive() && !player->isCameraOperator()
+                && player->mLevel == mLevel)
+                targets.push_back(player);
+        }
+        boost::shared_ptr<Player> target = mCameraShortcutTarget.lock();
+        size_t index = 0;
+        while (index < targets.size() && targets[index] != target)
+            ++index;
+        if (targets.empty())
+        {
+            mCameraShortcutTarget.reset();
+            mMinecraft->mGui->addChatLine(L"No loaded player available for camera tracking.", mUserIndex, 0xFFFFFF);
+            return;
+        }
+        index = index == targets.size() ? 0 : (action == 3 ? (index + 1) % targets.size() : index);
+        target = targets[index];
+        mCameraShortcutTarget = target;
+        if (action == 3)
+            mMinecraft->mGui->addChatLine(L"Camera target: " + target->getName(), mUserIndex, 0xFFFFFF);
+        else
+            chat((action == 4 ? L"/camera follow " : action == 5 ? L"/camera pov " : L"/camera orbit player ")
+                + target->getName());
+        return;
+    }
+    if (action == 7 || action == 8)
+        chat(L"/camera fov " + std::to_wstring(std::max(20.0f, std::min(110.0f,
+            mCameraFov + (action == 7 ? -5.0f : 5.0f)))));
+    else if (action == 9 || action == 10)
+    {
+        adjustCameraSpeed(action == 9 ? -1 : 1);
+        chat(L"/camera speed " + std::to_wstring(mCameraSpeed));
+    }
+    else if (action == 11)
+        chat(L"/camera smooth " + std::to_wstring(mCameraSmoothing < 0.19f ? 0.2f
+            : mCameraSmoothing < 0.49f ? 0.5f : mCameraSmoothing < 0.99f ? 1.0f : 0.05f));
+    else if (action == 12)
+        chat(L"/camera looksmooth " + std::to_wstring(mCameraLookSmoothing < 0.119f ? 0.12f
+            : mCameraLookSmoothing < 0.249f ? 0.25f : mCameraLookSmoothing < 0.499f ? 0.5f : 0.0f));
+#else
+    (void)action;
+#endif
+}
+
 void LocalPlayer::chat(const std::wstring& message)
 {
+#if LCE_DEVELOPER_BUILD
+    const std::vector<std::wstring> words = CommandArguments::Split(message);
+    if (words.size() >= 2 && CommandArguments::Lower(words[0]) == L"/camera")
+    {
+        const std::wstring action = CommandArguments::Lower(words[1]);
+        if (action == L"orbit")
+        {
+            std::wstring reply = L"Usage: /camera orbit player <name> | point <x> <y> <z> | speed <-90..90> | off";
+            const std::wstring mode = words.size() > 2 ? CommandArguments::Lower(words[2]) : L"";
+            if (!isCameraOperator())
+                reply = L"Enable /camera on first.";
+            else if (mode == L"off" && words.size() == 3)
+            {
+                resetCameraMotion();
+                reply = L"Camera tracking disabled.";
+            }
+            else if (mode == L"speed" && words.size() == 4)
+            {
+                double speed;
+                if (CommandArguments::ParseNumber(words[3], &speed) && std::isfinite(speed)
+                    && speed >= -90.0 && speed <= 90.0)
+                {
+                    mCameraOrbitSpeed = speed;
+                    reply = L"Orbit speed = " + words[3] + L" degrees/second.";
+                }
+            }
+            else if ((mode == L"player" && words.size() >= 4) || (mode == L"point" && words.size() == 6))
+            {
+                boost::shared_ptr<Player> target;
+                double cx = 0.0, cy = 0.0, cz = 0.0;
+                bool valid = false;
+                if (mode == L"player")
+                {
+                    target = mLevel->getPlayerByName(CommandArguments::Join(words, 3));
+                    valid = target && target.get() != this && target->isAlive() && !target->isCameraOperator();
+                    if (valid)
+                    {
+                        cx = target->mX; cy = target->mY + target->getEyeHeight(); cz = target->mZ;
+                    }
+                }
+                else
+                    valid = CommandArguments::ParseNumber(words[3], &cx)
+                        && CommandArguments::ParseNumber(words[4], &cy)
+                        && CommandArguments::ParseNumber(words[5], &cz)
+                        && std::isfinite(cx) && std::isfinite(cy) && std::isfinite(cz);
+                const double dx = mX - cx, dz = mZ - cz;
+                const double radius = std::sqrt(dx * dx + dz * dz);
+                const double height = mY + getEyeHeight() - cy;
+                if (!valid)
+                    reply = L"Invalid orbit point or unavailable player.";
+                else if (radius < 2.0 || radius > 64.0 || std::fabs(height) > 64.0)
+                    reply = L"Move 2..64 blocks horizontally from the target, within 64 blocks vertically.";
+                else
+                {
+                    resetCameraMotion();
+                    mCameraFollowTarget = target;
+                    mCameraOrbit = true;
+                    mCameraOrbitPlayer = mode == L"player";
+                    mCameraOrbitX = cx; mCameraOrbitY = cy; mCameraOrbitZ = cz;
+                    mCameraOrbitRadius = radius;
+                    mCameraOrbitHeight = height;
+                    mCameraOrbitAngle = std::atan2(dz, dx);
+                    SetThirdPersonView(0);
+                    reply = L"Camera orbit enabled.";
+                }
+            }
+            mMinecraft->mGui->addChatLine(reply, mUserIndex, 0xFFFFFF);
+            return;
+        }
+        if (action == L"follow" || action == L"pov")
+        {
+            std::wstring reply;
+            if (!isCameraOperator())
+                reply = L"Enable /camera on first.";
+            else if (words.size() < 3)
+                reply = L"Usage: /camera follow <player|off> | /camera pov <player|off>";
+            else if (words.size() == 3 && CommandArguments::Lower(words[2]) == L"off")
+            {
+                resetCameraMotion();
+                reply = L"Camera follow disabled.";
+            }
+            else
+            {
+                const std::wstring name = CommandArguments::Join(words, 2);
+                boost::shared_ptr<Player> target = mLevel->getPlayerByName(name);
+                if (!target || target.get() == this || !target->isAlive() || target->isCameraOperator())
+                    reply = L"No available player with that name nearby.";
+                else
+                {
+                    resetCameraMotion();
+                    mCameraFollowTarget = target;
+                    mCameraPov = action == L"pov";
+                    SetThirdPersonView(mCameraPov ? 0 : 1);
+                    reply = (mCameraPov ? L"Camera POV: " : L"Camera following: ") + target->getName();
+                }
+            }
+            mMinecraft->mGui->addChatLine(reply, mUserIndex, 0xFFFFFF);
+            return;
+        }
+        if (action == L"speed" || action == L"fov" || action == L"smooth" || action == L"looksmooth")
+        {
+            double value = 0.0;
+            std::wstring reply;
+            if (!isCameraOperator())
+                reply = L"Enable /camera on first.";
+            else if (words.size() != 3 || !CommandArguments::ParseNumber(words[2], &value)
+                     || !std::isfinite(value)
+                     || (action == L"speed" && (value < 0.02 || value > 2.0))
+                     || (action == L"fov" && (value < 20.0 || value > 110.0))
+                     || (action == L"smooth" && (value < 0.05 || value > 1.0))
+                     || (action == L"looksmooth" && (value < 0.0 || value > 0.5)))
+                reply = L"Usage: /camera speed 0.02..2 | fov 20..110 | smooth 0.05..1 | looksmooth 0..0.5";
+            else
+            {
+                if (action == L"speed") mCameraSpeed = static_cast<float>(value);
+                if (action == L"fov") mCameraFov = static_cast<float>(value);
+                if (action == L"smooth") mCameraSmoothing = static_cast<float>(value);
+                if (action == L"looksmooth")
+                {
+                    mCameraLookSmoothing = static_cast<float>(value);
+                    resetCameraLook();
+                }
+                reply = L"Camera " + action + L" = " + words[2];
+            }
+            mMinecraft->mGui->addChatLine(reply, mUserIndex, 0xFFFFFF);
+            return;
+        }
+    }
+#endif
     mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundChatPacket(message)));
 }
 

@@ -31,7 +31,9 @@ NewerRelease FindNewerRelease(const QJsonArray& releases, const QString& tag, co
     for (const QJsonValue& value : NewestFirst(releases))
     {
         const QJsonObject release = value.toObject();
-        if (release.value("draft").toBool())
+        if (release.value("draft").toBool()
+            || release.value("tag_name") == "game-assets"
+            || release.value("tag_name") == "update-manifests")
             continue;
         if (!tag.isEmpty() && release.value("tag_name").toString() == tag)
             ownIsRelease = true;

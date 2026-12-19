@@ -62,7 +62,9 @@ int main(int argc, char** argv)
             const auto offer = PartialUpdate::FindOffer(args[2],
                 QUrl("https://github.com/LCEReborn-Live/LCEReborn/releases/tag/" + args[4]),
                 [&](const QUrl& url, qint64 limit, const QByteArray& hash) {
-                    const QString name = url.host() == "api.github.com" ? "release.json" : url.fileName();
+                    const QString name = url.host() == "api.github.com"
+                        ? (url.path().endsWith("/update-manifests") ? "manifests-release.json" : "release.json")
+                        : url.fileName();
                     QFile file(assets.filePath(name));
                     if (!file.open(QIODevice::ReadOnly) || file.size() > limit)
                         throw std::runtime_error("Unexpected metadata request.");

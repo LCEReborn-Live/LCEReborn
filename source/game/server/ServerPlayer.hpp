@@ -55,6 +55,14 @@ class Stat;
 class ServerPlayer : public Player, public net_minecraft_world_inventory::ContainerListener
 {
 public:
+    struct CameraView
+    {
+        bool valid = false;
+        int dimension = 0;
+        double x = 0.0, y = 0.0, z = 0.0;
+        float yaw = 0.0f, pitch = 0.0f;
+    };
+    CameraView mCameraViews[9];
     boost::shared_ptr<ServerGamePacketListenerImpl> mConnection;
     MinecraftServer* mServer;
     ServerPlayerGameMode* mGameMode;

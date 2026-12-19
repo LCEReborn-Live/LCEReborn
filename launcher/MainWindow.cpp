@@ -58,6 +58,7 @@
 #include "BuildVersion.hpp"
 #include "GameArt.hpp"
 #include "GameRunner.hpp"
+#include "LauncherFrame.hpp"
 #include "LauncherPaths.hpp"
 #include "LiveJoin.hpp"
 #include "NewsTab.hpp"
@@ -231,7 +232,7 @@ MainWindow::MainWindow(ProfileStore& store, QWidget* parent)
     auto* rootLayout = new QVBoxLayout(mPanorama);
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->addWidget(mRoot);
-    setCentralWidget(mPanorama);
+    InstallLauncherFrame(*this, mPanorama);
 
     if (QSystemTrayIcon::isSystemTrayAvailable())
     {

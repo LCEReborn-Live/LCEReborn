@@ -86,6 +86,21 @@ Type `help`, `save-all` or `stop` in the server console. Ctrl+C also saves and
 stops the server. This executable hosts the game world; the LiveAPI and relay
 services are managed separately and are not installed by this package.
 
+For a fresh minigame lobby, set `minigame=battle`, `tumble`, `glide`, or `build`.
+Set `minigame-max-players=8` (default) or `minigame-max-players=16` before starting
+the server. This counts human connections, including spectators and camera
+operators; the dedicated transport host has a separate reserved slot.
+Matching updated clients are required because the LAN session protocol changed.
+Client-hosted matches expose **Max players: 8 / 16** under creation **More Options**.
+The selection applies when creating the session, not midway through a round.
+
+The legacy HUD has eight icon slots: larger matches show up to eight player icons,
+with the local racer prioritised in Glide; player colours repeat after eight.
+Maps with fewer spawn points may share spawn locations. Full 16-player gameplay
+and map compatibility still require testing.
+The default `minigame=none` hosts an ordinary saved world. See
+[minigame filming](minigame-filming.md) for camera commands and setup requirements.
+
 ## Packaging from source
 
 ```sh

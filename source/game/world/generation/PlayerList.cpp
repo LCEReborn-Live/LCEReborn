@@ -660,7 +660,9 @@ void PlayerList::updatePlayerGameMode(boost::shared_ptr<ServerPlayer> oldPlayer,
 
 int PlayerList::getMaxPlayers()
 {
-    return mMaxPlayers;
+    const int networkLimit = static_cast<int>(CGameNetworkManager::sInstance.GetMaxPlayers())
+        - (CMinecraftApp::IsDedicatedServer() ? 1 : 0);
+    return std::min(mMaxPlayers, std::min(16, networkLimit));
 }
 
 MinecraftServer* PlayerList::getServer()
@@ -786,13 +788,13 @@ void PlayerList::placeNewPlayer(Connection* connection, boost::shared_ptr<Server
     validatePlayerSpawnPosition(player);
     ServerLevel* level = mServer->getLevel(player->mDimension);
 
-    bool occupiedSlots[8];
+    bool occupiedSlots[16];
     memset(occupiedSlots, 0, sizeof(occupiedSlots));
     for (std::vector<boost::shared_ptr<ServerPlayer> >::const_iterator it = mPlayers.begin();
          it < mPlayers.end(); ++it)
         occupiedSlots[(*it)->mPlayerIndex] = true;
     int playerSlot = 0;
-    for (int slot = 0; slot < 8; ++slot)
+    for (int slot = 0; slot < 16; ++slot)
     {
         if (!occupiedSlots[slot])
         {

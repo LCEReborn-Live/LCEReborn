@@ -110,6 +110,8 @@ void ClientboundPlayerPositionPacket::read(DataInputStream* input)
     }
 
     id = input->readVarInt();
+    if (id == -1)
+        cameraTransitionSeconds = input->readFloat();
 }
 
 void ClientboundPlayerPositionPacket::write(DataOutputStream* output)
@@ -125,6 +127,8 @@ void ClientboundPlayerPositionPacket::write(DataOutputStream* output)
     }
 
     output->writeVarInt(id);
+    if (id == -1)
+        output->writeFloat(cameraTransitionSeconds);
 }
 
 void ClientboundPlayerPositionPacket::handle(PacketListener* listener)

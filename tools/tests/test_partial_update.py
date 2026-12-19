@@ -119,6 +119,14 @@ def preview(exe, source, target, artifact, catalog, entry):
         assets.append({"name": name, "browser_download_url": url + name,
                        "size": fingerprint["bytes"], "digest": "sha256:" + fingerprint["sha256"]})
     release = {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets}
+    manifests = []
+    for asset in assets[:2]:
+        name = tag + '--' + asset['name']
+        (artifact / name).write_bytes((artifact / asset['name']).read_bytes())
+        manifests.append({**asset, 'name': name, 'browser_download_url':
+            'https://github.com/LCEReborn-Live/LCEReborn/releases/download/update-manifests/' + name})
+    (artifact / 'manifests-release.json').write_bytes(update.encode({
+        'tag_name': 'update-manifests', 'draft': False, 'prerelease': False, 'assets': manifests}))
     release_file = artifact / "release.json"
     args = [str(exe), "--plan", str(source), str(artifact), tag]
     try:

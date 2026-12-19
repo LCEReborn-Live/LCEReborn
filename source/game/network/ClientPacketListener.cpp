@@ -1362,6 +1362,15 @@ void ClientPacketListener::handleRemoveEntity(boost::shared_ptr<ClientboundRemov
 
 void ClientPacketListener::handleMovePlayer(boost::shared_ptr<ClientboundPlayerPositionPacket> packet)
 {
+    if (packet->getId() == -1)
+    {
+        boost::shared_ptr<MultiplayerLocalPlayer> camera = m_minecraft->mLocalPlayers[m_playerId];
+        if (camera && camera->isCameraOperator() && packet->cameraTransitionSeconds >= 0.1f
+            && packet->cameraTransitionSeconds <= 60.0f)
+            camera->startCameraTransition(packet->getX(), packet->getY(), packet->getZ(),
+                                          packet->getYRot(), packet->getXRot(), packet->cameraTransitionSeconds);
+        return;
+    }
     boost::shared_ptr<Player> player = m_minecraft->mLocalPlayers[m_playerId];
     double x = packet->getX();
     double y = packet->getY();
@@ -1401,7 +1410,10 @@ void ClientPacketListener::handleMovePlayer(boost::shared_ptr<ClientboundPlayerP
         yRot += player->mYRot;
     boost::shared_ptr<MultiplayerLocalPlayer> localPlayer = boost::dynamic_pointer_cast<MultiplayerLocalPlayer>(player);
     if (localPlayer != 0)
+    {
         localPlayer->fjResetBounceHeight();
+        localPlayer->resetCameraMotion();
+    }
     if (hasRot)
     {
         player->absMoveTo(x, y, z, yRot, xRot);
@@ -3311,7 +3323,7 @@ void ClientPacketListener::handleGameEvent(boost::shared_ptr<ClientboundGameEven
     {
         const GameType* gameType = GameType::byId(ticks);
         boost::shared_ptr<AbstractClientPlayer> target;
-        if (packet->getPlayerIndex() >= 0 && packet->getPlayerIndex() < 8)
+        if (packet->getPlayerIndex() >= 0 && packet->getPlayerIndex() < 16)
             target = boost::dynamic_pointer_cast<AbstractClientPlayer>(
                 m_minecraft->GetPlayerByPlayerIndex(packet->getPlayerIndex()));
         else

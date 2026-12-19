@@ -1,5 +1,6 @@
 """Recover exact Windows inventories from release assets or successful CI artifacts."""
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -33,11 +34,24 @@ def main():
                     continue
                 gh(REPO, 'run', 'download', str(runs[0]['databaseId']),
                    '--name', 'LCEReborn-Live-Windows', '--dir', folder)
-                # Historical CI artifacts may contain patches not shipped in
-                # that release. Recover metadata only; publish() still checks
-                # every catalog reference against the actual release assets.
+                # Restore missing referenced payloads only from exact CI bytes.
+                for catalog in root.rglob('LCE-Windows-Updates.json'):
+                    data = json.loads(catalog.read_bytes())
+                    if data.get('version') != tag:
+                        raise ValueError('Recovered catalog version mismatch: ' + tag)
+                    for package in data.get('packages', []):
+                        if package['name'] in names:
+                            continue
+                        matches = list(root.rglob('*.lcepatch'))
+                        payload = next((p for p in matches if p.name == package['name']), None)
+                        if payload is None or payload.stat().st_size != package['bytes'] or hashlib.sha256(payload.read_bytes()).hexdigest() != package['sha256']:
+                            raise ValueError('Cannot recover referenced patch: ' + package['name'])
+                        gh(REPO, 'release', 'upload', tag, str(payload))
+                        names.add(package['name'])
+                        print(f'{tag}: restored {payload.name}', flush=True)
                 for payload in root.rglob('*.lcepatch'):
-                    payload.unlink()
+                    if payload.name not in names:
+                        payload.unlink()
             elif not published_names:
                 continue
             if not list(root.rglob('LCE-Windows-Install.json')):

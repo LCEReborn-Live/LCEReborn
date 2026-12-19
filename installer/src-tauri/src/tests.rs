@@ -159,6 +159,34 @@ fn can_cancel_and_restart() -> Result<()> {
     assert!(!job.cancelled());
     Ok(())
 }
+
+#[test]
+fn removal_rolls_back_when_receipt_publication_fails() -> Result<()> {
+    let temp = tempdir()?;
+    let root = temp.path().join(DIR);
+    fs::create_dir(&root)?;
+    fs::write(root.join("game"), b"game")?;
+    fs::write(root.join("world.sav"), b"personal")?;
+    let receipt = temp.path().join("receipt.json");
+    let record = Receipt { schema: 1, root: root.clone(), version: "v1.0.0".into(),
+        shortcut: None, files: vec![Entry { path: "game".into(), size: 4,
+            digest: file_hash(&root.join("game"))?, executable: false }] };
+    fs::write(&receipt, serde_json::to_vec(&record)?)?;
+    let job = Job::default();
+    let _guard = job.begin()?;
+    let mut changed = false;
+    let mut callback = |_: Update| {
+        if !changed {
+            fs::remove_file(&receipt).unwrap();
+            fs::create_dir(&receipt).unwrap();
+            changed = true;
+        }
+    };
+    assert!(remove_from(&receipt, &job, &mut Progress::new(&mut callback)).is_err());
+    assert_eq!(fs::read(root.join("game"))?, b"game");
+    assert_eq!(fs::read(root.join("world.sav"))?, b"personal");
+    Ok(())
+}
 #[cfg(unix)]
 #[test]
 fn never_follow_link_on_removal() -> Result<()> {

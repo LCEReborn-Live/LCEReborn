@@ -1,5 +1,6 @@
 mod archive;
 mod delta;
+mod registration;
 pub mod update_path;
 mod maintenance;
 pub mod release;
@@ -165,14 +166,17 @@ pub fn run(
     let receipt = receipt_path()?;
     let _lock = setup_lock(&receipt)?;
     if matches!(action, Action::Install | Action::InstallNightly) {
-        return install(
+        let mut outcome = install(
             root,
             shortcut,
             matches!(action, Action::InstallNightly),
             job,
             progress,
-        )
-        .map(Some);
+        )?;
+        if let Err(error) = registration::register(&outcome.path, &outcome.version) {
+            outcome.warning = Some(format!("Game installed. Windows registration needs retry: {error:#}"));
+        }
+        return Ok(Some(outcome));
     }
     let old = match read_receipt(&receipt)? {
         Some(old) => old,
@@ -194,13 +198,28 @@ pub fn run(
         "Installation changed. Reopen Setup to refresh it."
     );
     if matches!(action, Action::Uninstall) {
-        return remove_from(&receipt, job, progress).map(Some);
+        let mut outcome = remove_from(&receipt, job, progress)?;
+        if let Err(error) = registration::remove(root) {
+            outcome.warning = Some(format!("Game removed. Windows registration cleanup failed: {error:#}"));
+        }
+        return Ok(Some(outcome));
     }
     ensure!(old.root.is_dir(), "The installation folder is missing.");
-    delta::update(&receipt, old, Package::current()?, job, progress)
+    let version = old.version.clone();
+    let mut outcome = delta::update(&receipt, old, Package::current()?, job, progress)?;
+    let installed_version = outcome.as_ref().map(|o| o.version.as_str()).unwrap_or(&version);
+    if let Err(error) = registration::register(root, installed_version) {
+        let result = outcome.get_or_insert(Outcome { version: version.clone(), path: root.to_owned(), warning: None });
+        result.warning = Some(format!("Windows registration needs retry: {error:#}"));
+    }
+    Ok(outcome)
 }
 
 pub fn default_root() -> Result<PathBuf> {
+    if let Some(root) = registration::discover()? {
+        valid_root(&root)?;
+        return Ok(root);
+    }
     let parent = if cfg!(windows) {
         dirs::data_local_dir()
             .context("Local app data unavailable")?
@@ -470,33 +489,64 @@ fn remove_from(receipt: &Path, job: &Job, progress: &mut Progress<'_>) -> Result
     let record = read_receipt(receipt)?.context("No managed installation found.")?;
     let root = &record.root;
     let mut dirs = std::collections::BTreeSet::new();
+    let backup = tempfile::Builder::new().prefix(".lce-uninstall-")
+        .tempdir_in(root.parent().context("Missing installation parent")?)?;
+    let mut moves = Vec::new();
+    // Validate the complete removal set before changing the installation.
+    for entry in &record.files {
+        job.check()?;
+        if let Some(path) = owned_file(root, entry)? {
+            moves.push((path, backup.path().join(archive::relative(&entry.path)?), entry));
+        }
+    }
     job.commit()?;
+    let saved = backup.keep();
+    let mut moved = 0usize;
+    let removal = (|| -> Result<()> {
     let total = record.files.len() as u64;
-    for (i, entry) in record.files.iter().enumerate() {
+    for (i, (path, destination, entry)) in moves.iter().enumerate() {
         progress.send(
             "Removing installed files",
             (i as u64 * 99 / total.max(1)) as u8,
             i as u64,
             total,
         );
-        if let Some(path) = owned_file(root, entry)? {
-            fs::remove_file(&path).context("Close LCEReborn and retry removal")?;
+            ensure!(owned_file(root, entry)?.as_ref() == Some(path),
+                "Installation changed during removal");
+            fs::create_dir_all(destination.parent().context("Missing backup parent")?)?;
+            fs::rename(path, destination).context("Close LCEReborn and retry removal")?;
+            moved += 1;
             for ancestor in path.ancestors().skip(1).take_while(|p| *p != root) {
                 dirs.insert(ancestor.to_owned());
             }
+    }
+    fs::remove_file(receipt)?;
+    Ok(())
+    })();
+    if let Err(error) = removal {
+        for (path, destination, _) in moves[..moved].iter().rev() {
+            if path.exists() || fs::rename(destination, path).is_err() {
+                bail!("{error:#}. Removal rollback incomplete; backups retained at {}", saved.display());
+            }
         }
+        let _ = fs::remove_dir_all(&saved);
+        return Err(error.context("Removal rolled back"));
     }
     for p in dirs.into_iter().rev() {
         let _ = fs::remove_dir(p);
     }
-    if let Some(hash) = &record.shortcut {
-        shortcut::remove(hash, root)?;
-    }
+    let shortcut_error = record.shortcut.as_ref()
+        .and_then(|hash| shortcut::remove(hash, root).err());
     let _ = fs::remove_dir(root);
-    let warning = root
+    let mut warning = root
         .exists()
         .then(|| "Additional or changed files have been kept.".to_owned());
-    fs::remove_file(receipt)?;
+    if let Err(error) = fs::remove_dir_all(&saved) {
+        warning = Some(format!("Game removed. Backup cleanup failed: {error}. Files remain at {}", saved.display()));
+    }
+    if let Some(error) = shortcut_error {
+        warning = Some(format!("Game removed. Shortcut cleanup failed: {error}. Additional files were retained."));
+    }
     progress.send("Complete", 100, 0, 0);
     Ok(Outcome {
         version: record.version,

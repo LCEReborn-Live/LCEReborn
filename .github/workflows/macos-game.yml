@@ -18,9 +18,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
+      - name: Install pinned launcher Qt
+        run: python tools/build/qt.py
       - name: Prepare dependencies
         run: |
           python tools/build/deps.py build/deps

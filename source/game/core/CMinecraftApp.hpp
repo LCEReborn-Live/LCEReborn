@@ -1,5 +1,6 @@
 #ifndef GAME_CORE_CMINECRAFTAPP_HPP
 #define GAME_CORE_CMINECRAFTAPP_HPP
+#include "game/core/PlayerLimits.hpp"
 #include <string>
 #include <vector>
 #include <stdint.h>
@@ -602,9 +603,9 @@ public:
 
 private:
     unsigned char mUnusedPlayerInfoByte;
-    unsigned char mPlayerIds[16];
-    unsigned int mPlayerPrivileges[16];
-    unsigned char mPlayerGameTypes[16];
+    unsigned char mPlayerIds[PlayerLimits::World];
+    unsigned int mPlayerPrivileges[PlayerLimits::World];
+    unsigned char mPlayerGameTypes[PlayerLimits::World];
     C4JCriticalSection mSaveNotificationMutex;
     int mSaveNotificationCount;
     std::vector<_TMSPPRequest*> mTMSPPRequests;

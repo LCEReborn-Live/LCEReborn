@@ -1955,14 +1955,14 @@ void Player::setCustomSkin(uint32_t skin)
 {
     setIsIdle(false);
     setSkinAdjustments(getSkinAdjustmentsById(skin));
-    uint32_t defaultSkin = mPlayerIndex + 1;
+    uint32_t defaultSkin = mPlayerIndex % 16 + 1;
     if ((skin >> 31) == 0)
     {
         if ((skin & 0x7fffffe0) == 0)
         {
             defaultSkin = skin & 0x1f;
             if (defaultSkin == 0)
-                defaultSkin = mPlayerIndex + 1;
+                defaultSkin = mPlayerIndex % 16 + 1;
         }
     }
     setPlayerDefaultSkin(static_cast<EDefaultSkins>(defaultSkin));

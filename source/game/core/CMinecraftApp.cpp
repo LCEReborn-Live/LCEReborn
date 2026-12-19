@@ -3591,7 +3591,7 @@ bool CMinecraftApp::ShouldCollideWith(Block* block)
 void CMinecraftApp::UpdatePlayerInfo(uint8_t networkSmallId, int16_t playerColour, uint32_t privileges,
                                      uint8_t gameType)
 {
-    for (unsigned int i = 0; i < 16; ++i)
+    for (unsigned int i = 0; i < sizeof(mPlayerIds); ++i)
     {
         if (mPlayerIds[i] == networkSmallId)
         {
@@ -3600,7 +3600,7 @@ void CMinecraftApp::UpdatePlayerInfo(uint8_t networkSmallId, int16_t playerColou
             mPlayerGameTypes[i] = 0;
         }
     }
-    if (playerColour >= 0 && playerColour < 16)
+    if (playerColour >= 0 && static_cast<unsigned int>(playerColour) < sizeof(mPlayerIds))
     {
         const unsigned int slot = static_cast<unsigned int>(playerColour);
         mPlayerIds[slot] = networkSmallId;
@@ -3610,21 +3610,21 @@ void CMinecraftApp::UpdatePlayerInfo(uint8_t networkSmallId, int16_t playerColou
 }
 uint32_t CMinecraftApp::GetPlayerColour(uint8_t networkSmallId)
 {
-    for (unsigned int i = 0; i < 16; ++i)
+    for (unsigned int i = 0; i < sizeof(mPlayerIds); ++i)
         if (mPlayerIds[i] == networkSmallId)
             return i;
     return 0xffffffffU;
 }
 uint32_t CMinecraftApp::GetPlayerPrivileges(uint8_t networkSmallId)
 {
-    for (unsigned int i = 0; i < 16; ++i)
+    for (unsigned int i = 0; i < sizeof(mPlayerIds); ++i)
         if (mPlayerIds[i] == networkSmallId)
             return mPlayerPrivileges[i];
     return 0;
 }
 uint8_t CMinecraftApp::GetPlayerGameType(uint8_t networkSmallId)
 {
-    for (unsigned int i = 0; i < 16; ++i)
+    for (unsigned int i = 0; i < sizeof(mPlayerIds); ++i)
         if (mPlayerIds[i] == networkSmallId)
             return mPlayerGameTypes[i];
     return 0;

@@ -1,4 +1,5 @@
 #include "game/world/generation/PlayerList.hpp"
+#include "game/core/PlayerLimits.hpp"
 
 #include "game/core/StringUtils.hpp"
 #include "platform/CProfile.hpp"
@@ -100,7 +101,7 @@ PlayerList::PlayerList(MinecraftServer* server, MasterGameMode* gameMode)
       mAllowCheatsForAllPlayers(false), mViewDistance(10),
       mSimulationDistance(10), mMaxRange(0)
 {
-    mMaxPlayers = server->mSettings->getInt(eServerSetting_MaxPlayers, 20);
+    mMaxPlayers = server->mSettings->getInt(eServerSetting_MaxPlayers, PlayerLimits::World);
     InitializeCriticalSection(&mPlayersToKickLock);
     InitializeCriticalSection(&mListenersToCloseLock);
 }
@@ -662,7 +663,7 @@ int PlayerList::getMaxPlayers()
 {
     const int networkLimit = static_cast<int>(CGameNetworkManager::sInstance.GetMaxPlayers())
         - (CMinecraftApp::IsDedicatedServer() ? 1 : 0);
-    return std::min(mMaxPlayers, std::min(16, networkLimit));
+    return std::min(mMaxPlayers, std::min(PlayerLimits::World, networkLimit));
 }
 
 MinecraftServer* PlayerList::getServer()
@@ -788,13 +789,13 @@ void PlayerList::placeNewPlayer(Connection* connection, boost::shared_ptr<Server
     validatePlayerSpawnPosition(player);
     ServerLevel* level = mServer->getLevel(player->mDimension);
 
-    bool occupiedSlots[16];
+    bool occupiedSlots[PlayerLimits::World];
     memset(occupiedSlots, 0, sizeof(occupiedSlots));
     for (std::vector<boost::shared_ptr<ServerPlayer> >::const_iterator it = mPlayers.begin();
          it < mPlayers.end(); ++it)
         occupiedSlots[(*it)->mPlayerIndex] = true;
     int playerSlot = 0;
-    for (int slot = 0; slot < 16; ++slot)
+    for (int slot = 0; slot < PlayerLimits::World; ++slot)
     {
         if (!occupiedSlots[slot])
         {

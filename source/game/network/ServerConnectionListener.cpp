@@ -69,7 +69,6 @@ void ServerConnectionListener::tick()
 
 void ServerConnectionListener::sendPreLoginResponse()
 {
-    PlayerUID* playerUids = new PlayerUID[16];
     unsigned int playerCount = 0;
     unsigned int hostPlayerIndex = 0;
     unsigned int guestFlags = 0;
@@ -78,13 +77,14 @@ void ServerConnectionListener::sendPreLoginResponse()
     gStorage->GetSaveUniqueFilename(uniqueMapName);
 
     std::vector<boost::shared_ptr<ServerPlayer> >* players = gMinecraftServer->getPlayers()->getPlayers();
+    PlayerUID* playerUids = new PlayerUID[players->size()];
     for (std::vector<boost::shared_ptr<ServerPlayer> >::iterator it = players->begin(); it != players->end(); ++it)
     {
         boost::shared_ptr<ServerPlayer> serverPlayer = *it;
         if (serverPlayer != NULL && serverPlayer->mConnection->mPlayerUID != PlayerUID(0)
             && serverPlayer->mConnection->mOldPlayerUID != PlayerUID(0))
         {
-            if (serverPlayer->mConnection->mFriendsOnly)
+            if (serverPlayer->mConnection->mFriendsOnly && playerCount < 8)
                 guestFlags = guestFlags | ((1 << playerCount) & 0xFF);
             playerUids[playerCount] = serverPlayer->mConnection->mOldPlayerUID;
             if (serverPlayer->mConnection->getNetworkPlayer() != NULL)

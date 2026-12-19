@@ -33,21 +33,19 @@ def publish(root, tag, repo):
     if not files:
         raise ValueError('No update manifests found')
     with tempfile.TemporaryDirectory() as temporary:
-        # Retain versioned-release copies for existing clients, while keeping
-        # all update payloads in the permanent metadata release too.
+        # Publish payloads before catalogs; new versioned releases contain no patches.
         for path in root.rglob('*.lcepatch'):
-            asset = next((a for a in release['assets'] if a['name'] == path.name), {})
             digest = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
-            if asset.get('size') != path.stat().st_size or asset.get('digest') != digest:
-                raise ValueError('Published patch does not match local payload: ' + path.name)
             if hashes.get(path.name) != digest:
                 gh(repo, 'release', 'upload', 'update-manifests', str(path), '--clobber')
+        archived = json.loads(gh(repo, 'release', 'view', 'update-manifests', '--json', 'assets'))
         for path in files:
             raw = path.read_bytes()
             data = json.loads(raw)
             if data.get('version') != tag:
                 raise ValueError('Manifest version mismatch: ' + str(path))
             binaries = {a['name']: a for a in release['assets']}
+            binaries.update({a['name']: a for a in archived['assets'] if a['name'].endswith('.lcepatch')})
             referenced = data.get('packages', []) if path.name.endswith('-Updates.json') else []
             if path.name.endswith('-AppImage.json'):
                 referenced = [{'name': data['asset'], 'bytes': data['bytes'], 'sha256': data['sha256']}]

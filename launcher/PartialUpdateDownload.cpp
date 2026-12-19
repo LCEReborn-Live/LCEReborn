@@ -219,7 +219,13 @@ Offer FindOffer(const QString& root, const QUrl& releasePage,
     const State desired = ParseState(read(target.url, target.bytes, target.digest));
     if (desired.version != tag)
         Fail("The target manifest identifies a different version.");
-    const Asset package = FindAsset(assets, tag, selection.value("name").toString());
+    const QString packageName = selection.value("name").toString();
+    bool archived = false;
+    for (const auto& value : metadata)
+        if (value.toObject().value("name").toString() == packageName)
+            archived = true;
+    const Asset package = archived ? FindAsset(metadata, ManifestTag, packageName)
+                                   : FindAsset(assets, tag, packageName);
     if (package.bytes != selection.value("bytes").toInteger()
         || package.digest != selection.value("sha256").toString().toLatin1())
         Fail("The package does not match the published catalog.");

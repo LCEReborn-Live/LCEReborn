@@ -200,6 +200,7 @@ fn select<'a>(
     release: &Release,
     pkg: Package,
     install: &Download,
+    shared: Option<&Release>,
 ) -> Result<(&'a Patch, Download)> {
     catalog.id.check(pkg, &release.tag_name)?;
     ensure!(
@@ -223,8 +224,8 @@ fn select<'a>(
         &catalog.target[..16]
     );
     ensure!(patch.name == expected, "Unexpected patch filename.");
-    let asset = release
-        .asset(&expected)?
+    let asset = shared.map(|r| r.asset(&expected)).transpose()?.flatten()
+        .or(release.asset(&expected)?)
         .context("The patch is not published yet.")?;
     ensure!(
         asset.size == patch.bytes && asset.hash == patch.sha256,
@@ -421,7 +422,7 @@ pub(super) fn update(
                 continue;
             }
             // Include only edges backed by matching published payload metadata.
-            select(catalog, &patch.from, &patch.from_version, release, pkg, install)?;
+            select(catalog, &patch.from, &patch.from_version, release, pkg, install, shared.as_ref())?;
             edges.push(crate::update_path::Patch {
                 from: patch.from.clone(), from_version: patch.from_version.clone(),
                 name: patch.name.clone(), bytes: patch.bytes, sha256: patch.sha256.clone(),
@@ -487,7 +488,7 @@ pub(super) fn update(
         let (release, catalog, install) = &nodes[ci];
         let edge = &graph[ci].packages[pi];
         ensure!(edge.from_version == current_version, "Patch chain version mismatch");
-        let (patch, asset) = select(catalog, &current_hash, &current_version, release, pkg, install)?;
+        let (patch, asset) = select(catalog, &current_hash, &current_version, release, pkg, install, shared.as_ref())?;
         let raw = release::metadata(install, job)?;
         let new = inventory(&raw, pkg, &release.tag_name)?;
         validate_diff(&current, &new, patch)?;

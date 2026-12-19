@@ -433,7 +433,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          mapfile -d '' assets < <(find build/release-assets -type f ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
+          mapfile -d '' assets < <(find build/release-assets -type f ! -name '*.lcepatch' ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"

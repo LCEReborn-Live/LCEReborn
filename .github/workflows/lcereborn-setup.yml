@@ -39,6 +39,9 @@ jobs:
         run: rustup update stable
       - name: Run backend tests
         run: cargo +stable test --locked --no-default-features
+      - name: Verify Windows Installed Apps registration
+        if: runner.os == 'Windows'
+        run: cargo +stable test --locked --no-default-features windows_registration_roundtrip -- --ignored --nocapture
       - name: Build native installer
         if: runner.os != 'macOS'
         run: cargo +stable build --release --locked --target ${{ matrix.target }}

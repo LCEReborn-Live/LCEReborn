@@ -84,3 +84,40 @@ if (Test-Path -LiteralPath $key) {
     let _ = root;
     Ok(())
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "writes per-user registration; run only on a disposable Actions runner"]
+    fn windows_registration_roundtrip() -> Result<()> {
+        anyhow::ensure!(std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"),
+            "Requires a disposable GitHub Actions runner");
+        anyhow::ensure!(discover()?.is_none(), "Existing registration must not be overwritten");
+        let directory = tempfile::tempdir()?;
+        let root = directory.path().join("LCEReborn Live");
+        std::fs::create_dir(&root)?;
+        register(&root, "v1.3.9")?;
+        let result = (|| -> Result<()> {
+            assert_eq!(discover()?, Some(root.clone()));
+            let values = powershell(r#"
+$ErrorActionPreference = 'Stop'
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B69A9C88-3B13-43C7-AFEA-9B83D1F13E27}_is1'
+$item = Get-ItemProperty -LiteralPath $key
+@{ version = $item.DisplayVersion; command = $item.UninstallString; name = $item.DisplayName } | ConvertTo-Json -Compress
+"#, &root, "")?;
+            let values: serde_json::Value = serde_json::from_str(&values)?;
+            assert_eq!(values["version"], "v1.3.9");
+            assert_eq!(values["name"], "LCEReborn Live");
+            assert!(values["command"].as_str().unwrap().ends_with("\" --uninstall"));
+            register(&root, "v1.3.10")?;
+            assert!(remove(&directory.path().join("other")).is_err());
+            assert_eq!(discover()?, Some(root.clone()));
+            Ok(())
+        })();
+        remove(&root)?;
+        assert!(discover()?.is_none());
+        result
+    }
+}

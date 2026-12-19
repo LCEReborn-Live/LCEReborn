@@ -1,5 +1,8 @@
 name: Publish game assets
 on:
+  push:
+    branches: [minigame-camera-server-build]
+    paths: [tools/game_assets.py, .github/workflows/game-assets.yml]
   workflow_dispatch:
     inputs:
       asset_ref:
@@ -20,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.asset_ref }}
+          ref: ${{ inputs.asset_ref || github.sha }}
           path: asset-source
           persist-credentials: false
           sparse-checkout: assets

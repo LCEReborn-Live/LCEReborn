@@ -399,10 +399,15 @@ pub(super) fn update(
             || release::newer(&candidate.tag_name, &nodes[0].0.tag_name)? {
             continue;
         }
-        let Some(shared) = shared.as_ref() else { continue };
         let stem = format!("{}--{}", candidate.tag_name, platform(pkg)?.2);
-        if shared.asset(&format!("{stem}-Updates.json"))?.is_none() { continue; }
-        let (updates, install) = manifests(Some(shared), &candidate, platform(pkg)?.2)?;
+        let shared_catalog = match shared.as_ref() {
+            Some(shared) => shared.asset(&format!("{stem}-Updates.json"))?.is_some(),
+            None => false,
+        };
+        if !shared_catalog && candidate.asset(&format!("{}-Updates.json", platform(pkg)?.2))?.is_none() {
+            continue;
+        }
+        let (updates, install) = manifests(shared.as_ref(), &candidate, platform(pkg)?.2)?;
         let catalog: Catalog = serde_json::from_slice(&release::metadata(&updates, job)?)?;
         catalog.id.check(pkg, &candidate.tag_name)?;
         ensure!(catalog.target == install.hash, "Catalog target mismatch");

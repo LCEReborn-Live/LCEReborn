@@ -53,7 +53,7 @@ function updateInfo(data) {
   $('shortcut').closest('label').hidden = data.installed || !data.shortcut;
   $('nightly').closest('label').hidden = data.installed;
   $('choose').hidden = data.installed;
-  $('removeGame').hidden = !data.installed;
+  $('removeGame').hidden = !data.installed || !data.uninstall_requested;
   $('options').classList.toggle('managed',data.installed);
   $('installedNote').hidden = !data.installed;
   if (data.installed) {

@@ -188,37 +188,12 @@ async fn read_small(mut response: reqwest::Response, limit: usize) -> Result<Vec
 }
 
 pub(crate) fn target(job: &Job, nightly: bool) -> Result<Release> {
-    interruptible(job, async {
-        let http = client()?;
-        if !nightly {
-            let data = read_small(
-                http.get(format!("{API}/latest")).send().await?,
-                METADATA_LIMIT,
-            )
-            .await?;
-            let release: Release = serde_json::from_slice(&data)?;
-            if !matches!(
-                release.tag_name.as_str(),
-                "update-manifests" | "game-assets"
-            ) {
-                release.valid(false)?;
-                return Ok(release);
-            }
-        }
-        let data = read_small(
-            http.get(format!("{API}?per_page=50")).send().await?,
-            METADATA_LIMIT,
-        )
-        .await?;
-        let releases: Vec<Release> = serde_json::from_slice(&data)?;
-        releases
+        history(job, nightly)?
             .into_iter()
             .filter_map(|r| r.valid(nightly).ok().map(|v| (v, r)))
             .max_by_key(|(v, _)| v.clone())
             .map(|(_, r)| r)
             .context("No published release found for this channel.")
-    })
-    .context("Could not check for releases")
 }
 
 pub(crate) fn manifest_release(job: &Job) -> Result<Option<Release>> {

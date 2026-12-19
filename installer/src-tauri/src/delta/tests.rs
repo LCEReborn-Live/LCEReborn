@@ -36,6 +36,8 @@ fn manifest_tag_has_priority_and_never_selects_a_portable_archive() -> Result<()
     assert_eq!(updates.tag, "update-manifests");
     assert_eq!(install.tag, updates.tag);
     assert_eq!(manifests(None, &inline, "LCE-Windows")?.0.tag, "v2.0.0");
+    let unrelated = make_release("update-manifests", &[]);
+    assert_eq!(manifests(Some(&unrelated), &inline, "LCE-Windows")?.0.tag, "v2.0.0");
     let later = make_release("v2.0.1", &["LCEReborn-Live-Portable-2.0.1.zip"]);
     assert!(manifests(Some(&shared), &later, "LCE-Windows").is_err());
     let partial = make_release("update-manifests", &["v2.0.0--LCE-Windows-Updates.json"]);

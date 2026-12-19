@@ -32,6 +32,8 @@ qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   GameFiles.cpp
   GameLog.cpp
   GameRunner.cpp
+  LauncherFrame.cpp
+  LauncherFrame.hpp
   LauncherPaths.cpp
   LiveAccounts.cpp
   LiveCosmeticPack.cpp

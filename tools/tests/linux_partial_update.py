@@ -60,6 +60,14 @@ def portable(exe, work):
                          "browser_download_url": f"https://github.com/LCEReborn-Live/LCEReborn/releases/download/v1.1/{name}"})
     (assets / "release.json").write_bytes(update.encode({"tag_name": "v1.1", "draft": False,
                                                          "prerelease": False, "assets": metadata}))
+    manifests = []
+    for asset in metadata[:2]:
+        name = 'v1.1--' + asset['name']
+        (assets / name).write_bytes((assets / asset['name']).read_bytes())
+        manifests.append({**asset, 'name': name, 'browser_download_url':
+            'https://github.com/LCEReborn-Live/LCEReborn/releases/download/update-manifests/' + name})
+    (assets / 'manifests-release.json').write_bytes(update.encode({
+        'tag_name': 'update-manifests', 'draft': False, 'prerelease': False, 'assets': manifests}))
     assert int(run(exe, "--plan", base, assets, "v1.1")) == entry["bytes"]
     plan = (exe, "--apply", base, assets / entry["name"], entry["sha256"], entry["from"], catalog["target"])
 

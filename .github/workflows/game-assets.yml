@@ -1,7 +1,7 @@
 name: Publish game assets
 on:
   push:
-    branches: [minigame-camera-server-build]
+    branches: [main, live-integration, minigame-camera-server-build]
     paths: [tools/game_assets.py, .github/workflows/game-assets.yml]
   workflow_dispatch:
     inputs:
@@ -22,8 +22,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/checkout@v7
+        if: inputs.asset_ref != ''
         with:
-          ref: ${{ inputs.asset_ref || github.sha }}
+          ref: ${{ inputs.asset_ref }}
           path: asset-source
           persist-credentials: false
           sparse-checkout: assets
@@ -33,7 +34,14 @@ jobs:
       - name: Verify, package and publish changed content
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python tools/game_assets.py publish --assets asset-source/assets
+          ASSET_REF: ${{ inputs.asset_ref }}
+        run: |
+          if [[ -n "$ASSET_REF" ]]; then
+            python tools/game_assets.py publish --assets asset-source/assets
+          else
+            python tools/game_assets.py restore
+            python tools/game_assets.py publish
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: game-assets-lock

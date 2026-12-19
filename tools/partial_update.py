@@ -212,17 +212,21 @@ def release_baselines(repo, current, manifest_name=RELEASE_MANIFEST):
         raise ValueError("Expected the official LCEReborn Live repository.")
     releases = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases?per_page=30",
                                token=os.environ.get("GH_TOKEN")))
+    metadata = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases/tags/update-manifests",
+                               token=os.environ.get("GH_TOKEN")))
     # Keep three stable sources and two beta sources independently.
     counts = {False: 0, True: 0}
     for release in releases:
         prerelease = release["prerelease"]
-        if release["draft"] or release["tag_name"] == current or counts[prerelease] >= (2 if prerelease else 3):
+        if (release["draft"] or release["tag_name"] in (current, 'game-assets', 'update-manifests')
+                or counts[prerelease] >= (2 if prerelease else 3)):
             continue
-        for asset in release["assets"]:
-            if asset["name"] != manifest_name or not 0 < asset["size"] <= METADATA_LIMIT:
+        name = release['tag_name'] + '--' + manifest_name
+        for asset in metadata["assets"]:
+            if asset["name"] != name or not 0 < asset["size"] <= METADATA_LIMIT:
                 continue
             url = asset["browser_download_url"]
-            if url != f"https://github.com/{repo}/releases/download/{release['tag_name']}/{manifest_name}":
+            if url != f"https://github.com/{repo}/releases/download/update-manifests/{name}":
                 raise ValueError("Unexpected baseline source URL.")
             data = fetch(url)
             if asset.get("digest") != f"sha256:{sha(data)}" or len(data) != asset["size"]:

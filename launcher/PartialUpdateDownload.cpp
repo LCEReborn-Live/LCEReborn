@@ -30,6 +30,7 @@ namespace
 {
 const QString Repo = "LCEReborn-Live/LCEReborn";
 const QString Prefix = '/' + Repo + "/releases/tag/";
+const QString ManifestTag = "update-manifests";
 
 [[noreturn]] void Fail(const QString& text)
 {
@@ -187,7 +188,9 @@ Offer FindOffer(const QString& root, const QUrl& releasePage,
     const State current = ParseState(ReadMetadata(SafePath(root, ManifestName)));
     const QByteArray currentId = Hash(current.raw);
     const auto assets = release.value("assets").toArray();
-    const Asset listing = FindAsset(assets, tag, QString(ReleasePrefix) + "-Updates.json");
+    const auto metadata = ReadRelease(QUrl("https://github.com/" + Repo + "/releases/tag/" + ManifestTag),
+                                      ManifestTag, read).value("assets").toArray();
+    const Asset listing = FindAsset(metadata, ManifestTag, tag + "--" + QString(ReleasePrefix) + "-Updates.json");
     if (listing.bytes > MetadataLimit)
         Fail("The update catalog is too large.");
     const QJsonObject catalog = Object(read(listing.url, listing.bytes, listing.digest));
@@ -210,7 +213,7 @@ Offer FindOffer(const QString& root, const QUrl& releasePage,
     }
     if (selection.isEmpty())
         Fail("No direct package is available for this installed build (" + current.version + ").");
-    const Asset target = FindAsset(assets, tag, QString(ReleasePrefix) + "-Install.json");
+    const Asset target = FindAsset(metadata, ManifestTag, tag + "--" + QString(ReleasePrefix) + "-Install.json");
     if (target.bytes > MetadataLimit || target.digest != targetId)
         Fail("The target manifest does not match this release.");
     const State desired = ParseState(read(target.url, target.bytes, target.digest));
@@ -414,7 +417,9 @@ ImageOffer FindImageOffer(const QString& path, const QUrl& releasePage)
 {
     const QString tag = releasePage.path().mid(Prefix.size());
     const auto assets = ReadRelease(releasePage, tag, Read).value("assets").toArray();
-    const auto listing = FindAsset(assets, tag, QString(ReleasePrefix) + "-AppImage.json");
+    const auto metadata = ReadRelease(QUrl("https://github.com/" + Repo + "/releases/tag/" + ManifestTag),
+                                      ManifestTag, Read).value("assets").toArray();
+    const auto listing = FindAsset(metadata, ManifestTag, tag + "--" + QString(ReleasePrefix) + "-AppImage.json");
     if (listing.bytes > MetadataLimit)
         Fail("The AppImage manifest is too large.");
     const auto manifest = Read(listing.url, listing.bytes, listing.digest);

@@ -65,6 +65,13 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 # SDL3, for the window, input and audio of the PC layer.
+if(APPLE)
+  # The pinned legacy Boost still references these C++14 library interfaces.
+  target_compile_definitions(lce_common INTERFACE
+    _LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR
+    _LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION)
+endif()
+
 include(FetchContent)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)

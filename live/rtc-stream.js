@@ -455,7 +455,8 @@ export async function createRtcPeer({ initiator, iceServers = [], onSignal, onCo
     pc.onStateChange(state => {
       if (closed) return;
       const current = String(state).toLowerCase();
-      if (current === 'failed' || current === 'disconnected') fail(new Error(`RTC connection ${current}`));
+      if (current === 'disconnected' && localFinAck && remoteFin && remoteFinAckSent) nativeClosed();
+      else if (current === 'failed' || current === 'disconnected') fail(new Error(`RTC connection ${current}`));
       else if (current === 'closed') nativeClosed();
       else if (current === 'connected' && opened) {
         try { inspectPair(true); } catch (error) { fail(error); }

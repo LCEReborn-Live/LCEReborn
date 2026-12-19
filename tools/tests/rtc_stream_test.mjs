@@ -267,12 +267,24 @@ test('FIN preserves unread bytes through native shutdown and allows half-close',
   await rightFinished;
   await settle();
   assert.equal(p.right.stream.destroyed, false, 'unread data must survive a graceful native close');
+  p.rp.callbacks.state('disconnected');
+  await settle();
+  assert.equal(p.right.stream.destroyed, false, 'disconnect after FIN must preserve unread data');
   const received = [];
   const rightClosed = once(p.right.stream, 'close');
   p.right.stream.on('data', value => received.push(value));
   await rightClosed;
   assert.deepEqual(Buffer.concat(received), bytes);
   assert.equal(p.errors.length, 0);
+});
+
+test('disconnect before FIN remains a transport error', async t => {
+  const p = await pair();
+  t.after(() => p.close());
+  const errored = once(p.right.stream, 'error');
+  p.rp.callbacks.state('disconnected');
+  const [error] = await errored;
+  assert.match(error.message, /RTC connection disconnected/);
 });
 
 test('malformed controls, credit violations, and unexpected message types fail closed', async t => {

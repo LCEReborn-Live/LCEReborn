@@ -1,0 +1,24 @@
+name: Migrate update manifests
+on:
+  push:
+    branches: [minigame-camera-server-build]
+    paths: [tools/migrate_manifests.py, .github/workflows/migrate-manifests.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: update-manifest-publication
+  cancel-in-progress: false
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/migrate_manifests.py

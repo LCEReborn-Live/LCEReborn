@@ -77,7 +77,7 @@ fn patch_requires_matching_base_version_platform_and_digest() -> Result<()> {
         "bytes":8,"sha256":sha(name.as_bytes()),"add":[],"replace":[],"remove":[]}]
     }))?;
     let get = |c: &Catalog, hash: &str, v: &str, pkg| {
-        select(c, hash, v, &release, pkg, &install).map(|(_, d)| d)
+        select(c, hash, v, &release, pkg, &install, None).map(|(_, d)| d)
     };
     assert!(get(&catalog, &base, "v1.0.0", Package::Linux)?
         .url
@@ -85,7 +85,17 @@ fn patch_requires_matching_base_version_platform_and_digest() -> Result<()> {
     assert!(get(&catalog, &sha(b"other"), "v1.0.0", Package::Linux).is_err());
     assert!(get(&catalog, &base, "v1.1.0", Package::Linux).is_err());
     assert!(get(&catalog, &base, "v1.0.0", Package::LinuxArm).is_err());
+    let shared = make_release("update-manifests", &[&name]);
+    let empty = make_release("v2.0.0", &[]);
+    let (_, archived) = select(&catalog, &base, "v1.0.0", &empty,
+        Package::Linux, &install, Some(&shared))?;
+    assert_eq!(archived.tag, "update-manifests");
+    let (_, preferred) = select(&catalog, &base, "v1.0.0", &release,
+        Package::Linux, &install, Some(&shared))?;
+    assert_eq!(preferred.tag, "update-manifests");
     catalog.packages[0].sha256 = sha(b"corrupt");
+    assert!(select(&catalog, &base, "v1.0.0", &empty,
+        Package::Linux, &install, Some(&shared)).is_err());
     assert!(get(&catalog, &base, "v1.0.0", Package::Linux).is_err());
     Ok(())
 }

@@ -17,6 +17,7 @@ let current, busy = false, session = 0, tipTimer, fadeTimer, tipIndex = 0, confi
 const operations = {
   install:   ['Installing...', 'Preparing installation', 'Installation complete!'],
   update:    ['Updating...', 'Checking for updates', 'Update complete!'],
+  repair:    ['Restoring...', 'Preparing full package download', 'Restoration complete!'],
   uninstall: ['Uninstalling...', 'Checking installed files', 'Uninstall complete!']
 };
 let menuFocus = 'install';
@@ -112,7 +113,7 @@ function progress(data) {
   labelText('status',transfer ? 'Patch  '+mb(data.done)+' / '+mb(data.total)+' MB' : data.stage);
   if (data.percent >= 99) $('cancel').disabled = true;
 }
-async function run(action) {
+async function run(action, fullPackage = null) {
   if (busy || !current) return;
   const remove = action === 'uninstall';
   const [title, initial, success] = operations[action];
@@ -155,7 +156,7 @@ async function run(action) {
       if (busy && session === thisRun && !cancelling) progress(data);
     };
     const result = await bridge.invoke('run_setup',{
-      action:action === 'install' && $('nightly').checked ? 'install-nightly' : action,
+      action:action === 'repair' ? {repair:fullPackage} : action === 'install' && $('nightly').checked ? 'install-nightly' : action,
       expectedVersion:current.version, expectedPath:current.path,
       shortcut:action === 'install' && current.shortcut && $('shortcut').checked, onProgress:channel
     });
@@ -178,7 +179,15 @@ async function run(action) {
   } catch (e) {
     show(0);
     if (String(e) !== 'Cancelled') {
-      promptUser('Could not '+action,String(e),'Retry',()=>begin(action));
+      const text = String(e);
+      if (action === 'update' && text.startsWith('FULL_PACKAGE_CONFIRM:')) {
+        const full = JSON.parse(text.slice('FULL_PACKAGE_CONFIRM:'.length));
+        promptUser('Full package required',
+          'No patch chain connects your installation to '+full.tag+'.\n\nDownload the full game package ('+(full.bytes / 1000000).toFixed(1)+' MB)?\n\nSaves and unrelated files stay in place. Conflicting modified files will not be overwritten. Cancel leaves your installation unchanged.',
+          'Download',()=>run('repair',full));
+      } else {
+        promptUser('Could not '+action,text,'Retry',()=>action === 'repair' ? run(action,fullPackage) : begin(action));
+      }
     } else $(menuFocus).focus({preventScroll:true});
   } finally {
     busy = false;

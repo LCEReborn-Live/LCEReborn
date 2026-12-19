@@ -433,7 +433,18 @@ pub(super) fn update(
             version: catalog.id.version.clone(), target: catalog.target.clone(), packages: edges,
         });
     }
-    let route = crate::update_path::smallest(&graph, &local.digest, &target_hash)?;
+    let route = match crate::update_path::smallest(&graph, &local.digest, &target_hash) {
+        Ok(route) => route,
+        Err(error) => {
+            if !error.to_string().starts_with("No incremental update path is available.") {
+                return Err(error);
+            }
+            let full = nodes[0].0.portable(pkg)?;
+            bail!("FULL_PACKAGE_CONFIRM:{}", serde_json::json!({
+                "tag": full.tag, "bytes": full.size,
+            }));
+        }
+    };
     let base_hash = local.digest.clone();
     // Setup 0.2 receipts predate the executable flag. Restore it only from
     // the exact inventory whose digest was recorded at installation.

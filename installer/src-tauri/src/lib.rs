@@ -133,6 +133,7 @@ pub enum Action {
     #[serde(rename = "install-nightly")]
     InstallNightly,
     Update,
+    Repair { tag: String, bytes: u64 },
     Uninstall,
 }
 
@@ -206,7 +207,17 @@ pub fn run(
     }
     ensure!(old.root.is_dir(), "The installation folder is missing.");
     let version = old.version.clone();
-    let mut outcome = delta::update(&receipt, old, Package::current()?, job, progress)?;
+    let mut outcome = if let Action::Repair { tag, bytes } = action {
+        let pkg = Package::current()?;
+        let download = release::resolve(pkg, job, old.version.contains("-nightly."))?;
+        ensure!(download.tag == tag && download.size == bytes,
+            "The available package changed. Check for updates again to confirm its new size.");
+        let (stage, files) = stage_package(root, pkg, &download, job, progress)?;
+        Some(maintenance::apply(&receipt, old, &stage.path().join("payload"), files,
+            download.tag, job, progress)?)
+    } else {
+        delta::update(&receipt, old, Package::current()?, job, progress)?
+    };
     let installed_version = outcome.as_ref().map(|o| o.version.as_str()).unwrap_or(&version);
     if let Err(error) = registration::register(root, installed_version) {
         let result = outcome.get_or_insert(Outcome { version: version.clone(), path: root.to_owned(), warning: None });

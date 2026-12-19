@@ -126,7 +126,7 @@ impl Release {
             hash,
         }))
     }
-    fn portable(&self, pkg: Package) -> Result<Download> {
+    pub(crate) fn portable(&self, pkg: Package) -> Result<Download> {
         let tag = &self.tag_name;
         let name = pkg.name(tag.strip_prefix('v').unwrap_or(tag));
         self.asset(&name)?.with_context(|| {

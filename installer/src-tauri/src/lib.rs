@@ -3,6 +3,7 @@ mod maintenance;
 pub mod release;
 mod shortcut;
 pub mod update_path;
+pub mod patch;
 
 use anyhow::{bail, ensure, Context, Result};
 use archive::Entry;

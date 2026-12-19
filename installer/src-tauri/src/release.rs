@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Write, time::Duration};
 
-const LATEST: &str = "https://api.github.com/repos/LCEReborn-Live/LCEReborn/releases/latest";
+const RELEASES: &str = "https://api.github.com/repos/LCEReborn-Live/LCEReborn/releases";
 const BASE: &str = "https://github.com/LCEReborn-Live/LCEReborn/releases/download";
 const MAX_DOWNLOAD: u64 = 8 * 1024 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,8 +69,26 @@ pub struct Download {
 fn stable_version(tag: &str) -> Result<semver::Version> {
     let v = semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag))
         .with_context(|| format!("Unrecognized release version {tag}"))?;
-    ensure!(v.pre.is_empty(), "Expected a stable release version.");
     Ok(v)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel { Stable, Nightly }
+
+impl Channel {
+    pub fn current() -> Self {
+        if std::env::args_os().skip(1).any(|arg| arg == "--nightly")
+            || option_env!("LCE_INSTALLER_CHANNEL") == Some("nightly") {
+            Self::Nightly
+        } else { Self::Stable }
+    }
+    fn accepts(self, tag: &str, prerelease: bool) -> bool {
+        let Ok(version) = stable_version(tag) else { return false };
+        match self {
+            Self::Stable => !prerelease && version.pre.is_empty(),
+            Self::Nightly => prerelease && version.pre.as_str().starts_with("nightly."),
+        }
+    }
 }
 
 pub(crate) fn newer(candidate: &str, installed: &str) -> Result<bool> {
@@ -80,19 +98,23 @@ pub(crate) fn newer(candidate: &str, installed: &str) -> Result<bool> {
 }
 
 pub fn select(data: &[u8], pkg: Package) -> Result<Download> {
+    select_channel(data, pkg, Channel::Stable)
+}
+
+pub fn select_channel(data: &[u8], pkg: Package, channel: Channel) -> Result<Download> {
     let release: Release = serde_json::from_slice(data).context("Invalid GitHub release data")?;
     let tag = release.tag_name;
     stable_version(&tag)?;
     let version = tag.strip_prefix('v').unwrap_or(&tag);
     ensure!(
         !release.draft
-            && !release.prerelease
+            && channel.accepts(&tag, release.prerelease)
             && !version.is_empty()
             && version.len() <= 80
             && version
                 .bytes()
                 .all(|x| x.is_ascii_alphanumeric() || b".-_".contains(&x)),
-        "Expected a stable LCEReborn release."
+        "Release does not match the selected channel."
     );
     let name = pkg.name(version);
     let asset = release
@@ -157,8 +179,11 @@ fn client() -> Result<Client> {
 }
 
 async fn latest(http: &Client, pkg: Package) -> Result<Download> {
+    let channel = Channel::current();
+    let mut candidates = Vec::new();
+    for page in 1..=100 {
     let mut response = http
-        .get(LATEST)
+        .get(format!("{RELEASES}?per_page=100&page={page}"))
         .header("Accept", "application/vnd.github+json")
         .send()
         .await?
@@ -166,12 +191,26 @@ async fn latest(http: &Client, pkg: Package) -> Result<Download> {
     let mut data = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         ensure!(
-            data.len() + chunk.len() <= 2 * 1024 * 1024,
+            data.len() + chunk.len() <= 16 * 1024 * 1024,
             "Release metadata is too large."
         );
         data.extend_from_slice(&chunk);
     }
-    select(&data, pkg)
+    let values: Vec<serde_json::Value> = serde_json::from_slice(&data)?;
+    let last = values.len() < 100;
+    for value in values {
+        let tag = value["tag_name"].as_str().unwrap_or_default();
+        if value["draft"] == false && channel.accepts(tag, value["prerelease"] == true) {
+            candidates.push((stable_version(tag)?, value));
+        }
+    }
+    if last {
+        candidates.sort_by(|a, b| b.0.cmp_precedence(&a.0));
+        let (_, release) = candidates.first().context("No releases in selected channel")?;
+        return select_channel(&serde_json::to_vec(release)?, pkg, channel);
+    }
+    }
+    bail!("Release listing exceeded the supported limit")
 }
 
 // A short periodic timeout on the pinned future allows Cancel to drop even a stalled GET.
@@ -191,7 +230,7 @@ fn interruptible<T>(job: &Job, task: impl std::future::Future<Output = Result<T>
 }
 pub(crate) fn resolve(pkg: Package, job: &Job) -> Result<Download> {
     interruptible(job, async { latest(&client()?, pkg).await })
-        .context("Could not select a stable release")
+        .context("Could not select a release for this channel")
 }
 pub(crate) fn download(
     asset: &Download,
@@ -243,6 +282,17 @@ fn verify(asset: &Download, bytes: u64, hash: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn channels_exclude_infrastructure_and_each_other() {
+        assert!(Channel::Stable.accepts("v1.3.9", false));
+        assert!(!Channel::Stable.accepts("v1.3.9-nightly.20261218.9", true));
+        assert!(Channel::Nightly.accepts("v1.3.9-nightly.20261218.9", true));
+        assert!(!Channel::Nightly.accepts("v1.3.9", false));
+        for tag in ["game-assets", "update-manifests", "v1.3.9-beta.1"] {
+            assert!(!Channel::Stable.accepts(tag, true));
+            assert!(!Channel::Nightly.accepts(tag, true));
+        }
+    }
     #[test]
     fn actual_release_shape() {
         let meta = include_bytes!("../tests/release.json");

@@ -20,6 +20,25 @@ fn make_release(tag: &str, names: &[&str]) -> Release {
 }
 
 #[test]
+fn legacy_detection_does_not_claim_personal_files_or_write_receipts() -> Result<()> {
+    let temp = tempdir()?;
+    let root = temp.path().join("LCEReborn Live");
+    fs::create_dir(&root)?;
+    fs::create_dir(root.join("saves"))?;
+    fs::write(root.join("saves/world.dat"), b"personal world")?;
+    let raw = serde_json::to_vec(&example("v1.0.0", b"game"))?;
+    fs::write(root.join(LOCAL), &raw)?;
+    let record = legacy(&root, Package::Linux, None)?.unwrap();
+    assert_eq!(record.version, "v1.0.0");
+    assert_eq!(record.files.len(), 3);
+    assert!(!record.files.iter().any(|entry| entry.path.starts_with("saves")));
+    assert_eq!(fs::read(root.join("saves/world.dat"))?, b"personal world");
+    assert_eq!(fs::read(root.join(LOCAL))?, raw);
+    assert!(legacy(&root, Package::Win, None).is_err());
+    Ok(())
+}
+
+#[test]
 fn manifest_tag_has_priority_and_never_selects_a_portable_archive() -> Result<()> {
     let inline = make_release(
         "v2.0.0",

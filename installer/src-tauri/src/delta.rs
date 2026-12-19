@@ -513,5 +513,42 @@ pub(super) fn update(
     .map(Some)
 }
 
+// Legacy installs carry the same inventory as portable distributions. Adoption
+// records only files authenticated by the published inventory; user files never
+// become installer-owned merely because they are present in the directory.
+pub(super) fn legacy(root: &Path, pkg: Package, job: Option<&Job>) -> Result<Option<Receipt>> {
+    let path = root.join(LOCAL);
+    let metadata = match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        value => value?,
+    };
+    super::valid_root(root)?;
+    ensure!(!super::link(&metadata) && metadata.is_file()
+        && metadata.len() <= METADATA_LIMIT as u64, "Invalid legacy inventory");
+    let raw = fs::read(&path)?;
+    let id: Identity = serde_json::from_slice(&raw)?;
+    let inv = inventory(&raw, pkg, &id.version)?;
+    if let Some(job) = job {
+        let shared = release::manifest_release(job)?.context("Published inventories unavailable")?;
+        let name = format!("{}--{}-Install.json", id.version, platform(pkg)?.2);
+        let published = shared.asset(&name)?.context("Legacy version has no published inventory")?;
+        ensure!(published.hash == sha(&raw) && published.size == raw.len() as u64,
+            "Legacy inventory does not match published release");
+    }
+    let mut files: Vec<_> = inv.files.into_iter().map(|(path, fp)| Entry {
+        path, digest: fp.sha256, size: fp.bytes, executable: fp.executable.unwrap_or(false),
+    }).collect();
+    files.push(Entry { path: LOCAL.into(), digest: sha(&raw), size: raw.len() as u64, executable: false });
+    let record = Receipt { schema: 1, root: root.to_owned(), version: id.version, files, shortcut: None };
+    if let Some(job) = job {
+        for entry in &record.files {
+            job.check()?;
+            ensure!(owned_file(root, entry)?.is_some(),
+                "Legacy game file changed or missing: {}. User files were not modified.", entry.path);
+        }
+    }
+    Ok(Some(record))
+}
+
 #[cfg(test)]
 mod tests;

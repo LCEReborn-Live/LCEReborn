@@ -174,7 +174,21 @@ pub fn run(
         )
         .map(Some);
     }
-    let old = read_receipt(&receipt)?.context("Installation not found. Reopen Setup.")?;
+    let old = match read_receipt(&receipt)? {
+        Some(old) => old,
+        None => {
+            let old = delta::legacy(root, Package::current()?, Some(job))?
+                .context("Installation not found. Reopen Setup.")?;
+            ensure!(Some(old.version.as_str()) == expected_version,
+                "Installation changed. Reopen Setup to refresh it.");
+            job.check()?;
+            let mut pending = tempfile::NamedTempFile::new_in(receipt.parent().unwrap())?;
+            serde_json::to_writer(pending.as_file_mut(), &old)?;
+            pending.as_file().sync_all()?;
+            pending.persist_noclobber(&receipt).context("Could not adopt legacy installation")?;
+            old
+        }
+    };
     ensure!(
         Some(old.version.as_str()) == expected_version && old.root == root,
         "Installation changed. Reopen Setup to refresh it."
@@ -263,7 +277,10 @@ fn read_receipt(path: &Path) -> Result<Option<Receipt>> {
     Ok(Some(receipt))
 }
 pub fn info(selected: &Path) -> Result<Info> {
-    let installed = read_receipt(&receipt_path()?)?;
+    let installed = match read_receipt(&receipt_path()?)? {
+        Some(record) => Some(record),
+        None => delta::legacy(selected, Package::current()?, None)?,
+    };
     let uninstall_requested = std::env::args_os().skip(1).any(|arg| arg == "--uninstall");
     let shortcut = dirs::desktop_dir().is_some_and(|p| p.is_dir());
     Ok(match installed {

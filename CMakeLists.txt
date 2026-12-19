@@ -5,6 +5,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 project(LCEReborn LANGUAGES C CXX)
+option(LCE_DEVELOPER_BUILD "Enable developer-only filming camera tools" OFF)
 
 set(LCE_THIRD_PARTY "${CMAKE_SOURCE_DIR}/build/third_party" CACHE PATH
     "Third-party sources laid out by tools/build/deps.py and tools/build/layout.py")
@@ -34,6 +35,7 @@ target_include_directories(lce_common INTERFACE
 target_include_directories(lce_common SYSTEM INTERFACE "${LCE_THIRD_PARTY}/boost")
 
 target_compile_definitions(lce_common INTERFACE
+  LCE_DEVELOPER_BUILD=$<BOOL:${LCE_DEVELOPER_BUILD}>
   LCE_PLATFORM_PC=1
   NDEBUG
   BOOST_ENABLE_ASSERT_HANDLER

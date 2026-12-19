@@ -1401,12 +1401,20 @@ bool Player::SpectateAsInvisible()
 
 bool Player::isCameraOperator()
 {
+#if LCE_DEVELOPER_BUILD
     return mEntityData->get(DATA_CAMERA_OPERATOR);
+#else
+    return false;
+#endif
 }
 
 void Player::setCameraOperator(bool enabled)
 {
+#if LCE_DEVELOPER_BUILD
     mEntityData->set(DATA_CAMERA_OPERATOR, enabled, true);
+#else
+    (void)enabled;
+#endif
 }
 
 uint64_t Player::GetSpectateEntity()

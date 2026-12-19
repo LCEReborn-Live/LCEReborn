@@ -1678,7 +1678,7 @@ void Minecraft::tick(bool handleInput, bool lastTickOfFrame)
                 gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
             }
 
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && LCE_DEVELOPER_BUILD
             if (mPlayer->isCameraOperator() && !ChatScreen::IsOpen(playerIdx))
             {
                 int cameraSlot;

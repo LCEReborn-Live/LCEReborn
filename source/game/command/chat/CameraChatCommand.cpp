@@ -1,4 +1,5 @@
 #include "game/command/chat/CameraChatCommand.hpp"
+#if LCE_DEVELOPER_BUILD
 
 #include "game/command/CommandArguments.hpp"
 #include "game/core/GameType.hpp"
@@ -109,3 +110,4 @@ bool CameraChatCommand::run(const CommandSource& source, const Words& words)
     Tell(source, value == L"on" ? L"Camera mode enabled." : L"Camera mode disabled.");
     return true;
 }
+#endif

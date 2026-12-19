@@ -1,5 +1,17 @@
 # Minigame filming
 
+## Developer builds only
+
+Filming tools require CMake `-DLCE_DEVELOPER_BUILD=ON` on both client and server.
+The default is `OFF`, including Release and Debug configurations unless explicitly
+enabled. Ordinary builds do not register `/camera`, handle camera shortcuts or
+activate operator metadata. The normal minigame spectator remains available.
+Use separate CMake build directories for developer and ordinary binaries.
+
+F6–F10 and F12 have no default game bindings. Developer camera key presses are
+consumed before normal bindings, including custom bindings to those keys. F11
+remains fullscreen. Shift itself retains its normal sneak/descent action.
+
 The server and every client must use a build with camera-mode support. Camera state
 uses new synchronized player metadata; do not mix this build with older clients.
 
@@ -148,30 +160,30 @@ Keyboard shortcuts (camera mode only, with chat and menus closed):
 
 ### Camera mode and parameter shortcuts
 
-Hold **Ctrl + Shift** and press a function key. These fixed PC shortcuts work
+Developer builds only: press **F6–F10 or F12**, optionally with **Shift**. These fixed PC shortcuts work
 for the keyboard's assigned player with chat and menus closed. Holding a key
 does not repeat the action. Results and errors appear in chat.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl + Shift + F1 | Toggle `/camera on` / `/camera off`; server host/moderator permissions still apply |
-| Ctrl + Shift + F2 | Return to free flight; cancel follow, POV, orbit or a view transition |
-| Ctrl + Shift + F3 | Select the next loaded, living, non-operator player; show their name without changing mode |
-| Ctrl + Shift + F4 | Follow the selected player in third person |
-| Ctrl + Shift + F5 | View the selected player in first-person POV |
-| Ctrl + Shift + F6 | Orbit the selected player from the current camera position |
-| Ctrl + Shift + F7 | Decrease FOV by 5 degrees, down to 20 |
-| Ctrl + Shift + F8 | Increase FOV by 5 degrees, up to 110 |
-| Ctrl + Shift + F9 | Divide free-flight speed by 1.2, down to 0.02 |
-| Ctrl + Shift + F10 | Multiply free-flight speed by 1.2, up to 2 |
-| Ctrl + Shift + F11 | Cycle movement response: 0.05, 0.2, 0.5, 1; smaller values give more inertia |
-| Ctrl + Shift + F12 | Cycle look smoothing: 0, 0.12, 0.25, 0.5 seconds; 0 disables smoothing |
+| F6 | Toggle `/camera on` / `/camera off`; server host/moderator permissions still apply |
+| F7 | Return to free flight; cancel follow, POV, orbit or a view transition |
+| F8 | Select the next loaded, living, non-operator player; show their name without changing mode |
+| F9 | Follow the selected player in third person |
+| F10 | View the selected player in first-person POV |
+| F12 | Orbit the selected player from the current camera position |
+| Shift + F6 | Decrease FOV by 5 degrees, down to 20 |
+| Shift + F7 | Increase FOV by 5 degrees, up to 110 |
+| Shift + F8 | Divide free-flight speed by 1.2, down to 0.02 |
+| Shift + F9 | Multiply free-flight speed by 1.2, up to 2 |
+| Shift + F10 | Cycle movement response: 0.05, 0.2, 0.5, 1; smaller values give more inertia |
+| Shift + F12 | Cycle look smoothing: 0, 0.12, 0.25, 0.5 seconds; 0 disables smoothing |
 
-All shortcuts except F1 require camera mode. F4–F6 select the first available
-player if the previously selected target is unavailable. F3 only selects a target;
-press F4, F5 or F6 to apply it. Orbit requires a horizontal distance of 2–64 blocks
-and a vertical offset within 64 blocks; use F2 and move away before starting an
-orbit from POV/follow. Disabling camera mode with F1 restores match participation,
+All shortcuts except F6 require camera mode. F9, F10 and F12 select the first available
+player if the previously selected target is unavailable. F8 only selects a target;
+press F9, F10 or F12 to apply it. Orbit requires a horizontal distance of 2–64 blocks
+and a vertical offset within 64 blocks; use F7 and move away before starting an
+orbit from POV/follow. Disabling camera mode with F6 restores match participation,
 just like `/camera off`. Existing C/X + number shortcuts are unchanged.
 
 Hold the modifier before pressing the number. These controls require camera mode

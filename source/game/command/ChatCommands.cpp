@@ -74,7 +74,9 @@ std::vector<ChatCommand*>& Storage()
                                          new TimeChatCommand(),
                                          new WeatherChatCommand(),
                                          new GameModeChatCommand(),
-                                         new CameraChatCommand(),
+#if LCE_DEVELOPER_BUILD
+                                          new CameraChatCommand(),
+#endif
                                          new TeleportChatCommand(),
                                          new KillChatCommand(),
                                          new GiveChatCommand(),

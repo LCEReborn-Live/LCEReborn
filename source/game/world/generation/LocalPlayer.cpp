@@ -2418,6 +2418,7 @@ unsigned long long LocalPlayer::sendPosition()
 
 void LocalPlayer::cameraShortcut(int action)
 {
+#if LCE_DEVELOPER_BUILD
     if (action == 1)
     {
         chat(isCameraOperator() ? L"/camera off" : L"/camera on");
@@ -2425,7 +2426,7 @@ void LocalPlayer::cameraShortcut(int action)
     }
     if (!isCameraOperator())
     {
-        mMinecraft->mGui->addChatLine(L"Enable camera mode with Ctrl+Shift+F1 first.", mUserIndex, 0xFFFFFF);
+        mMinecraft->mGui->addChatLine(L"Enable camera mode with F6 first.", mUserIndex, 0xFFFFFF);
         return;
     }
     if (action == 2)
@@ -2479,10 +2480,14 @@ void LocalPlayer::cameraShortcut(int action)
     else if (action == 12)
         chat(L"/camera looksmooth " + std::to_wstring(mCameraLookSmoothing < 0.119f ? 0.12f
             : mCameraLookSmoothing < 0.249f ? 0.25f : mCameraLookSmoothing < 0.499f ? 0.5f : 0.0f));
+#else
+    (void)action;
+#endif
 }
 
 void LocalPlayer::chat(const std::wstring& message)
 {
+#if LCE_DEVELOPER_BUILD
     const std::vector<std::wstring> words = CommandArguments::Split(message);
     if (words.size() >= 2 && CommandArguments::Lower(words[0]) == L"/camera")
     {
@@ -2610,6 +2615,7 @@ void LocalPlayer::chat(const std::wstring& message)
             return;
         }
     }
+#endif
     mPacketListener->send(boost::shared_ptr<Packet>(new ServerboundChatPacket(message)));
 }
 

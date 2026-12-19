@@ -1,0 +1,38 @@
+name: Publish game assets
+on:
+  workflow_dispatch:
+    inputs:
+      asset_ref:
+        description: Commit containing redistribution-authorized assets and their bundle manifest
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: publish-game-assets
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.asset_ref }}
+          path: asset-source
+          persist-credentials: false
+          sparse-checkout: assets
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Verify, package and publish changed content
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/game_assets.py publish --assets asset-source/assets
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game-assets-lock
+          path: build/game-assets/game-assets.json
+          if-no-files-found: error

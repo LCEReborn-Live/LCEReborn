@@ -5,14 +5,15 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 fn powershell(script: &str, root: &Path, version: &str) -> Result<String> {
     use anyhow::{ensure, Context};
-    use std::{io::Write, process::{Command, Stdio}};
+    use std::process::{Command, Stdio};
     let shell = PathBuf::from(std::env::var_os("SystemRoot").context("SystemRoot missing")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let mut process = Command::new(shell).args(["-NoProfile", "-NonInteractive", "-Command", "-"])
+    // -Command - parses stdin interactively; trailing compound statements can
+    // remain unexecuted at EOF. Pass one complete script and fail explicitly.
+    let script = format!("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n$ErrorActionPreference = 'Stop'\ntry {{\n{script}\n}} catch {{ [Console]::Error.WriteLine($_.ToString()); exit 1 }}");
+    let output = Command::new(shell).args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .env("LCE_SETUP_ROOT", root).env("LCE_SETUP_VERSION", version)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    process.stdin.take().context("Registration input unavailable")?.write_all(script.as_bytes())?;
-    let output = process.wait_with_output()?;
+        .stdin(Stdio::null()).output()?;
     ensure!(output.status.success(), "Windows registration failed: {}",
         String::from_utf8_lossy(&output.stderr));
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())

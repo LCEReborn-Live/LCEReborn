@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Write, time::Duration};
 
-const API: &str = "https://api.github.com/repos/LCEReborn-Live/LCEReborn/releases";
+const CATALOG: &str = "https://github.com/LCEReborn-Live/LCEReborn/releases/download/update-manifests/release-catalog.json";
 pub(crate) const METADATA_LIMIT: usize = 16 * 1024 * 1024;
 const BASE: &str = "https://github.com/LCEReborn-Live/LCEReborn/releases/download";
 const MAX_DOWNLOAD: u64 = 8 * 1024 * 1024 * 1024;
@@ -197,37 +197,20 @@ pub(crate) fn target(job: &Job, nightly: bool) -> Result<Release> {
 }
 
 pub(crate) fn manifest_release(job: &Job) -> Result<Option<Release>> {
-    interruptible(job, async {
-        let response = client()?
-            .get(format!("{API}/tags/update-manifests"))
-            .send()
-            .await?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        let release: Release =
-            serde_json::from_slice(&read_small(response, METADATA_LIMIT).await?)?;
-        ensure!(
-            !release.draft && release.tag_name == "update-manifests",
-            "Unexpected manifest tag."
-        );
-        Ok(Some(release))
-    })
+    Ok(catalog(job)?.into_iter().find(|r| !r.draft && r.tag_name == "update-manifests"))
 }
 
 pub(crate) fn history(job: &Job, nightly: bool) -> Result<Vec<Release>> {
+    Ok(catalog(job)?.into_iter().filter(|r| r.channel_matches(nightly)).collect())
+}
+
+fn catalog(job: &Job) -> Result<Vec<Release>> {
     interruptible(job, async {
-        let http = client()?;
-        let mut result = Vec::new();
-        for page in 1..=100 {
-            let data = read_small(http.get(format!("{API}?per_page=100&page={page}"))
-                .send().await?, METADATA_LIMIT).await?;
-            let releases: Vec<Release> = serde_json::from_slice(&data)?;
-            let last = releases.len() < 100;
-            result.extend(releases.into_iter().filter(|r| r.channel_matches(nightly)));
-            if last { return Ok(result); }
-        }
-        bail!("Release history exceeds supported limit")
+        let response = client()?.get(CATALOG).send().await
+            .context("Cannot download the release catalog. Check your connection and retry later.")?;
+        let data = read_small(response, METADATA_LIMIT).await
+            .context("Release catalog is temporarily unavailable. Retry later.")?;
+        Ok(serde_json::from_slice(&data)?)
     })
 }
 

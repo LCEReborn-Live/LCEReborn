@@ -72,3 +72,6 @@ if __name__ == '__main__':
     parser.add_argument('--repo', required=True)
     args = parser.parse_args()
     publish(args.root, args.tag, args.repo)
+    from publish_release_catalog import main as publish_catalog
+    os.environ['GITHUB_REPOSITORY'] = args.repo
+    publish_catalog()

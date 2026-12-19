@@ -1,0 +1,23 @@
+name: Publish installer release catalog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: update-manifest-publication
+  queue: max
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python tools/publish_release_catalog.py
+        env:
+          GH_TOKEN: ${{ github.token }}

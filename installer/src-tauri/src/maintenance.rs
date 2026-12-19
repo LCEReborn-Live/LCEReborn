@@ -69,7 +69,10 @@ fn plan<'a>(old: &'a Receipt, files: &'a [Entry], job: &Job) -> Result<Vec<Chang
                 )
             })?;
             if let Some(after) = next {
-                if before.digest == after.digest && before.size == after.size {
+                if before.digest == after.digest
+                    && before.size == after.size
+                    && before.executable == after.executable
+                {
                     // Do not touch a locally customized copy of an unchanged asset.
                     continue;
                 }

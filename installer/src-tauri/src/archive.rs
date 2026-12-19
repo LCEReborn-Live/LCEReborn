@@ -15,6 +15,8 @@ const MAX_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Entry {
+    #[serde(default)]
+    pub executable: bool,
     pub path: String,
     pub digest: String,
     pub size: u64,
@@ -53,7 +55,7 @@ pub fn relative(name: &str) -> Result<PathBuf> {
     }
     Ok(PathBuf::from(name))
 }
-fn set_exec(file: &File, exec: bool) -> Result<()> {
+pub(crate) fn set_exec(file: &File, exec: bool) -> Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -112,6 +114,7 @@ impl Output<'_> {
         ensure!(written == size, "Truncated file in download.");
         set_exec(&dest, executable)?;
         self.files.push(Entry {
+            executable,
             path: name.to_owned(),
             digest: format!("{:x}", hash.finalize()),
             size,

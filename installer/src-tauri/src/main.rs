@@ -73,7 +73,7 @@ async fn run_setup(
     shortcut: bool,
     on_progress: Channel<Update>,
 ) -> Result<Option<Outcome>, String> {
-    let root = if matches!(action, Action::Install) {
+    let root = if matches!(action, Action::Install | Action::InstallNightly) {
         state.path()?
     } else {
         expected_path

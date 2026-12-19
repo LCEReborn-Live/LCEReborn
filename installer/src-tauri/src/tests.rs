@@ -168,6 +168,7 @@ fn never_follow_link_on_removal() -> Result<()> {
     std::os::unix::fs::symlink(outside.path(), d.path().join("assets"))?;
     let e = Entry {
         path: "assets/test".into(),
+        executable: false,
         digest: file_hash(&outside.path().join("test"))?,
         size: 4,
     };
@@ -198,7 +199,7 @@ fn real_package() -> Result<()> {
     };
     let mut p = Progress::new(&mut cb);
     let _guard = job.begin()?;
-    let release = release::resolve(pkg, &job)?;
+    let release = release::resolve(pkg, &job, false)?;
     release::download(&release, &mut file, &job, &mut p)?;
     println!("verified {}", file.stream_position()?);
     let files = archive::unpack(&mut file, &stage, pkg, &job, &mut p)?;
@@ -482,5 +483,102 @@ fn update_rejects_linked_directories() -> Result<()> {
     )
     .is_err());
     assert!(fs::read_dir(outside.path())?.next().is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a verified local nightly portable archive and the published patch on GitHub"]
+fn live_patch_upgrade() -> Result<()> {
+    let pkg = match std::env::var("LCE_TEST_PACKAGE")?.as_str() {
+        "linux" => Package::Linux,
+        "windows" => Package::Win,
+        "linux-arm64" => Package::LinuxArm,
+        _ => bail!("Unexpected test platform"),
+    };
+    let d = tempdir()?;
+    let root = d.path().join(DIR);
+    let receipt = d.path().join("test/receipt.json");
+    let stage = d.path().join("payload");
+    fs::create_dir(&stage)?;
+    let job = Job::default();
+    {
+        let _guard = job.begin()?;
+        let mut file = File::open(std::env::var("LCE_TEST_OLD")?)?;
+        let files = archive::unpack(
+            &mut file,
+            &stage,
+            pkg,
+            &job,
+            &mut Progress::new(&mut |_| {}),
+        )?;
+        let data: serde_json::Value =
+            serde_json::from_reader(File::open(stage.join("lce-install.json"))?)?;
+        let version = data["version"].as_str().context("No version")?.to_string();
+        println!("Testing {pkg:?} from {version} ({} files)", files.len());
+        commit(
+            &root,
+            &stage,
+            &receipt,
+            files,
+            pkg,
+            version,
+            false,
+            &job,
+            &mut Progress::new(&mut |_| {}),
+        )?;
+    }
+    let base = read_receipt(&receipt)?.unwrap();
+    let save = root.join("saves/test-world.dat");
+    fs::create_dir_all(save.parent().unwrap())?;
+    File::create_new(&save)?.write_all(b"test world")?;
+    let mut bytes = 0;
+    let mut last = "";
+    let mut cb = |u: Update| {
+        if last != u.stage {
+            println!("{} {}", u.stage, u.total);
+            last = u.stage;
+        }
+        assert_ne!(u.stage, "Downloading game files");
+        if u.stage == "Downloading changed files" {
+            bytes = u.done;
+        }
+    };
+    {
+        let _guard = job.begin()?;
+        let result = delta::update(&receipt, base, pkg, &job, &mut Progress::new(&mut cb))?
+            .context("An older build is required")?;
+        println!("{} downloaded {} bytes", result.version, bytes);
+        assert!(bytes > 0);
+    }
+    let new = read_receipt(&receipt)?.unwrap();
+    for file in &new.files {
+        assert!(
+            owned_file(&root, file)?.is_some(),
+            "File mismatch {}",
+            file.path
+        );
+        #[cfg(unix)]
+        if pkg != Package::Win {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(root.join(&file.path))?.permissions().mode();
+            assert_eq!(
+                mode & 0o111 != 0,
+                file.executable,
+                "Mode mismatch {}",
+                file.path
+            );
+        }
+    }
+    println!("Verified {} files", new.files.len());
+    {
+        let _guard = job.begin()?;
+        assert!(
+            delta::update(&receipt, new, pkg, &job, &mut Progress::new(&mut |_| {}))?.is_none()
+        );
+    }
+    let _guard = job.begin()?;
+    remove_from(&receipt, &job, &mut Progress::new(&mut |_| {}))?;
+    assert_eq!(fs::read(save)?, b"test world");
+    assert!(!root.join(pkg.launcher()).exists());
     Ok(())
 }

@@ -54,7 +54,7 @@ def package(args):
             with (contents / 'Info.plist').open('wb') as f:
                 plistlib.dump(dict(CFBundleExecutable=binary.name, CFBundleIdentifier='xyz.lcereborn.live.setup',
                                     CFBundleIconFile='icon.icns', CFBundleName='LCEReborn Setup',
-                                    CFBundleVersion='2', CFBundleShortVersionString='0.2.0',
+                                    CFBundleVersion='3', CFBundleShortVersionString='0.3.0',
                                     LSMinimumSystemVersion='11.0', CFBundlePackageType='APPL',
                                     NSHighResolutionCapable=True), f)
             if shutil.which('codesign'):

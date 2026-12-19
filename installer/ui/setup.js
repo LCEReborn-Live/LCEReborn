@@ -50,12 +50,17 @@ function updateInfo(data) {
   current = data;
   $('location').value = data.path;
   $('location').title = data.path;
-  $('shortcut').closest('label').hidden = !data.shortcut;
-  $('openOptions').hidden = data.installed;
+  $('shortcut').closest('label').hidden = data.installed || !data.shortcut;
+  $('nightly').closest('label').hidden = data.installed;
+  $('choose').hidden = data.installed;
+  $('removeGame').hidden = !data.installed;
+  $('options').classList.toggle('managed',data.installed);
+  $('installedNote').hidden = !data.installed;
+  if (data.installed) {
+    $('installedNote').textContent = 'Installed '+data.version+' · '+(data.version.includes('-nightly.')?'Nightly':'Stable');
+  }
   $('install').disabled = $('openOptions').disabled = false;
-  menuFocus = data.installed ? (data.uninstall_mode ? 'uninstall' : 'update') : 'install';
-  $('uninstall').hidden = !data.uninstall_mode;
-  $('update').hidden = data.uninstall_mode;
+  menuFocus = data.installed ? 'update' : 'install';
   $('welcome').classList.toggle('managed', data.installed);
   $('manage').hidden = !data.installed;
   $('install').hidden = data.installed;
@@ -68,7 +73,14 @@ async function init() {
     promptUser('LCEReborn Setup','Open the desktop installer to install LCEReborn.','Close',()=>window.close(),false);
     return;
   }
-  try { updateInfo(await bridge.invoke('settings')); }
+  try {
+    const data = await bridge.invoke('settings');
+    updateInfo(data);
+    if (data.uninstall_requested) {
+      if (data.installed) begin('uninstall');
+      else promptUser('LCEReborn Setup','No installation managed by Setup was found.','Close',$('close').onclick,false);
+    }
+  }
   catch (e) { promptUser('Setup unavailable', String(e), 'Retry', init, false); }
 }
 function stopTips() { clearInterval(tipTimer); clearTimeout(fadeTimer); }
@@ -95,7 +107,9 @@ function progress(data) {
   $('fill').style.width = p + '%';
   labelText('percent',p+'%');
   document.querySelector('.bar').setAttribute('aria-valuenow',String(p));
-  labelText('status',data.stage);
+  const transfer = data.stage === 'Downloading changed files' && data.total > 0;
+  const mb = n => (n / 1000000).toFixed(1);
+  labelText('status',transfer ? 'Patch  '+mb(data.done)+' / '+mb(data.total)+' MB' : data.stage);
   if (data.percent >= 99) $('cancel').disabled = true;
 }
 async function run(action) {
@@ -141,7 +155,8 @@ async function run(action) {
       if (busy && session === thisRun && !cancelling) progress(data);
     };
     const result = await bridge.invoke('run_setup',{
-      action, expectedVersion:current.version, expectedPath:current.path,
+      action:action === 'install' && $('nightly').checked ? 'install-nightly' : action,
+      expectedVersion:current.version, expectedPath:current.path,
       shortcut:action === 'install' && current.shortcut && $('shortcut').checked, onProgress:channel
     });
     if (action === 'update' && result === null) {
@@ -172,18 +187,21 @@ async function run(action) {
 }
 function begin(action) {
   if(!current || busy || current.installed !== (action !== 'install'))return;
-  menuFocus = action;
+  menuFocus = action === 'uninstall' ? 'openOptions' : action;
   if(action === 'uninstall'){
     promptUser('Uninstall LCEReborn Live?',
       'Remove LCEReborn '+current.version+' from\n'+current.path+'\n\nSaves, additional files and changed files will be kept.',
       'Uninstall',()=>run(action));
   } else run(action);
 }
-for (const action of Object.keys(operations)) $(action).onclick = () => begin(action);
+$('install').onclick = () => begin('install');
+$('update').onclick = () => begin('update');
+$('removeGame').onclick = () => { dismiss(); begin('uninstall'); };
 $('done').onclick = $('close').onclick;
 $('openOptions').onclick = ()=>{
   openOverlay('options');
-  $('choose').focus({preventScroll:true});
+  menuFocus = 'openOptions';
+  $(current.installed ? 'save' : 'choose').focus({preventScroll:true});
 };
 $('choose').onclick = async ()=>{
   $('choose').disabled = true;

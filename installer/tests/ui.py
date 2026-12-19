@@ -67,20 +67,27 @@ def run(browser,action):
     assert page.evaluate('originalGameTips.length===73 && new Set(shuffledTipRotation()).size===73')
     assert page.evaluate("""getComputedStyle(document.querySelector('.body'),'::before').animationName==='panorama-scroll'""")
     assert page.is_visible('#install') != installed
-    assert page.is_visible('#openOptions') != installed
-    assert page.is_visible('#uninstall') == page.is_visible('#update') == installed
+    assert page.is_visible('#openOptions')
+    assert page.is_visible('#update') == installed
+    assert not page.is_visible('#removeGame') and 'Uninstall' not in page.inner_text('body')
     if installed:
         assert page.inner_text('#version')=='Installed v1.3.8'
     if action == 'uninstall':
-        page.click('#uninstall')
-        assert page.is_visible('#message')
+        page.click('#openOptions')
+        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        page.click('#removeGame')
+        assert page.is_visible('#message') and page.inner_text('#accept')=='Uninstall'
         assert 'v1.3.8' in page.inner_text('#details') and 'C:/Games' in page.inner_text('#details')
         page.keyboard.press('Escape')
         assert not page.evaluate("actions.includes('run_setup')")
-        page.click('#uninstall')
+        page.click('#openOptions')
+        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        page.click('#removeGame')
         page.click('#back')
-        assert page.evaluate("document.activeElement.id==='uninstall'")
-        page.click('#uninstall')
+        assert page.evaluate("document.activeElement.id==='openOptions'")
+        page.click('#openOptions')
+        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        page.click('#removeGame')
         page.click('#accept')
         page.wait_for_function("window.lastRun && lastRun.action==='uninstall'")
         assert page.inner_text('#installing h2')=='Uninstalling...'
@@ -89,16 +96,18 @@ def run(browser,action):
         page.click('#update')
         page.wait_for_function("window.lastRun && lastRun.action==='update'")
         assert page.inner_text('#installing h2')=='Updating...'
+        page.evaluate("lastRun.onProgress.onmessage({percent:32,stage:'Downloading changed files',done:12000000,total:26155308})")
+        assert '12.0 / 26.2 MB' in page.inner_text('#status')
         assert page.evaluate("lastRun.expectedVersion==='v1.3.8' && !lastRun.shortcut")
         assert page.is_visible('.tip-box') and page.is_visible('#cancel')
         page.click('#cancel')
         page.wait_for_selector('#track[data-screen="0"]')
-        assert page.is_visible('#uninstall') and page.is_visible('#update')
+        assert not page.is_visible('#removeGame') and page.is_visible('#update')
         page.click('#update')
         page.evaluate('window.done(null)')
         page.wait_for_selector('#currentStatus')
         assert page.inner_text('#currentStatus')=='Up to date'
-        assert page.is_visible('#uninstall')
+        assert not page.is_visible('#removeGame')
         page.click('#update')
         page.evaluate("window.fail('Network failure')")
         page.wait_for_selector('#message')
@@ -112,6 +121,7 @@ def run(browser,action):
         page.click('#openOptions')
         page.click('#minimize')
         assert page.is_visible('#options') and page.evaluate("actions.at(-1)==='minimize'")
+        assert not page.is_checked('#nightly') and not page.is_visible('#removeGame')
         page.click('#choose')
         page.uncheck('#shortcut')
         page.click('#save')
@@ -129,7 +139,11 @@ def run(browser,action):
         })""")
         page.click('#cancel')
         page.wait_for_selector('#track[data-screen="0"]')
+        page.click('#openOptions')
+        page.check('#nightly')
+        page.click('#save')
         page.click('#install')
+        page.wait_for_function("lastRun.action==='install-nightly'")
         page.evaluate("window.fail('Network failure')")
         page.wait_for_selector('#message')
         assert page.inner_text('#details')=='Network failure'
@@ -149,5 +163,16 @@ if __name__=='__main__':
         browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM'),headless=True)
         for action in ['install','update','uninstall']:
             run(browser,action)
+        for installed in [True,False]:
+            page=browser.new_page(viewport=VIEWPORT)
+            bridge = BRIDGE.replace('shortcut:true','shortcut:true,uninstall_requested:true')
+            if installed:
+                bridge=bridge.replace('installed:false,version:null','installed:true,version:"v1.3.9"')
+            page.add_init_script(bridge)
+            page.goto(HTML)
+            page.wait_for_selector('#message',timeout=4000)
+            assert page.inner_text('#accept')==('Uninstall' if installed else 'Close')
+            assert not page.evaluate("actions.includes('run_setup')")
+            page.close()
         browser.close()
     print('Checked title bar, keyboard controls, three flows, progress, cancel, retry, tips and removal.')

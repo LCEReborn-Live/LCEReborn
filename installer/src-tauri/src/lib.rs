@@ -1,9 +1,9 @@
 mod archive;
+mod delta;
+pub mod update_path;
 mod maintenance;
 pub mod release;
 mod shortcut;
-pub mod update_path;
-pub mod patch;
 
 use anyhow::{bail, ensure, Context, Result};
 use archive::Entry;
@@ -112,7 +112,7 @@ struct Receipt {
 }
 #[derive(Serialize)]
 pub struct Info {
-    pub uninstall_mode: bool,
+    pub uninstall_requested: bool,
     pub path: PathBuf,
     pub installed: bool,
     pub version: Option<String>,
@@ -129,6 +129,8 @@ pub struct Outcome {
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Install,
+    #[serde(rename = "install-nightly")]
+    InstallNightly,
     Update,
     Uninstall,
 }
@@ -157,12 +159,20 @@ pub fn run(
     job: &Job,
     progress: &mut Progress<'_>,
 ) -> Result<Option<Outcome>> {
-    ensure!(!matches!(action, Action::Uninstall) || uninstall_mode(),
+    ensure!(!matches!(action, Action::Uninstall)
+        || std::env::args_os().skip(1).any(|arg| arg == "--uninstall"),
         "Start Setup with --uninstall to remove the installation.");
     let receipt = receipt_path()?;
     let _lock = setup_lock(&receipt)?;
-    if matches!(action, Action::Install) {
-        return install(root, shortcut, job, progress).map(Some);
+    if matches!(action, Action::Install | Action::InstallNightly) {
+        return install(
+            root,
+            shortcut,
+            matches!(action, Action::InstallNightly),
+            job,
+            progress,
+        )
+        .map(Some);
     }
     let old = read_receipt(&receipt)?.context("Installation not found. Reopen Setup.")?;
     ensure!(
@@ -173,23 +183,7 @@ pub fn run(
         return remove_from(&receipt, job, progress).map(Some);
     }
     ensure!(old.root.is_dir(), "The installation folder is missing.");
-    let pkg = Package::current()?;
-    progress.send("Checking for updates", 0, 0, 0);
-    let download = release::resolve(pkg, job)?;
-    if !release::newer(&download.tag, &old.version)? {
-        return Ok(None);
-    }
-    let (stage, files) = stage_package(&old.root, pkg, &download, job, progress)?;
-    maintenance::apply(
-        &receipt,
-        old,
-        stage.path(),
-        files,
-        download.tag,
-        job,
-        progress,
-    )
-    .map(Some)
+    delta::update(&receipt, old, Package::current()?, job, progress)
 }
 
 pub fn default_root() -> Result<PathBuf> {
@@ -270,26 +264,24 @@ fn read_receipt(path: &Path) -> Result<Option<Receipt>> {
 }
 pub fn info(selected: &Path) -> Result<Info> {
     let installed = read_receipt(&receipt_path()?)?;
+    let uninstall_requested = std::env::args_os().skip(1).any(|arg| arg == "--uninstall");
     let shortcut = dirs::desktop_dir().is_some_and(|p| p.is_dir());
     Ok(match installed {
         Some(r) => Info {
-            uninstall_mode: uninstall_mode(),
+            uninstall_requested,
             path: r.root,
             installed: true,
             version: Some(r.version),
             shortcut,
         },
         None => Info {
-            uninstall_mode: uninstall_mode(),
+            uninstall_requested,
             path: selected.to_owned(),
             installed: false,
             version: None,
             shortcut,
         },
     })
-}
-pub fn uninstall_mode() -> bool {
-    std::env::args_os().skip(1).any(|arg| arg == "--uninstall")
 }
 fn file_hash(path: &Path) -> Result<String> {
     let mut file = File::open(path)?;
@@ -314,6 +306,7 @@ fn check_empty(path: &Path) -> Result<()> {
 fn install(
     root: &Path,
     want_shortcut: bool,
+    nightly: bool,
     job: &Job,
     progress: &mut Progress<'_>,
 ) -> Result<Outcome> {
@@ -325,7 +318,7 @@ fn install(
     );
     check_empty(root)?;
     progress.send("Checking latest release", 0, 0, 0);
-    let download = release::resolve(pkg, job)?;
+    let download = release::resolve(pkg, job, nightly)?;
     let (stage, files) = stage_package(root, pkg, &download, job, progress)?;
     commit(
         root,

@@ -116,6 +116,7 @@ public:
     virtual unsigned int getPermissionLevel();
     void chat(const std::wstring&);
     void adjustCameraSpeed(int steps);
+    void cameraShortcut(int action);
     void resetCameraMotion();
     void startCameraTransition(double x, double y, double z, float yaw, float pitch, float seconds);
     bool isCameraTransitioning() const { return mCameraTransitionTicks > 0; }
@@ -186,6 +187,7 @@ private:
     double mCameraTransitionStart[5] = {};
     double mCameraTransitionEnd[5] = {};
     boost::weak_ptr<Player> mCameraFollowTarget;
+    boost::weak_ptr<Player> mCameraShortcutTarget;
     bool mCameraPov = false;
     bool mCameraOrbit = false;
     bool mCameraOrbitPlayer = false;

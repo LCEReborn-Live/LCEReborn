@@ -63,7 +63,7 @@ unsigned int PlayerRenderer::getNametagColour(int colour)
 {
     static const unsigned int colours[8] = {0xff000000, 0xff33cc33, 0xffcc3333, 0xff3333cc,
                                             0xffcc33cc, 0xffcc6633, 0xffcccc33, 0xff33dccc};
-    return static_cast<unsigned int>(colour) < 8 ? colours[colour] : 0xff000000;
+    return static_cast<unsigned int>(colour) < 16 ? colours[colour % 8] : 0xff000000;
 }
 
 Model* PlayerRenderer::getModel()

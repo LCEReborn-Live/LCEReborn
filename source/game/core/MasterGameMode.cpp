@@ -1299,7 +1299,7 @@ void MasterGameMode::PlacePlayers(std::vector<boost::shared_ptr<ServerPlayer> >*
             ruleset->getRuleByType(ConsoleGameRules::eGameRuleType_OnGameStartSpawnPositions));
         if (spawnPositions != NULL)
         {
-            const bool centreSpawn = !spectators
+            const bool centreSpawn = !spectators && GetPlayerCount(false, false) <= CENTRAL_SPAWN_MAX_PLAYERS
                                      && GetMiniGame()->HostOption_Bool(eCustomGameModeHostOption_CentreSpawn);
             GameRuleDefinition* spawnSet = spawnPositions->getSpawnSet(
                 centreSpawn ? SpawnPositionSet::eSpawnSetType_Centre : SpawnPositionSet::eSpawnSetType_Standard);

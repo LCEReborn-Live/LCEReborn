@@ -602,9 +602,9 @@ public:
 
 private:
     unsigned char mUnusedPlayerInfoByte;
-    unsigned char mPlayerIds[8];
-    unsigned int mPlayerPrivileges[8];
-    unsigned char mPlayerGameTypes[8];
+    unsigned char mPlayerIds[16];
+    unsigned int mPlayerPrivileges[16];
+    unsigned char mPlayerGameTypes[16];
     C4JCriticalSection mSaveNotificationMutex;
     int mSaveNotificationCount;
     std::vector<_TMSPPRequest*> mTMSPPRequests;

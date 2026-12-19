@@ -322,6 +322,8 @@ void GameModeUtilities::SpawnWithinArea(boost::shared_ptr<ServerPlayer> player, 
 void GameModeUtilities::DistributePlayers(std::vector<boost::shared_ptr<ServerPlayer> >* players,
                                           std::vector<GameRuleDefinition*>* rules, arrayWithLength<unsigned char>* data)
 {
+    if (rules->empty())
+        return;
     ServerLevel* level = gMinecraftServer->getLevel(0);
     ChunkSource* chunks = level->getChunkSource();
     std::vector<int> availableRules;

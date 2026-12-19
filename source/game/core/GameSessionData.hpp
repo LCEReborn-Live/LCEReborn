@@ -8,7 +8,7 @@ class GameSessionData
 public:
     enum
     {
-        MAX_SESSION_PLAYERS = 8,
+        MAX_SESSION_PLAYERS = 17, // 16 players plus the dedicated-server transport host.
         MAX_GAMERTAG_LENGTH = 21
     };
 

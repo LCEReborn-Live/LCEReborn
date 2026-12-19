@@ -2416,6 +2416,71 @@ unsigned long long LocalPlayer::sendPosition()
     return 0;
 }
 
+void LocalPlayer::cameraShortcut(int action)
+{
+    if (action == 1)
+    {
+        chat(isCameraOperator() ? L"/camera off" : L"/camera on");
+        return;
+    }
+    if (!isCameraOperator())
+    {
+        mMinecraft->mGui->addChatLine(L"Enable camera mode with Ctrl+Shift+F1 first.", mUserIndex, 0xFFFFFF);
+        return;
+    }
+    if (action == 2)
+    {
+        chat(L"/camera follow off");
+        return;
+    }
+    if (action >= 3 && action <= 6)
+    {
+        if (!mLevel)
+            return;
+        std::vector<boost::shared_ptr<Player> > targets;
+        for (size_t i = 0; i < mLevel->mPlayers.size(); ++i)
+        {
+            boost::shared_ptr<Player> player = mLevel->mPlayers[i];
+            if (player && player.get() != this && player->isAlive() && !player->isCameraOperator()
+                && player->mLevel == mLevel)
+                targets.push_back(player);
+        }
+        boost::shared_ptr<Player> target = mCameraShortcutTarget.lock();
+        size_t index = 0;
+        while (index < targets.size() && targets[index] != target)
+            ++index;
+        if (targets.empty())
+        {
+            mCameraShortcutTarget.reset();
+            mMinecraft->mGui->addChatLine(L"No loaded player available for camera tracking.", mUserIndex, 0xFFFFFF);
+            return;
+        }
+        index = index == targets.size() ? 0 : (action == 3 ? (index + 1) % targets.size() : index);
+        target = targets[index];
+        mCameraShortcutTarget = target;
+        if (action == 3)
+            mMinecraft->mGui->addChatLine(L"Camera target: " + target->getName(), mUserIndex, 0xFFFFFF);
+        else
+            chat((action == 4 ? L"/camera follow " : action == 5 ? L"/camera pov " : L"/camera orbit player ")
+                + target->getName());
+        return;
+    }
+    if (action == 7 || action == 8)
+        chat(L"/camera fov " + std::to_wstring(std::max(20.0f, std::min(110.0f,
+            mCameraFov + (action == 7 ? -5.0f : 5.0f)))));
+    else if (action == 9 || action == 10)
+    {
+        adjustCameraSpeed(action == 9 ? -1 : 1);
+        chat(L"/camera speed " + std::to_wstring(mCameraSpeed));
+    }
+    else if (action == 11)
+        chat(L"/camera smooth " + std::to_wstring(mCameraSmoothing < 0.19f ? 0.2f
+            : mCameraSmoothing < 0.49f ? 0.5f : mCameraSmoothing < 0.99f ? 1.0f : 0.05f));
+    else if (action == 12)
+        chat(L"/camera looksmooth " + std::to_wstring(mCameraLookSmoothing < 0.119f ? 0.12f
+            : mCameraLookSmoothing < 0.249f ? 0.25f : mCameraLookSmoothing < 0.499f ? 0.5f : 0.0f));
+}
+
 void LocalPlayer::chat(const std::wstring& message)
 {
     const std::vector<std::wstring> words = CommandArguments::Split(message);

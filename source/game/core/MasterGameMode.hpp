@@ -52,7 +52,7 @@ class Vec3;
 class MasterGameMode : public CommonMasterGameMode
 {
 public:
-    static const int MAX_PLAYERS = 8;
+    static const int MAX_PLAYERS = 16;
 
     enum ETimerID
     {

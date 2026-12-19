@@ -3323,7 +3323,7 @@ void ClientPacketListener::handleGameEvent(boost::shared_ptr<ClientboundGameEven
     {
         const GameType* gameType = GameType::byId(ticks);
         boost::shared_ptr<AbstractClientPlayer> target;
-        if (packet->getPlayerIndex() >= 0 && packet->getPlayerIndex() < 8)
+        if (packet->getPlayerIndex() >= 0 && packet->getPlayerIndex() < 16)
             target = boost::dynamic_pointer_cast<AbstractClientPlayer>(
                 m_minecraft->GetPlayerByPlayerIndex(packet->getPlayerIndex()));
         else

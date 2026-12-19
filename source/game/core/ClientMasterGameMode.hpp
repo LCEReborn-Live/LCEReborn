@@ -127,7 +127,7 @@ public:
     unsigned int GetCurrentThemeSubId() const;
 
 private:
-    bool mPlayerReady[8];
+    bool mPlayerReady[16];
     bool mNewLevelDataPending;
     std::vector<MapSelectInfo> mPlaylist;
     StringTable mStringTable;

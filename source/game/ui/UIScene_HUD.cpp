@@ -1173,9 +1173,12 @@ void UIScene_HUD::updateGameModePlayers()
     Minecraft* minecraft = Minecraft::GetInstance();
     const int pad = static_cast<int>(getPad());
     const int networkPlayerCount = CGameNetworkManager::sInstance.GetPlayerCount();
-    int slotStates[8];
-    for (int i = 0; i < 8; ++i)
+    int slotStates[16];
+    for (int i = 0; i < 16; ++i)
+    {
         slotStates[i] = 8;
+        m_gameModePlayerSlots[i] = -1;
+    }
 
     boost::shared_ptr<MultiplayerLocalPlayer>& localPlayer = minecraft->mLocalPlayers[pad];
     bool showNumPlayers = true;
@@ -1197,7 +1200,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    for (int index = 0; index < 8; ++index)
+    for (int index = 0; index < 16; ++index)
     {
         boost::shared_ptr<Player> player = Minecraft::GetInstance()->GetPlayerByPlayerIndex(index);
         if (player != 0 && !player->isSpectator())
@@ -1212,7 +1215,7 @@ void UIScene_HUD::updateGameModePlayers()
             if (!alive)
                 slotStates[player->mPlayerIndex] = 9;
             else
-                slotStates[player->mPlayerIndex] = player->mPlayerIndex;
+                slotStates[player->mPlayerIndex] = player->mPlayerIndex % 8;
         }
     }
 
@@ -1232,7 +1235,7 @@ void UIScene_HUD::updateGameModePlayers()
         displaySlot = 1;
     }
 
-    for (int group = 0; group < 4; ++group)
+    for (int group = 0; group < 8; ++group)
     {
         for (int pair = 0; pair < 2; ++pair)
         {
@@ -1246,7 +1249,7 @@ void UIScene_HUD::updateGameModePlayers()
                 visible = false;
 
             const int state = slotStates[playerIndex];
-            if (state != 9 && state != 8 && (localIndex != playerIndex || !glideLayout))
+            if (displaySlot < 8 && state != 9 && state != 8 && (localIndex != playerIndex || !glideLayout))
             {
                 SetGameModePlayerState(displaySlot, static_cast<eGameModePlayerState>(state), visible);
                 m_gameModePlayerSlots[playerIndex] = displaySlot;
@@ -1255,7 +1258,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    for (int group = 0; group < 4; ++group)
+    for (int group = 0; group < 8; ++group)
     {
         for (int pair = 0; pair < 2; ++pair)
         {
@@ -1269,7 +1272,7 @@ void UIScene_HUD::updateGameModePlayers()
                 visible = false;
 
             const int state = slotStates[playerIndex];
-            if ((state == 9 || state == 8) && (localIndex != playerIndex || !glideLayout))
+            if (displaySlot < 8 && (state == 9 || state == 8) && (localIndex != playerIndex || !glideLayout))
             {
                 SetGameModePlayerState(displaySlot, static_cast<eGameModePlayerState>(state), visible);
                 m_gameModePlayerSlots[playerIndex] = displaySlot;
@@ -1278,7 +1281,7 @@ void UIScene_HUD::updateGameModePlayers()
         }
     }
 
-    if (!showGhost)
+    if (!showGhost || networkPlayerCount >= 8)
     {
         m_ghostPlayerSlot = -1;
         return;
@@ -1833,13 +1836,13 @@ void UIScene_HUD::updateFrameTick()
                 }
             }
 
-            for (int index = 0; index < 8; ++index)
+            for (int index = 0; index < 16; ++index)
             {
                 boost::shared_ptr<Player> trackedPlayer = Minecraft::GetInstance()->GetPlayerByPlayerIndex(index);
                 if (trackedPlayer == localPlayer && localPlayer->isSpectator()
                     && eTYPE_DERIVED_FROM(EntityType::PLAYER, localPlayer->GetCamera()->GetType()))
                     trackedPlayer = boost::static_pointer_cast<Player>(localPlayer->GetCamera());
-                if (trackedPlayer != 0)
+                if (trackedPlayer != 0 && m_gameModePlayerSlots[index] >= 0)
                 {
                     SetPercentageMapTraversed(m_gameModePlayerSlots[index],
                                               Minecraft::GetInstance()->GetClientMasterGameMode()->GetPlayerMapProgress(

@@ -37,6 +37,7 @@
 #include "game/data/SparseLightStorage.hpp"
 #include "game/item/FireworksRecipe.hpp"
 #include "game/minigame/MiniGameDef.hpp"
+#include "game/world/generation/MiniGamePlayerSettings.hpp"
 #include "game/network/CGameNetworkManager.hpp"
 #include "game/server/MinecraftServer.hpp"
 #include "game/util/AABB.hpp"
@@ -94,6 +95,8 @@ const char* const kDefaultProperties =
     "gamemode=survival\n"
     "# minigame: none, battle, tumble, glide, build. Starts a fresh lobby instead of loading world.\n"
     "minigame=none\n"
+    "# minigame-max-players: 8 or 16 human connections, including camera operators.\n"
+    "minigame-max-players=8\n"
     "difficulty=normal\n"
     "world-size=classic\n"
     "allow-cheats=false\n"
@@ -114,6 +117,7 @@ struct ServerProperties
     std::string seed;
     int gameType = 0;
     int miniGame = 0;
+    int miniGameMaxPlayers = 8;
     int difficulty = 2;
     int worldSize = 0;
     bool allowCheats = false;
@@ -292,6 +296,16 @@ void ApplyProperty(ServerProperties& properties, const std::string& key, const s
         properties.seed = value;
     else if (key == "gamemode")
         valid = ParseChoice(value, kGameTypes, 3, properties.gameType);
+    else if (key == "minigame-max-players")
+    {
+        if (value == "8" || value == "16")
+            properties.miniGameMaxPlayers = value == "16" ? 16 : 8;
+        else
+        {
+            properties.miniGameMaxPlayers = 8;
+            LOG_WARN(sLog, "minigame-max-players must be 8 or 16; using 8");
+        }
+    }
     else if (key == "minigame")
         valid = ParseChoice(value, kMiniGames, 5, properties.miniGame);
     else if (key == "difficulty")
@@ -788,6 +802,10 @@ int PcServerMain()
         gApp.SetGameHostOption(eGameHostOption_GameType, GameType::LOBBY->getId());
         gApp.SetFirstMiniGameType(miniGame);
         Minecraft::GetInstance()->GetClientMasterGameMode()->Setup(miniGame);
+        MiniGamePlayerSettings playerSettings;
+        MiniGameDef::GetPlayerSettings(playerSettings);
+        playerSettings.mMaxPlayers = properties.miniGameMaxPlayers;
+        MiniGameDef::SetPlayerSettings(playerSettings);
         initData->m_gameType = GameType::LOBBY->getId();
         initData->m_hostOptions = gApp.GetGameHostOption(eGameHostOption_All);
         initData->m_miniGameHostOptions = MiniGameDef::GetCustomGameModeById(miniGame, true)

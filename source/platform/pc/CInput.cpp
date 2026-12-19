@@ -5,6 +5,8 @@
 #include "platform/pc/PcPromptArt.hpp"
 #include "platform/pc/Renderer.hpp"
 #include "game/core/Minecraft.hpp"
+#include "game/world/generation/MultiplayerLocalPlayer.hpp"
+#include "game/core/ChatScreen.hpp"
 #if LCE_PLATFORM_SWITCH
 #include "platform/switch/SwitchRuntime.hpp"
 #include <switch.h>
@@ -507,6 +509,20 @@ void CInput::HandleEvent(const SDL_Event& event)
         }
         else if (windowFocused && keyboardState == EKeyboardState_Idle && errorViewerState == EErrorViewerState_None)
         {
+            if ((event.key.mod & SDL_KMOD_CTRL) && (event.key.mod & SDL_KMOD_SHIFT)
+                && !(event.key.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI))
+                && event.key.scancode >= SDL_SCANCODE_F1 && event.key.scancode <= SDL_SCANCODE_F12)
+            {
+                Minecraft* minecraft = Minecraft::GetInstance();
+                const int player = KeyboardPlayer();
+                if (minecraft && minecraft->mScreen == NULL && player >= 0 && player < 4
+                    && minecraft->mLocalPlayers[player] && !IsKeyboardInMenu() && !ChatScreen::IsOpen(player))
+                {
+                    if (!event.key.repeat)
+                        minecraft->mLocalPlayers[player]->cameraShortcut(event.key.scancode - SDL_SCANCODE_F1 + 1);
+                    break;
+                }
+            }
             keyboardMouse.HandleEvent(event, KeyboardContext(), mouseCaptured, containerPointer, containerMouseGestures);
         }
         break;

@@ -27,6 +27,11 @@ env:
   LCE_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
+  setup:
+    uses: ./.github/workflows/lcereborn-setup.yml
+    with:
+      release_tag: ${{ inputs.release_tag || '' }}
+
   windows:
     runs-on: windows-2022
     env:
@@ -172,7 +177,7 @@ jobs:
           if ($server.Count -ne 1) { throw 'Expected exactly one Windows dedicated server package' }
           Move-Item -LiteralPath $server[0].FullName -Destination "build/LCEReborn-Live-Server-Windows-$version.zip"
 
-      - name: Build Windows installer
+      - name: Stage Windows portable package and update inventory
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -185,16 +190,6 @@ jobs:
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $stage -Force
           if (-not (Test-Path (Join-Path $stage 'LCERebornLauncher.exe'))) { throw 'The portable archive is missing LCERebornLauncher.exe at its root' }
-          $compilerPath = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
-          if (-not $compilerPath) {
-            $candidate = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-            if (Test-Path $candidate) { $compilerPath = $candidate }
-          }
-          if (-not $compilerPath) { throw 'Inno Setup ISCC.exe is missing from the runner' }
-          Push-Location tools
-          & $compilerPath "/DAppVersion=$version" installer.iss
-          Pop-Location
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate Windows partial update packages
         if: env.LCE_RELEASE_TAG != ''
@@ -211,7 +206,6 @@ jobs:
           name: LCEReborn-Live-Windows
           path: |
             build/LCEReborn-Live-Portable-*.zip
-            build/release/LCEReborn-Live-Installer-*.exe
             build/LCEReborn-Live-Server-Windows-*.zip
             build/partial-release/*
           if-no-files-found: error
@@ -346,7 +340,7 @@ jobs:
     if: >-
       (github.event_name != 'workflow_dispatch' || inputs.publish_release) &&
       (startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v'))
-    needs: [windows, linux]
+    needs: [windows, linux, setup]
     runs-on: ubuntu-24.04
     concurrency:
       group: update-manifest-publication
@@ -365,6 +359,13 @@ jobs:
         with:
           name: LCEReborn-Live-Windows
           path: build/release-assets/windows
+
+      - name: Download Tauri installers
+        uses: actions/download-artifact@v7
+        with:
+          pattern: LCEReborn-Setup-*
+          merge-multiple: true
+          path: build/release-assets/setup
 
       - name: Download Linux artifacts
         uses: actions/download-artifact@v7

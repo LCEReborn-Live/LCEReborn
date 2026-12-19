@@ -1,5 +1,10 @@
 name: LCEReborn Setup
 on:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
   workflow_dispatch:
   push:
     paths: ['installer/**', '.github/workflows/lcereborn-setup.yml']
@@ -29,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag || github.ref }}
           persist-credentials: false
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
@@ -54,6 +60,12 @@ jobs:
           cargo +stable build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Package installer
         run: python ../tools/package.py ${{ matrix.target }}
+      - name: Name Windows release installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = '${{ inputs.release_tag || github.ref_name }}' -replace '^v', ''
+          Copy-Item 'target/${{ matrix.target }}/release/LCEReborn-Setup.exe' "../dist/LCEReborn-Live-Installer-$version.exe"
       - uses: actions/upload-artifact@v7
         with:
           name: LCEReborn-Setup-${{ matrix.target }}

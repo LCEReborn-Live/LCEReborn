@@ -43,6 +43,7 @@ def publish(root, output):
     if any(a['name'] == remote for a in release['assets']):
         gh('release', 'download', 'game-assets', '--pattern', remote, '--dir', str(output), '--clobber')
         shutil.copyfile(output / remote, descriptor)
+        print('Asset inventory unchanged; compression and upload skipped.')
         return
     archive = output / 'assets.zip'
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as target:

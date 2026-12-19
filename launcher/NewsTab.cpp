@@ -319,7 +319,8 @@ bool NewsTab::ParseReleases(const QByteArray& data, QJsonArray* releases, bool l
         }
 
         const QString tag = id.section('/', -1);
-        if (tag.isEmpty() || title.isEmpty() || url.isEmpty())
+        if (tag.isEmpty() || title.isEmpty() || url.isEmpty()
+            || tag == "game-assets" || tag == "update-manifests")
             continue;
         QJsonObject release;
         release.insert("tag_name", tag);

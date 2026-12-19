@@ -33,6 +33,11 @@ def main():
                     continue
                 gh(REPO, 'run', 'download', str(runs[0]['databaseId']),
                    '--name', 'LCEReborn-Live-Windows', '--dir', folder)
+                # Historical CI artifacts may contain patches not shipped in
+                # that release. Recover metadata only; publish() still checks
+                # every catalog reference against the actual release assets.
+                for payload in root.rglob('*.lcepatch'):
+                    payload.unlink()
             elif not published_names:
                 continue
             if not list(root.rglob('LCE-Windows-Install.json')):

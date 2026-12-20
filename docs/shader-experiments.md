@@ -34,7 +34,24 @@ Unset or `all` enables everything; `none` gives the baseline behaviour; or list 
 
 At load the log line `experiments: ...` shows what is active and which textures the pack samples.
 
-## Chunk arenas: `LCE_CHUNK_ARENA=1` (off by default)
+- `uniformcache`: frame uniforms (`glUniform*`) are only re-sent when their value changed since the last
+  upload to that program. Before, every uniform of every program was re-sent every frame.
+- `bindcache`: texture/sampler binds on the pack units (10 and up) are skipped when the same texture and
+  sampler are already bound there. Units below 10 are shared with the renderer's cache and always bound.
+- `compositecache`: composite passes skip `glFramebufferTexture2D` for attachments that already hold the
+  right texture and skip an identical `glDrawBuffers`.
+
+All three caches are cleared at the start and end of every frame and whenever targets, shadow targets or
+custom images are destroyed or recreated, because GL may reuse deleted texture names. The log line
+`experiments (cpu caches): ...` shows which are on.
+
+## Reading the profiler stage names
+
+The segments are timed between marks, so the names describe where a mark sits: `shadow` is the shadow-map
+pass; `shadow-mips+opaque` is shadow mipmaps plus the whole main opaque pass (terrain, entities) up to the
+translucent stage; `composite+final` is every composite pass and the final pass. `opaque` is normally ~0.
+
+## Chunk arenas (on by default; `LCE_CHUNK_ARENA=0` turns them off)
 
 Sodium-style first stage. Instead of one GL buffer, one vertex array and two buffer textures per chunk,
 terrain chunk meshes are packed into a few shared 32 MiB arenas (`RangeAllocator`, 64-byte aligned so

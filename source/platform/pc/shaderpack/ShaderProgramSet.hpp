@@ -112,6 +112,10 @@ struct ShaderLinkedProgram
     unsigned long long frameStamp = ~0ull;
     std::vector<float> drawCache;
     bool usageScanned = false;  // sampler usage already folded into the pipeline's sampled-texture mask
+    // Last values written with glUniform*, so unchanged frame uniforms are not re-sent every frame.
+    std::vector<float> frameCache;   // 16 floats per entry of frameUniforms
+    std::vector<float> customCache;  // 4 floats per entry of customUniforms
+    bool frameCacheReady = false;
 };
 
 struct ShaderComputeSource

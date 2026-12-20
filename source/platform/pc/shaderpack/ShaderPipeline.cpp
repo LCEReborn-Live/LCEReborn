@@ -833,7 +833,7 @@ void ShaderPipeline::Unload()
     mEmptyVertexArray = 0;
     mBoundProgram = nullptr;
     mDrawProgram = nullptr;
-    InvalidateDrawBufferCache();
+    InvalidateBindCaches();
     mUsesMemoryOps = false;
     mSampledMask = 0;
     mLoaded = false;
@@ -974,6 +974,12 @@ bool ShaderPipeline::Reload(int dimension)
     mExpTerrainBind = ExperimentEnabled("terrainbind");
     mExpDsaBind = ExperimentEnabled("dsabind");
     mExpFboBind = ExperimentEnabled("fbobind");
+    mExpUniformCache = ExperimentEnabled("uniformcache");
+    mExpBindCache = ExperimentEnabled("bindcache");
+    mExpCompositeCache = ExperimentEnabled("compositecache");
+    InvalidateBindCaches();
+    LOG_INFO(sLog, "experiments (cpu caches): uniformcache=%d bindcache=%d compositecache=%d", mExpUniformCache,
+             mExpBindCache, mExpCompositeCache);
     ScanSampledTextures();
     LOG_INFO(sLog, "experiments: depthskip=%d shadowblit=%d terrainbind=%d dsabind=%d fbobind=%d; samples depthtex1=%d depthtex2=%d shadowtex1=%d",
              mExpDepthSkip, mExpShadowBlitSkip, mExpTerrainBind, mExpDsaBind, mExpFboBind, (mSampledMask & Sampled_Depth1) != 0,
@@ -1517,6 +1523,7 @@ void ShaderPipeline::LoadCustomImages()
 
 void ShaderPipeline::CreateImages(bool relativeOnly)
 {
+    InvalidateBindCaches();  // image textures may be deleted and recreated below
     for (CustomImage& image : mImages)
     {
         if (relativeOnly && !image.relative)
@@ -1720,7 +1727,7 @@ void ShaderPipeline::DestroyTargets()
         *framebuffer = 0;
     }
     std::memset(mAttached, 0, sizeof(mAttached));
-    InvalidateDrawBufferCache();
+    InvalidateBindCaches();
     mWidth = mHeight = 0;
 }
 
@@ -1735,6 +1742,7 @@ void ShaderPipeline::ResizeTargets(int width, int height)
     mWidth = scaledWidth;
     mHeight = scaledHeight;
     mDepthReadback.Release();
+    InvalidateBindCaches();  // targets are deleted and recreated below; GL may reuse the names
 
     for (int buffer = 0; buffer < 16; ++buffer)
     {
@@ -1894,7 +1902,7 @@ void ShaderPipeline::DestroyShadowTargets()
     if (mShadowFramebuffer != 0)
         Gl::DeleteFramebuffers(1, &mShadowFramebuffer);
     mShadowFramebuffer = 0;
-    InvalidateDrawBufferCache();
+    InvalidateBindCaches();
 }
 
 bool ShaderPipeline::ShadowEnabled() const
@@ -2266,7 +2274,7 @@ bool ShaderPipeline::BeginWorld(const ShaderWorldState& state, int screenWidth, 
     ShaderProfiler::Get().BeginFrame();
     ShaderProfiler::Get().Mark("setup");
     ForgetTerrainBindings();
-    InvalidateDrawBufferCache();
+    InvalidateBindCaches();
     mInWorld = true;
     mInShadow = false;
     mInHand = false;
@@ -2585,6 +2593,24 @@ void ShaderPipeline::InvalidateDrawBufferCache()
         state = DrawBufferState();
 }
 
+// Texture / framebuffer-attachment caches. Texture names can be recycled by GL after a delete, so these
+// are cleared whenever targets are destroyed or recreated and at the start and end of every frame.
+void ShaderPipeline::InvalidateBindCaches()
+{
+    for (UnitBinding& binding : mUnitBindings)
+        binding = UnitBinding();
+    mCompositeAttachedValid = false;
+    InvalidateDrawBufferCache();
+}
+
+void ShaderPipeline::AttachCompositeTexture(int slot, GLuint texture)
+{
+    if (mExpCompositeCache && mCompositeAttachedValid && mCompositeAttached[slot] == texture)
+        return;
+    Gl::FramebufferTexture2D(Gl::FRAMEBUFFER, Gl::COLOR_ATTACHMENT0 + slot, Gl::TEXTURE_2D, texture, 0);
+    mCompositeAttached[slot] = texture;
+}
+
 // glDrawBuffers is per-framebuffer state, so an identical list on the same framebuffer is a no-op.
 void ShaderPipeline::SetDrawBuffers(int slot, GLuint framebuffer, int count, const GLenum* buffers)
 {
@@ -2817,6 +2843,7 @@ GLuint ShaderPipeline::SourceTexture(int source, int custom, bool composite, GLe
 
 void ShaderPipeline::BindSamplers(const ShaderLinkedProgram& program, bool composite)
 {
+    bool touchedUnit = !mExpBindCache;  // baseline always restores the active unit
     for (const ShaderLinkedProgram::Sampler& sampler : program.samplers)
     {
         if (sampler.source == ShaderSource_TerrainVertices || sampler.source == ShaderSource_QuadData)
@@ -2838,11 +2865,25 @@ void ShaderPipeline::BindSamplers(const ShaderLinkedProgram& program, bool compo
         {
             samplerObject = SamplerFor(sampler.source, sampler.shadow);
         }
+        // Units below FirstPack are shared with the renderer's own texture cache; only the pipeline touches
+        // the pack units, so identical (texture, sampler) pairs there can be skipped.
+        if (mExpBindCache && sampler.unit >= ShaderTextureUnit_FirstPack && sampler.unit < kBindCacheUnits)
+        {
+            UnitBinding& cached = mUnitBindings[sampler.unit];
+            if (cached.valid && cached.texture == texture && cached.target == target && cached.sampler == samplerObject)
+                continue;
+            cached.texture = texture;
+            cached.target = target;
+            cached.sampler = samplerObject;
+            cached.valid = true;
+        }
         Gl::ActiveTexture(Gl::TEXTURE0 + static_cast<GLenum>(sampler.unit));
         Gl::BindTexture(target, texture);
         Gl::BindSampler(static_cast<GLuint>(sampler.unit), samplerObject);
+        touchedUnit = true;
     }
-    Gl::ActiveTexture(Gl::TEXTURE0);
+    if (touchedUnit)
+        Gl::ActiveTexture(Gl::TEXTURE0);
     BindImages(program);
 }
 
@@ -3061,11 +3102,59 @@ void ShaderPipeline::RunCompute(ShaderProgramSource& pass, ShaderComputeSource& 
     Barrier();
 }
 
+namespace
+{
+int ComponentCount(int type)
+{
+    switch (type)
+    {
+    case ShaderUniformType_Int:
+    case ShaderUniformType_Float:
+        return 1;
+    case ShaderUniformType_Vec2:
+    case ShaderUniformType_IVec2:
+        return 2;
+    case ShaderUniformType_Vec3:
+    case ShaderUniformType_IVec3:
+        return 3;
+    case ShaderUniformType_Vec4:
+    case ShaderUniformType_IVec4:
+        return 4;
+    default:
+        return 16;
+    }
+}
+
+// true when the value differs from what was last sent (or nothing was sent yet); updates the cache
+bool Changed(float* cache, const float* value, int count, bool force)
+{
+    if (!force && std::memcmp(cache, value, sizeof(float) * static_cast<size_t>(count)) == 0)
+        return false;
+    std::memcpy(cache, value, sizeof(float) * static_cast<size_t>(count));
+    return true;
+}
+}
+
 void ShaderPipeline::UploadFrameUniforms(const ShaderLinkedProgram& program)
 {
+    ShaderLinkedProgram& cacheOwner = const_cast<ShaderLinkedProgram&>(program);
+    bool force = !mExpUniformCache || !program.frameCacheReady;
+    if (mExpUniformCache && !program.frameCacheReady)
+    {
+        cacheOwner.frameCache.assign(program.frameUniforms.size() * 16, 0.0f);
+        cacheOwner.customCache.assign(program.customUniforms.size() * 4, 0.0f);
+        cacheOwner.frameCacheReady = true;
+    }
+    size_t frameIndex = 0;
     for (const ShaderLinkedProgram::Uniform& uniform : program.frameUniforms)
     {
         const float* value = mFrameValues[uniform.id];
+        if (mExpUniformCache)
+        {
+            float* cache = &cacheOwner.frameCache[frameIndex++ * 16];
+            if (!Changed(cache, value, ComponentCount(ShaderUniformCatalogue(uniform.id).type), force))
+                continue;
+        }
         switch (ShaderUniformCatalogue(uniform.id).type)
         {
         case ShaderUniformType_Int:
@@ -3099,10 +3188,17 @@ void ShaderPipeline::UploadFrameUniforms(const ShaderLinkedProgram& program)
             break;
         }
     }
+    size_t customIndex = 0;
     for (const auto& custom : program.customUniforms)
     {
         const CustomUniform& definition = mCustomUniforms[static_cast<size_t>(custom.first)];
         const ShaderValue& value = mExpressions.Slot(definition.slot);
+        if (mExpUniformCache)
+        {
+            float* cache = &cacheOwner.customCache[customIndex++ * 4];
+            if (!Changed(cache, value.v, 4, force))
+                continue;
+        }
         switch (definition.type)
         {
         case 0:
@@ -3370,7 +3466,7 @@ void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainF
                 break;
             ColorTarget& target = mColor[buffer];
             GLuint texture = target.textures[1 - target.current];
-            Gl::FramebufferTexture2D(Gl::FRAMEBUFFER, Gl::COLOR_ATTACHMENT0 + count, Gl::TEXTURE_2D, texture, 0);
+            AttachCompositeTexture(count, texture);
             buffers[count] = texture != 0 ? Gl::COLOR_ATTACHMENT0 + count : Gl::NONE;
             if (count == 0 && texture != 0)
             {
@@ -3381,8 +3477,12 @@ void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainF
             ++count;
         }
         for (int attachment = count; attachment < 8; ++attachment)
-            Gl::FramebufferTexture2D(Gl::FRAMEBUFFER, Gl::COLOR_ATTACHMENT0 + attachment, Gl::TEXTURE_2D, 0, 0);
-        Gl::DrawBuffers(count, buffers);
+            AttachCompositeTexture(attachment, 0);
+        mCompositeAttachedValid = true;
+        if (mExpCompositeCache)
+            SetDrawBuffers(2, mCompositeFramebuffer, count, buffers);
+        else
+            Gl::DrawBuffers(count, buffers);
         ShaderProgramCache& passCache = pass.cache;
         if (!passCache.passValid)
         {
@@ -3514,6 +3614,7 @@ void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int scree
     mInWorld = false;
     mStage = ShaderRenderStage_None;
     mBoundProgram = nullptr;
+    InvalidateBindCaches();
     ForgetTerrainBindings();
     ShaderProfiler::Get().EndFrame();
 }

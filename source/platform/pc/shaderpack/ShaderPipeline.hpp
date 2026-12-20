@@ -280,6 +280,8 @@ private:
     void Barrier();
     void SetDrawBuffers(int slot, GLuint framebuffer, int count, const GLenum* buffers);
     void InvalidateDrawBufferCache();
+    void InvalidateBindCaches();
+    void AttachCompositeTexture(int slot, GLuint texture);
     // Experimental (tree B): which depth / shadow textures any linked program actually samples.
     enum SampledTexture
     {
@@ -343,7 +345,7 @@ private:
         int count = -1;
         GLenum buffers[8] = {};
     };
-    DrawBufferState mDrawBufferCache[2];
+    DrawBufferState mDrawBufferCache[3];  // [0] gbuffer, [1] shadow, [2] composite
     int mWidth = 0;
     int mHeight = 0;
     int mScreenWidth = 0;
@@ -417,6 +419,20 @@ private:
     GLuint mTerrainBoundVertex = 0;
     GLuint mTerrainBoundQuad = 0;
     bool mExpFboBind = false;
+    bool mExpUniformCache = false;
+    bool mExpBindCache = false;
+    bool mExpCompositeCache = false;
+    struct UnitBinding
+    {
+        GLuint texture = 0;
+        GLenum target = 0;
+        GLuint sampler = 0;
+        bool valid = false;
+    };
+    static const int kBindCacheUnits = 64;
+    UnitBinding mUnitBindings[kBindCacheUnits];
+    GLuint mCompositeAttached[8] = {};
+    bool mCompositeAttachedValid = false;
     std::vector<int> mPendingBlockMap;
     bool mBlockMapDirty = false;
 

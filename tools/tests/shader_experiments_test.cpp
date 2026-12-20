@@ -34,7 +34,7 @@ unsigned int XGetLanguage() { return 0; }
 
 namespace
 {
-int blits = 0, bindSamplers = 0, activeTextures = 0, bindTextures = 0, bindTextureUnits = 0, bindFramebuffers = 0;
+int uniformCalls = 0, fbTextureCalls = 0, drawBufferCalls = 0, blits = 0, bindSamplers = 0, activeTextures = 0, bindTextures = 0, bindTextureUnits = 0, bindFramebuffers = 0;
 GLuint nextQuery = 1;
 std::set<GLuint> liveQueries;
 GLuint activeQuery = 0;
@@ -46,8 +46,12 @@ void LCE_GL_APIENTRY FakeBindSampler(GLuint, GLuint) { ++bindSamplers; }
 void LCE_GL_APIENTRY Noop1(GLenum) {}
 void LCE_GL_APIENTRY FakeBindFb(GLenum, GLuint) { ++bindFramebuffers; }
 void LCE_GL_APIENTRY FakeBindTextureUnit(GLuint, GLuint) { ++bindTextureUnits; }
-void LCE_GL_APIENTRY FakeDrawBuffers(GLsizei, const GLenum*) {}
-void LCE_GL_APIENTRY FakeFbTex(GLenum, GLenum, GLenum, GLuint, GLint) {}
+void LCE_GL_APIENTRY FakeDrawBuffers(GLsizei, const GLenum*) { ++drawBufferCalls; }
+void LCE_GL_APIENTRY FakeUniform1i(GLint, GLint) { ++uniformCalls; }
+void LCE_GL_APIENTRY FakeUniform1f(GLint, GLfloat) { ++uniformCalls; }
+void LCE_GL_APIENTRY FakeUniform3f(GLint, GLfloat, GLfloat, GLfloat) { ++uniformCalls; }
+void LCE_GL_APIENTRY FakeUniformMat4(GLint, GLsizei, GLboolean, const GLfloat*) { ++uniformCalls; }
+void LCE_GL_APIENTRY FakeFbTex(GLenum, GLenum, GLenum, GLuint, GLint) { ++fbTextureCalls; }
 void LCE_GL_APIENTRY FakeActiveTexture(GLenum) { ++activeTextures; }
 void LCE_GL_APIENTRY FakeBindTexture(GLenum, GLuint) { ++bindTextures; }
 void LCE_GL_APIENTRY FakeMemBarrier(GLbitfield) {}
@@ -265,6 +269,111 @@ int main()
     pipeline.mExpFboBind = false;
     CHECK(pipeline.PrepareTargets(&linked, target, 7));
     CHECK(bindFramebuffers == 4);                              // experiment off = always bind
+
+    // ---- frame uniform value cache
+    Gl::Uniform1i = FakeUniform1i;
+    Gl::Uniform1f = FakeUniform1f;
+    Gl::Uniform3f = FakeUniform3f;
+    Gl::UniformMatrix4fv = FakeUniformMat4;
+    {
+        ShaderLinkedProgram uniforms;
+        uniforms.frameUniforms.push_back({ShaderUniform_ViewWidth, 1});
+        uniforms.frameUniforms.push_back({ShaderUniform_CameraPosition, 2});
+        uniforms.frameUniforms.push_back({ShaderUniform_GbufferModelView, 3});
+        ShaderLinkedProgram other = uniforms;  // a second program has its own cache
+        pipeline.mFrameValues[ShaderUniform_ViewWidth][0] = 1920.0f;
+        pipeline.mFrameValues[ShaderUniform_CameraPosition][0] = 1.0f;
+        pipeline.mFrameValues[ShaderUniform_GbufferModelView][5] = 2.0f;
+
+        pipeline.mExpUniformCache = true;
+        uniformCalls = 0;
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 3);                       // first upload sends everything
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 3);                       // nothing changed: nothing sent
+        pipeline.mFrameValues[ShaderUniform_CameraPosition][1] = 64.0f;
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 4);                       // only the vec3 that changed
+        pipeline.mFrameValues[ShaderUniform_GbufferModelView][15] = 1.0f;
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 5);                       // last matrix element counts
+        pipeline.mFrameValues[ShaderUniform_CameraPosition][3] = 9.0f;  // component beyond a vec3: ignored
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 5);
+        pipeline.UploadFrameUniforms(other);
+        CHECK(uniformCalls == 8);                       // independent per-program cache
+        pipeline.mExpUniformCache = false;
+        pipeline.UploadFrameUniforms(uniforms);
+        CHECK(uniformCalls == 11);                      // experiment off = original behaviour
+    }
+
+    // ---- pack sampler binding cache (units >= FirstPack only)
+    {
+        pipeline.mColor[0].textures[0] = 100;
+        pipeline.mColor[0].textures[1] = 101;
+        pipeline.mColor[1].textures[0] = 110;
+        pipeline.mColor[1].textures[1] = 111;
+        pipeline.mColor[0].current = pipeline.mColor[1].current = 0;
+        ShaderLinkedProgram samplers;
+        samplers.samplers.push_back({ShaderSource_ColorTex0, -1, ShaderTextureUnit_FirstPack, false, false});
+        samplers.samplers.push_back({ShaderSource_ColorTex0 + 1, -1, ShaderTextureUnit_FirstPack + 1, false, false});
+        samplers.samplers.push_back({ShaderSource_ColorTex0, -1, 5, false, false});  // renderer-shared unit
+
+        pipeline.mExpBindCache = true;
+        pipeline.InvalidateBindCaches();
+        activeTextures = bindTextures = bindSamplers = 0;
+        pipeline.BindSamplers(samplers, false);
+        CHECK(bindTextures == 3 && bindSamplers == 3 && activeTextures == 4);
+        activeTextures = bindTextures = bindSamplers = 0;
+        pipeline.BindSamplers(samplers, false);
+        CHECK(bindTextures == 1 && bindSamplers == 1);   // only the low unit is re-bound
+        pipeline.mColor[0].current = 1;                  // ping-pong flip changes the texture on two units
+        activeTextures = bindTextures = bindSamplers = 0;
+        pipeline.BindSamplers(samplers, false);
+        CHECK(bindTextures == 2);
+        pipeline.InvalidateBindCaches();                  // targets recreated / frame boundary
+        activeTextures = bindTextures = bindSamplers = 0;
+        pipeline.BindSamplers(samplers, false);
+        CHECK(bindTextures == 3);
+        pipeline.mExpBindCache = false;
+        activeTextures = bindTextures = bindSamplers = 0;
+        pipeline.BindSamplers(samplers, false);
+        CHECK(bindTextures == 3 && activeTextures == 4);  // experiment off = original behaviour
+        pipeline.mColor[0].current = 0;
+    }
+
+    // ---- composite attachments and draw buffers
+    {
+        pipeline.mExpCompositeCache = true;
+        pipeline.InvalidateBindCaches();
+        fbTextureCalls = 0;
+        pipeline.AttachCompositeTexture(0, 100);
+        CHECK(fbTextureCalls == 1);
+        pipeline.mCompositeAttachedValid = true;         // RunPass sets this after the attach loop
+        pipeline.AttachCompositeTexture(0, 100);
+        CHECK(fbTextureCalls == 1);                      // same texture on the same slot
+        pipeline.AttachCompositeTexture(0, 101);
+        CHECK(fbTextureCalls == 2);                      // ping-pong flip
+        pipeline.AttachCompositeTexture(1, 7);
+        CHECK(fbTextureCalls == 3);                      // a slot with a new texture
+        pipeline.InvalidateBindCaches();
+        pipeline.AttachCompositeTexture(0, 101);
+        CHECK(fbTextureCalls == 4);                      // after recreate: never trusted
+        GLenum buffers[2] = {Gl::COLOR_ATTACHMENT0, Gl::COLOR_ATTACHMENT0 + 1};
+        drawBufferCalls = 0;
+        pipeline.SetDrawBuffers(2, 55, 2, buffers);
+        pipeline.SetDrawBuffers(2, 55, 2, buffers);
+        CHECK(drawBufferCalls == 1);
+        pipeline.InvalidateBindCaches();
+        pipeline.SetDrawBuffers(2, 55, 2, buffers);
+        CHECK(drawBufferCalls == 2);
+        pipeline.mExpCompositeCache = false;
+        pipeline.mCompositeAttachedValid = true;
+        fbTextureCalls = 0;
+        pipeline.AttachCompositeTexture(0, 101);
+        pipeline.AttachCompositeTexture(0, 101);
+        CHECK(fbTextureCalls == 2);                      // experiment off = always attach
+    }
 
     // ---- profiler: ring of timer queries
     Gl::GenQueries = FakeGenQueries;

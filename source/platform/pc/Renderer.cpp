@@ -1563,10 +1563,12 @@ bool Renderer::Device::ArenaEnabled()
         return mArenaState > 0;
     }
 
+    // On by default; LCE_CHUNK_ARENA=0 switches it off.
     mArenaState = -1;
     const char* env = getenv("LCE_CHUNK_ARENA");
-    if (env == NULL || env[0] == '\0' || strcmp(env, "0") == 0)
+    if (env != NULL && env[0] != '\0' && strcmp(env, "0") == 0)
     {
+        LOG_INFO(sLog, "chunk arenas disabled by LCE_CHUNK_ARENA=0");
         return false;
     }
 

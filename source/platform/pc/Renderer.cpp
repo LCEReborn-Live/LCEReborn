@@ -1724,7 +1724,7 @@ const ShaderLinkedProgram* Renderer::Device::PreparePackDraw(Renderer& renderer,
     }
 
     const ShaderLinkedProgram* program = pipeline.SelectProgram(mPackAdapter, context.mGpu.mPixelShader);
-    if (program == NULL || !pipeline.PrepareTargets(program, target))
+    if (program == NULL || !pipeline.PrepareTargets(program, target, mCurrentFramebuffer))
     {
         return NULL;
     }

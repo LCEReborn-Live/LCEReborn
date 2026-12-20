@@ -180,7 +180,10 @@ public:
     void EndShadow();
 
     const ShaderLinkedProgram* SelectProgram(ShaderAdapter adapter, int vanillaPixelShader);
-    bool PrepareTargets(const ShaderLinkedProgram* program, ShaderDrawTarget& target);
+    // boundFramebuffer: the framebuffer the caller's cache says is bound (0xFFFFFFFF = unknown), so the
+    // redundant glBindFramebuffer can be skipped.
+    bool PrepareTargets(const ShaderLinkedProgram* program, ShaderDrawTarget& target,
+                        GLuint boundFramebuffer = 0xFFFFFFFFu);
     void ApplyProgram(const ShaderLinkedProgram* program, const ShaderDrawValues& values);
     void BindTerrainData(GLuint vertexTexture, GLuint quadTexture);
     void SetFirstVertex(int firstVertex);
@@ -272,6 +275,19 @@ private:
     void BindImages(const ShaderLinkedProgram& program);
     void RunCompute(ShaderProgramSource& pass, ShaderComputeSource& compute);
     void Barrier();
+    void SetDrawBuffers(int slot, GLuint framebuffer, int count, const GLenum* buffers);
+    void InvalidateDrawBufferCache();
+    // Experimental (tree B): which depth / shadow textures any linked program actually samples.
+    enum SampledTexture
+    {
+        Sampled_Depth1 = 1,
+        Sampled_Depth2 = 2,
+        Sampled_ShadowTex1 = 4
+    };
+    static unsigned SampledBits(const ShaderLinkedProgram& program);
+    void ScanSampledTextures();
+    void NoteLinked(const ShaderLinkedProgram& program);
+    bool DetectMemoryOps() const;
     void ApplyPassBlend(const ShaderProgramSource& pass, const std::vector<int>& written);
     void CreateNoiseTexture();
     void CreateDefaultTextures();
@@ -302,6 +318,7 @@ private:
     bool mReloadRequested = true;
     bool mLoaded = false;
     std::string mWorld;
+    std::vector<std::string> mWorldFolders;  // world<N> folders present in the loaded pack
     int mDimension = 0x7fffffff;
     std::vector<std::string> mErrors;
     ShaderProgramSet mPrograms;
@@ -317,6 +334,13 @@ private:
     GLuint mCompositeFramebuffer = 0;
     GLuint mCopyFramebuffer = 0;
     GLuint mAttached[8] = {};
+    struct DrawBufferState
+    {
+        GLuint framebuffer = 0;
+        int count = -1;
+        GLenum buffers[8] = {};
+    };
+    DrawBufferState mDrawBufferCache[2];
     int mWidth = 0;
     int mHeight = 0;
     int mScreenWidth = 0;
@@ -378,6 +402,15 @@ private:
     bool mImagesSupported = false;
     bool mBuffersSupported = false;
     bool mSetupPending = false;
+    // True only when the loaded pack really uses compute, image or SSBO writes. The
+    // mComputeSupported/mImagesSupported/mBuffersSupported flags describe the driver, not the pack.
+    bool mUsesMemoryOps = false;
+    unsigned mSampledMask = 0;
+    bool mExpDepthSkip = false;
+    bool mExpShadowBlitSkip = false;
+    bool mExpTerrainBind = false;
+    bool mExpDsaBind = false;
+    bool mExpFboBind = false;
     std::vector<int> mPendingBlockMap;
     bool mBlockMapDirty = false;
 

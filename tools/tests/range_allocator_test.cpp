@@ -102,6 +102,14 @@ int main()
     CHECK(!RangeAllocator(0).Allocate(1, 1, a));
     CHECK(!aligned.Allocate(0, 1, a));
 
+    // spare-arena policy: keep up to `spare` empty arenas, never destroy the only arena
+    CHECK(!ShouldDestroyEmptyArena(1, 1, 2));
+    CHECK(!ShouldDestroyEmptyArena(1, 5, 2));
+    CHECK(!ShouldDestroyEmptyArena(2, 5, 2));
+    CHECK(ShouldDestroyEmptyArena(3, 5, 2));
+    CHECK(ShouldDestroyEmptyArena(2, 4, 1));
+    CHECK(!ShouldDestroyEmptyArena(5, 1, 0));
+
     std::printf("Range allocator test passed (%zu allocations, %zu refused while fragmented)\n", successes, failures);
     return 0;
 }

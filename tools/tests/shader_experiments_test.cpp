@@ -375,6 +375,15 @@ int main()
         CHECK(fbTextureCalls == 2);                      // experiment off = always attach
     }
 
+    // ---- profiler level parsing
+    CHECK(ShaderProfiler::ParseLevel(nullptr) == 0);
+    CHECK(ShaderProfiler::ParseLevel("") == 0);
+    CHECK(ShaderProfiler::ParseLevel("0") == 0);
+    CHECK(ShaderProfiler::ParseLevel("1") == 1);
+    CHECK(ShaderProfiler::ParseLevel("yes") == 1);
+    CHECK(ShaderProfiler::ParseLevel("2") == 2);
+    CHECK(ShaderProfiler::ParseLevel("3") == 2);
+
     // ---- profiler: ring of timer queries
     Gl::GenQueries = FakeGenQueries;
     Gl::DeleteQueries = FakeDeleteQueries;

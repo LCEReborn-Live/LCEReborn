@@ -2463,7 +2463,7 @@ void ShaderPipeline::EndShadow()
         EndShadowOpaque();
     mShadowOpaqueCopied = false;
     mInShadow = false;
-    ShaderProfiler::Get().Mark("shadow-mips+opaque");
+    ShaderProfiler::Get().Mark("shadow-mips");
     for (int index = 0; index < 2; ++index)
     {
         Gl::ActiveTexture(Gl::TEXTURE0);
@@ -2480,10 +2480,12 @@ void ShaderPipeline::EndShadow()
     }
     Gl::BindTexture(Gl::TEXTURE_2D, 0);
     Barrier();
+    ShaderProfiler::Get().Mark("shadowcomp+prepare");
     RunPasses(ShaderPass_ShadowComp);
     mPrepareDone = true;
     RunPasses(ShaderPass_Prepare);
     mBoundProgram = nullptr;
+    ShaderProfiler::Get().Mark("main-opaque");
 }
 
 int ShaderPipeline::GbufferForStage(int vanillaPixelShader, ShaderAdapter adapter) const
@@ -3415,6 +3417,8 @@ void ShaderPipeline::RunPasses(int family)
 void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainFramebuffer, int screenWidth,
                              int screenHeight)
 {
+    if (ShaderProfiler::Get().Detail())
+        ShaderProfiler::Get().Mark(("pass " + pass.name).c_str());
     if (!pass.compute.empty())
     {
         Gl::BindFramebuffer(Gl::FRAMEBUFFER, 0);
@@ -3610,6 +3614,7 @@ void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int scree
     }
     Gl::ActiveTexture(Gl::TEXTURE0);
     Gl::DepthMask(1);
+    ShaderProfiler::Get().Mark("endworld-tail");
     mAlbedo.Trim(mFrame);
     mInWorld = false;
     mStage = ShaderRenderStage_None;

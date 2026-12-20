@@ -27,8 +27,15 @@ ShaderProfiler& ShaderProfiler::Get()
 
 ShaderProfiler::ShaderProfiler()
 {
-    const char* value = std::getenv("LCE_SHADER_PROFILE");
-    mEnabled = value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
+    mLevel = ParseLevel(std::getenv("LCE_SHADER_PROFILE"));
+    mEnabled = mLevel > 0;
+}
+
+int ShaderProfiler::ParseLevel(const char* value)
+{
+    if (value == nullptr || value[0] == '\0' || std::strcmp(value, "0") == 0)
+        return 0;
+    return std::atoi(value) >= 2 ? 2 : 1;
 }
 
 GLuint ShaderProfiler::AcquireQuery()

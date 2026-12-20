@@ -99,4 +99,12 @@ private:
     std::map<size_t, size_t> mFree;
 };
 
+
+// Chunks are freed in bursts as the player moves, which empties whole arenas. Destroying and recreating
+// a 32 MiB GL buffer costs a visible hitch, so a couple of empty arenas are kept as spares.
+inline bool ShouldDestroyEmptyArena(size_t emptyArenas, size_t totalArenas, size_t spareArenas)
+{
+    return totalArenas > 1 && emptyArenas > spareArenas;
+}
+
 #endif

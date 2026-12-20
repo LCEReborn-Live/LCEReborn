@@ -15,6 +15,9 @@ public:
     static ShaderProfiler& Get();
 
     bool Enabled() const { return mEnabled; }
+    // LCE_SHADER_PROFILE=2 additionally times every shader pass separately.
+    bool Detail() const { return mEnabled && mLevel >= 2; }
+    static int ParseLevel(const char* value);
     void BeginFrame();
     void Mark(const char* stage);  // ends the running segment, starts a new one named 'stage'
     void EndFrame();
@@ -49,6 +52,7 @@ private:
     void Report();
 
     bool mEnabled = false;
+    int mLevel = 0;
     bool mSupported = false;
     bool mInFrame = false;
     bool mSegmentOpen = false;

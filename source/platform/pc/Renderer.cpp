@@ -1554,6 +1554,7 @@ namespace
 {
 const size_t kArenaCapacity = 32u << 20;  // bytes of vertex data per arena
 const size_t kArenaAlignment = 64;        // one terrain quad: keeps gl_VertexID >> 2 quad data aligned
+const size_t kSpareArenas = 2;            // empty arenas kept alive to avoid create/destroy hitches
 }
 
 bool Renderer::Device::ArenaEnabled()
@@ -1735,10 +1736,19 @@ void Renderer::Device::ProcessArenaFrees()
             }
 
             mTerrainArenas[index]->mAllocator.Free(frees[item].mOffset, frees[item].mSize);
-            // keep one arena alive so a world reload does not thrash GL object creation
-            if (mTerrainArenas[index]->mAllocator.Empty() && mTerrainArenas.size() > 1)
+            if (mTerrainArenas[index]->mAllocator.Empty())
             {
-                DestroyTerrainArena(index);
+                size_t emptyArenas = 0;
+                for (size_t other = 0; other < mTerrainArenas.size(); ++other)
+                {
+                    emptyArenas += mTerrainArenas[other]->mAllocator.Empty() ? 1 : 0;
+                }
+                if (ShouldDestroyEmptyArena(emptyArenas, mTerrainArenas.size(), kSpareArenas))
+                {
+                    LOG_INFO(sLog, "chunk arena %u released (%zu left)", mTerrainArenas[index]->mId,
+                             mTerrainArenas.size() - 1);
+                    DestroyTerrainArena(index);
+                }
             }
             break;
         }

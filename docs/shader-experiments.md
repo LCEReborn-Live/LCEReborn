@@ -45,11 +45,19 @@ All three caches are cleared at the start and end of every frame and whenever ta
 custom images are destroyed or recreated, because GL may reuse deleted texture names. The log line
 `experiments (cpu caches): ...` shows which are on.
 
+## Profiler levels
+
+`LCE_SHADER_PROFILE=1` logs the stages below. `LCE_SHADER_PROFILE=2` additionally times every shader pass
+separately (`pass composite`, `pass composite1`, ... `pass final`), so the log shows which pass costs the
+most CPU or GPU. Level 2 writes much longer lines.
+
 ## Reading the profiler stage names
 
 The segments are timed between marks, so the names describe where a mark sits: `shadow` is the shadow-map
-pass; `shadow-mips+opaque` is shadow mipmaps plus the whole main opaque pass (terrain, entities) up to the
-translucent stage; `composite+final` is every composite pass and the final pass. `opaque` is normally ~0.
+pass; `shadow-mips` the shadow mipmap generation; `shadowcomp+prepare` the pack's shadowcomp and prepare
+passes; `main-opaque` the main opaque pass (terrain, entities) up to the translucent stage;
+`composite+final` every composite pass and the final pass; `endworld-tail` the cleanup after the last pass.
+`opaque` is normally ~0.
 
 ## Chunk arenas (on by default; `LCE_CHUNK_ARENA=0` turns them off)
 
@@ -58,8 +66,8 @@ terrain chunk meshes are packed into a few shared 32 MiB arenas (`RangeAllocator
 `gl_VertexID >> 2` quad indexing is unchanged). Every chunk in an arena then shares the same VAO and the
 same terrain-data textures, so per chunk the renderer skips `glBindVertexArray` and the two texture binds.
 Draws still use `glDrawElementsBaseVertex` with the chunk's offset inside the arena as base vertex.
-Shaders, vertex format and uniforms are unchanged. Arenas are created on demand, emptied arenas are
-destroyed (one is always kept), and chunks larger than half an arena keep their own buffer. If
+Shaders, vertex format and uniforms are unchanged. Arenas are created on demand; emptied arenas are
+kept as spares (up to 2) and only destroyed beyond that, because re-creating a 32 MiB buffer caused hitches, and chunks larger than half an arena keep their own buffer. If
 `GL_MAX_TEXTURE_BUFFER_SIZE` is too small the feature turns itself off. The log shows
 `chunk arenas enabled` and `chunk arena N created`.
 

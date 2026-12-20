@@ -3444,7 +3444,8 @@ static void ApplyMouseLook(Minecraft* minecraft)
         if (!mouseActive || gameMode == NULL || minecraft->mScreen != NULL
             || gConsoleUIController.GetMenuDisplayed(player) || ChatScreen::IsOpen(player))
         {
-            localPlayer->resetCameraLook();
+            if (player != 0 || g_pInput->UsesKeyboard(player))
+                localPlayer->resetCameraLook();
             continue;
         }
         if (!gameMode->isInputAllowed(EControllerActions_LookLeft)

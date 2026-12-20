@@ -78,7 +78,9 @@ def lay_out(deps, destination):
 def main(argv):
     if len(argv) != 2:
         sys.exit(__doc__)
-    lay_out(argv[0], argv[1])
+    deps_dir, dest_dir = argv[0], argv[1]
+    lay_out(deps_dir, dest_dir)
+    print("third-party layout ready in %s" % dest_dir)
     return 0
 
 

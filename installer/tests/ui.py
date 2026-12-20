@@ -74,27 +74,31 @@ def run(browser,action):
         assert page.inner_text('#version')=='Installed v1.3.8'
     if action == 'uninstall':
         page.click('#openOptions')
-        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        assert page.is_visible('#nightly') and not page.is_visible('#choose')
         page.click('#removeGame')
         assert page.is_visible('#message') and page.inner_text('#accept')=='Uninstall'
         assert 'v1.3.8' in page.inner_text('#details') and 'C:/Games' in page.inner_text('#details')
         page.keyboard.press('Escape')
         assert not page.evaluate("actions.includes('run_setup')")
         page.click('#openOptions')
-        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        assert page.is_visible('#nightly') and not page.is_visible('#choose')
         page.click('#removeGame')
         page.click('#back')
         assert page.evaluate("document.activeElement.id==='openOptions'")
         page.click('#openOptions')
-        assert not page.is_visible('#nightly') and not page.is_visible('#choose')
+        assert page.is_visible('#nightly') and not page.is_visible('#choose')
         page.click('#removeGame')
         page.click('#accept')
         page.wait_for_function("window.lastRun && lastRun.action==='uninstall'")
         assert page.inner_text('#installing h2')=='Uninstalling...'
         assert not page.is_visible('#cancel') and not page.is_visible('.tip-box')
     elif action == 'update':
+        page.click('#openOptions')
+        assert page.is_visible('#nightly') and not page.is_checked('#nightly')
+        page.check('#nightly')
+        page.click('#save')
         page.click('#update')
-        page.wait_for_function("window.lastRun && lastRun.action==='update'")
+        page.wait_for_function("window.lastRun && lastRun.action.channelupdate.nightly===true")
         assert page.inner_text('#installing h2')=='Updating...'
         page.evaluate("lastRun.onProgress.onmessage({percent:32,stage:'Downloading changed files',done:12000000,total:26155308})")
         assert '12.0 / 26.2 MB' in page.inner_text('#status')
@@ -103,6 +107,9 @@ def run(browser,action):
         page.click('#cancel')
         page.wait_for_selector('#track[data-screen="0"]')
         assert not page.is_visible('#removeGame') and page.is_visible('#update')
+        page.click('#openOptions')
+        page.uncheck('#nightly')
+        page.click('#save')
         page.click('#update')
         page.evaluate('window.done(null)')
         page.wait_for_selector('#currentStatus')
@@ -114,7 +121,7 @@ def run(browser,action):
         assert page.inner_text('#dialogTitle')=='Could not update'
         page.click('#accept')
         page.wait_for_selector('#track[data-screen="1"]')
-        assert page.evaluate("lastRun.action==='update' && lastRun.expectedPath==='C:/Games/LCEReborn Live'")
+        assert page.evaluate("lastRun.action.channelupdate.nightly===false && lastRun.expectedPath==='C:/Games/LCEReborn Live'")
         page.evaluate("lastRun.onProgress.onmessage({percent:99,stage:'Applying update'})")
         assert page.is_disabled('#cancel')
     else:

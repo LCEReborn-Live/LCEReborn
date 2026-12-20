@@ -189,7 +189,10 @@ fn channels_and_numeric_nightly_order() -> Result<()> {
     assert!(release::newer(b, a)?);
     assert!(!release::newer(a, b)?);
     assert!(!release::newer(a, a)?);
-    assert!(release::newer("v1.3.9", a).is_err());
-    assert!(release::newer(b, "v1.3.8").is_err());
+    assert!(release::newer("v1.3.9", a)?);
+    assert!(release::newer("v1.4.0", b)?);
+    assert!(release::newer(b, "v1.3.8")?);
+    assert!(!release::newer(b, "v1.4.0")?);
+    assert!(release::newer("v1.4.0-beta.1", b).is_err());
     Ok(())
 }

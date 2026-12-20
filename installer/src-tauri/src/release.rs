@@ -84,9 +84,8 @@ fn version(tag: &str, nightly: bool) -> Result<semver::Version> {
 }
 
 pub(crate) fn newer(candidate: &str, installed: &str) -> Result<bool> {
-    let nightly = installed.contains("-nightly.");
-    Ok(version(candidate, nightly)?
-        .cmp_precedence(&version(installed, nightly)?)
+    Ok(version(candidate, candidate.contains("-nightly."))?
+        .cmp_precedence(&version(installed, installed.contains("-nightly."))?)
         .is_gt())
 }
 

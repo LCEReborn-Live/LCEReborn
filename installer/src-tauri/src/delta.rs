@@ -357,16 +357,30 @@ fn unpack(
     Ok(files)
 }
 
+#[cfg(test)]
 pub(super) fn update(
     receipt: &Path,
-    mut old: Receipt,
+    old: Receipt,
     pkg: Package,
     job: &Job,
     progress: &mut Progress<'_>,
 ) -> Result<Option<Outcome>> {
+    let nightly = old.version.contains("-nightly.");
+    update_channel(receipt, old, pkg, nightly, job, progress)
+}
+
+pub(super) fn update_channel(
+    receipt: &Path,
+    mut old: Receipt,
+    pkg: Package,
+    nightly: bool,
+    job: &Job,
+    progress: &mut Progress<'_>,
+) -> Result<Option<Outcome>> {
     progress.send("Checking for updates", 0, 0, 0);
-    let target = release::target(job, old.version.contains("-nightly."))?;
-    if !release::newer(&target.tag_name, &old.version)? {
+    let target = release::target(job, nightly)?;
+    let switching = nightly != old.version.contains("-nightly.");
+    if !switching && !release::newer(&target.tag_name, &old.version)? {
         return Ok(None);
     }
     let shared = release::manifest_release(job)?;
@@ -394,7 +408,9 @@ pub(super) fn update(
     ensure!(catalog.target == install.hash, "Catalog target mismatch");
     let target_hash = install.hash.clone();
     let mut nodes = vec![(target, catalog, install)];
-    for candidate in release::history(job, old.version.contains("-nightly."))? {
+    let mut history = release::history(job, false)?;
+    history.extend(release::history(job, true)?);
+    for candidate in history {
         if candidate.tag_name == nodes[0].0.tag_name
             || !release::newer(&candidate.tag_name, &old.version)?
             || release::newer(&candidate.tag_name, &nodes[0].0.tag_name)? {

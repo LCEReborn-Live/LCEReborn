@@ -52,7 +52,7 @@ function updateInfo(data) {
   $('location').value = data.path;
   $('location').title = data.path;
   $('shortcut').closest('label').hidden = data.installed || !data.shortcut;
-  $('nightly').closest('label').hidden = data.installed;
+  $('nightly').closest('label').hidden = false;
   $('choose').hidden = data.installed;
   $('removeGame').hidden = !data.installed || !data.uninstall_requested;
   $('options').classList.toggle('managed',data.installed);
@@ -156,7 +156,7 @@ async function run(action, fullPackage = null) {
       if (busy && session === thisRun && !cancelling) progress(data);
     };
     const result = await bridge.invoke('run_setup',{
-      action:action === 'repair' ? {repair:fullPackage} : action === 'install' && $('nightly').checked ? 'install-nightly' : action,
+      action:action === 'repair' ? {repair:fullPackage} : action === 'update' ? {channelupdate:{nightly:$('nightly').checked}} : action === 'install' && $('nightly').checked ? 'install-nightly' : action,
       expectedVersion:current.version, expectedPath:current.path,
       shortcut:action === 'install' && current.shortcut && $('shortcut').checked, onProgress:channel
     });
@@ -204,6 +204,8 @@ function begin(action) {
   } else run(action);
 }
 $('install').onclick = () => begin('install');
+$('nightly').checked = false;
+$('nightly').onchange = () => { $('currentStatus').hidden = true; };
 $('update').onclick = () => begin('update');
 $('removeGame').onclick = () => { dismiss(); begin('uninstall'); };
 $('done').onclick = $('close').onclick;

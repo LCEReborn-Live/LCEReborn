@@ -133,6 +133,7 @@ pub enum Action {
     #[serde(rename = "install-nightly")]
     InstallNightly,
     Update,
+    ChannelUpdate { nightly: bool },
     Repair { tag: String, bytes: u64 },
     Uninstall,
 }
@@ -209,14 +210,18 @@ pub fn run(
     let version = old.version.clone();
     let mut outcome = if let Action::Repair { tag, bytes } = action {
         let pkg = Package::current()?;
-        let download = release::resolve(pkg, job, old.version.contains("-nightly."))?;
+        let download = release::resolve(pkg, job, tag.contains("-nightly."))?;
         ensure!(download.tag == tag && download.size == bytes,
             "The available package changed. Check for updates again to confirm its new size.");
         let (stage, files) = stage_package(root, pkg, &download, job, progress)?;
         Some(maintenance::apply(&receipt, old, &stage.path().join("payload"), files,
             download.tag, job, progress)?)
     } else {
-        delta::update(&receipt, old, Package::current()?, job, progress)?
+        let nightly = match action {
+            Action::ChannelUpdate { nightly } => nightly,
+            _ => old.version.contains("-nightly."),
+        };
+        delta::update_channel(&receipt, old, Package::current()?, nightly, job, progress)?
     };
     let installed_version = outcome.as_ref().map(|o| o.version.as_str()).unwrap_or(&version);
     if let Err(error) = registration::register(root, installed_version) {

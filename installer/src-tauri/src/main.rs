@@ -111,6 +111,12 @@ async fn run_setup(
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_icon(tauri::include_image!("icons/icon.png"))?;
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Session>();

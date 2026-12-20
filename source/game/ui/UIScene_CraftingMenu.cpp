@@ -25,6 +25,9 @@
 #include "game/world/block/BlockPos.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "game/core/GameSettings.hpp"
+#if LCE_PLATFORM_PC
+#include "platform/pc/CInput.hpp"
+#endif
 
 #include <cstdio>
 
@@ -1063,6 +1066,15 @@ void UIScene_CraftingMenu::handleInput(int, int action, bool repeat, bool presse
     case EControllerActions_MenuOtherStickDown:
         sendInputToMovie(action, repeat, pressed, released);
         return;
+    case EControllerActions_MenuStart:
+#if LCE_PLATFORM_PC
+        if (g_pInput != NULL && g_pInput->UsesKeyboard(m_playerId))
+        {
+            handled = true;
+            return;
+        }
+#endif
+        break;
     }
     if (pressed)
         handled = IUIScene_CraftingMenu::handleKeyDown(m_playerId, action, repeat);

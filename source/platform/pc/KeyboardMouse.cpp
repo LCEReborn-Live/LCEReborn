@@ -193,11 +193,7 @@ void PcKeyboardMouse::SetDefaultBindings()
     }
 
     const EPcInputContext menu = EPcInputContext_Menu;
-    AddBinding(menu, EControllerActions_MenuA, Key(SDL_SCANCODE_RETURN));
-    AddBinding(menu, EControllerActions_MenuA, Key(SDL_SCANCODE_KP_ENTER));
     AddBinding(menu, EControllerActions_MenuA, Key(SDL_SCANCODE_SPACE));
-    AddBinding(menu, EControllerActions_MenuOk, Key(SDL_SCANCODE_RETURN));
-    AddBinding(menu, EControllerActions_MenuOk, Key(SDL_SCANCODE_KP_ENTER));
     AddBinding(menu, EControllerActions_MenuOk, Key(SDL_SCANCODE_SPACE));
     AddBinding(menu, EControllerActions_MenuB, Key(SDL_SCANCODE_ESCAPE));
     AddBinding(menu, EControllerActions_MenuB, Key(SDL_SCANCODE_BACKSPACE));
@@ -839,6 +835,12 @@ void PcKeyboardMouse::Update(EPcInputContext context, float initialRepeatDelay, 
         ActionState& state = mActions[action];
         bool down = false;
         bool pressed = false;
+        bool menuSpaceBound = false;
+        if (action == EControllerActions_MenuA || action == EControllerActions_MenuOk)
+        {
+            const std::vector<int>& menuInputs = mBindings[EPcInputContext_Menu][action];
+            menuSpaceBound = std::find(menuInputs.begin(), menuInputs.end(), Key(SDL_SCANCODE_SPACE)) != menuInputs.end();
+        }
         for (int bindingContext = 0; bindingContext < EPcInputContext_Count; ++bindingContext)
         {
             const std::vector<int>& inputs = mBindings[bindingContext][action];
@@ -851,6 +853,21 @@ void PcKeyboardMouse::Update(EPcInputContext context, float initialRepeatDelay, 
                     down = true;
                 if (mInputPressed[input])
                     pressed = true;
+            }
+        }
+        if (menuSpaceBound)
+        {
+            const int enterKeys[2] = {Key(SDL_SCANCODE_RETURN), Key(SDL_SCANCODE_KP_ENTER)};
+            for (int k = 0; k < 2; ++k)
+            {
+                int input = enterKeys[k];
+                if (mInputContext[input] == EPcInputContext_Menu)
+                {
+                    if (mInputDown[input] || mInputPressed[input])
+                        down = true;
+                    if (mInputPressed[input])
+                        pressed = true;
+                }
             }
         }
         if (mFakeTicks[action] > 0)

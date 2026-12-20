@@ -797,7 +797,8 @@ SDL_Window* CInput::LocateWindow() const
 
 bool CInput::ConsumeMouseLook(int pad, float* x, float* y)
 {
-    if (!mouseLookEnabled || pad != KeyboardPlayer())
+    const bool allowPlayer1Gyro = (pad == 0 && padRemap[0] != kKeyboardJoypad && !IsMenuShown(0));
+    if (!mouseLookEnabled || (pad != KeyboardPlayer() && !allowPlayer1Gyro))
     {
         return false;
     }
@@ -809,10 +810,15 @@ bool CInput::ConsumeMouseLook(int pad, float* x, float* y)
 
 void CInput::UpdateMouseCapture()
 {
+    const bool player1ControllerInGame = (padRemap[0] >= 1 && padRemap[0] < JOYPAD_COUNT
+                                          && joypads[padRemap[0]].connected && !IsMenuShown(0));
     bool desired = windowFocused && keyboardState == EKeyboardState_Idle
-                   && errorViewerState == EErrorViewerState_None && KeyboardPlayer() >= 0 && !IsKeyboardInMenu();
+                   && errorViewerState == EErrorViewerState_None
+                   && ((KeyboardPlayer() >= 0 && !IsKeyboardInMenu()) || player1ControllerInGame);
     mouseLookEnabled = desired;
-    bool showCursor = !desired && !(menuDrawsPointer && keyboardState == EKeyboardState_Idle)
+    bool showCursor = !(windowFocused && keyboardState == EKeyboardState_Idle
+                        && errorViewerState == EErrorViewerState_None && KeyboardPlayer() >= 0 && !IsKeyboardInMenu())
+                      && !(menuDrawsPointer && keyboardState == EKeyboardState_Idle)
                       && lastInputJoypad == kKeyboardJoypad;
     if (showCursor != cursorShown && (showCursor ? SDL_ShowCursor() : SDL_HideCursor()))
     {
@@ -1061,7 +1067,7 @@ void CInput::UpdateKeyboardMouse(Joypad& joypad)
     {
         idleStartTimes[kKeyboardJoypad] = SDL_GetTicksNS();
     }
-    if (keyboardMouse.AnyInputPressed() || keyboardMouse.MouseMovedThisTick())
+    if (keyboardMouse.AnyInputPressed())
     {
         lastInputJoypad = kKeyboardJoypad;
     }

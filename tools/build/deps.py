@@ -125,13 +125,23 @@ def fetch(destination, cache=None):
 
 
 def main(argv):
-    if len(argv) != 1:
+    cache = None
+    args = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--cache" and i + 1 < len(argv):
+            cache = os.path.abspath(argv[i + 1])
+            i += 2
+        else:
+            args.append(argv[i])
+            i += 1
+    if len(args) != 1:
         sys.exit(__doc__)
     try:
-        fetch(os.path.abspath(argv[0]))
+        fetch(os.path.abspath(args[0]), cache=cache)
     except DependencyError as error:
         sys.exit("error: %s" % error)
-    print("dependencies ready in %s" % argv[0])
+    print("dependencies ready in %s" % args[0])
 
 
 if __name__ == "__main__":

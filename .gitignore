@@ -17,3 +17,5 @@ __pycache__/
 
 # Local release notes for tools/release_pc.py
 /release/
+
+*.patch

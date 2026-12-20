@@ -17,6 +17,7 @@
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/L10N.hpp"
 #include "game/minigame/EMiniGameId.hpp"
+#include "game/ui/ControlPresets.hpp"
 #include "game/ui/FJ_ControlsMenu.hpp"
 #include "game/ui/UIControl_List.hpp"
 #include "game/ui/UIString.hpp"
@@ -107,6 +108,14 @@ void UIScene_ControlsMenu::Init(int player)
     bool mapped = true;
     std::wstring controlString = L"";
     m_controlsList.AddNewButton(L10N::GetString(IDS_RESET_TO_DEFAULTS), EControl_ResetToDefaults, true);
+
+    m_controlsList.AddNewLabel(L" ", EControl_Label);
+    m_controlsList.AddNewLabel(L"Presets", EControl_Label);
+    m_controlsList.AddNewButton(L"Load custom Preset", EControl_LoadCustomPreset, true);
+    m_controlsList.AddNewButton(L"Save controls as Preset", EControl_SaveCustomPreset, true);
+    m_controlsList.AddNewButton(L"Bedrock Edition Controls", EControl_PresetBedrock, true);
+    if (!ControlPresets::UserPresetExists())
+        m_controlsList.EnableItem(EControl_LoadCustomPreset, false, true);
 
     m_controlsList.AddNewLabel(L" ", EControl_Label);
     m_controlsList.AddNewLabel(L10N::GetString(IDS_CONTROLS_SECTION_MOVEMENT), EControl_Label);
@@ -1106,6 +1115,30 @@ void UIScene_ControlsMenu::handlePress(int controlId, int childId)
         gConsoleUIController.RequestAlertMessage(IDS_DEFAULTS_CONTROLS_TITLE, IDS_DEFAULTS_CONTROLS_TEXT, parameters, 2,
                                                  m_playerId, ResetDefaultsDialogReturned,
                                                  (void*)static_cast<uintptr_t>(GetCallbackUniqueId()), NULL, true);
+        return;
+    }
+    if (childId == EControl_LoadCustomPreset)
+    {
+        if (ControlPresets::LoadUserPreset(m_playerId))
+        {
+            m_mappingsChanged = true;
+            UpdateControls(m_playerId);
+        }
+        return;
+    }
+    if (childId == EControl_SaveCustomPreset)
+    {
+        if (ControlPresets::SaveUserPreset(m_playerId))
+            m_controlsList.EnableItem(EControl_LoadCustomPreset, true, true);
+        return;
+    }
+    if (childId == EControl_PresetBedrock)
+    {
+        if (ControlPresets::ApplyBedrockEditionControls(m_playerId))
+        {
+            m_mappingsChanged = true;
+            UpdateControls(m_playerId);
+        }
         return;
     }
     if (childId >= EControl_Use && childId < EControl_Label)

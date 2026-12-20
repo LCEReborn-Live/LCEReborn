@@ -331,10 +331,12 @@ fn stable_update_order() -> Result<()> {
     assert!(release::newer("v1.3.10", "v1.3.9")?);
     assert!(!release::newer("v1.3.9", "1.3.9")?);
     assert!(!release::newer("v1.3.9", "v1.4.0")?);
+    assert!(release::newer("v1.4.0-nightly.1", "v1.3.9")?);
+    assert!(release::newer("v1.4.0", "v1.3.9-nightly.20261219.4")?);
+    assert!(!release::newer("v1.4.0-nightly.1", "v1.4.0")?);
     for tag in [
         "game-assets",
         "update-manifests",
-        "v1.4.0-nightly.1",
         "v1.4.0-beta",
     ] {
         assert!(release::newer(tag, "v1.3.9").is_err());

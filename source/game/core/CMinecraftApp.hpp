@@ -164,6 +164,7 @@ enum eGameExtraData
     eGameExtraData_ModernEnd,
     eGameExtraData_SaveBuild,
     eGameExtraData_SaveVersion,
+    eGameExtraData_BedrockBridging,
     eGameExtraData_All
 };
 const unsigned int EXTRA_DATA_SAVE_BUILD = 2177;

@@ -119,6 +119,7 @@ IUIScene_StartGame::IUIScene_StartGame(int sceneType, void* data, UILayer* layer
     m_launchData.mFlatWorld = false;
     m_launchData.mDoMobLoot = true;
     m_launchData.mHostPrivileges = false;
+    m_launchData.mBedrockBridging = false;
     m_launchData.mFireSpreads = true;
     m_launchData.mPvP = true;
     m_launchData.mTrustPlayers = true;
@@ -664,6 +665,7 @@ void IUIScene_StartGame::HostGame(unsigned int playerMask)
     gApp.SetGameHostOption(eGameHostOption_NaturalRegeneration, m_launchData.mNaturalRegeneration);
     gApp.SetGameHostOption(eGameHostOption_DoDaylightCycle, m_launchData.mDoDaylightCycle);
     gApp.SetGameHostOption(eGameHostOption_DoWeatherCycle, m_launchData.mDoWeatherCycle);
+    gApp.SetExtraGameData(eGameExtraData_BedrockBridging, m_launchData.mBedrockBridging ? 1U : 0U);
     if (m_launchData.mFlatWorld)
     {
         initData->m_levelTypeOptions = new SuperflatConfig(m_launchData.mSuperflatConfig);

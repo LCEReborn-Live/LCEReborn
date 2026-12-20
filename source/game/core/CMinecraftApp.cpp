@@ -1307,6 +1307,9 @@ void CMinecraftApp::SetExtraGameData(unsigned int& options, eGameExtraData type,
     case eGameExtraData_SaveVersion:
         options = (options & 0xfffff80fU) | ((value << 4) & 0x7f0U);
         break;
+    case eGameExtraData_BedrockBridging:
+        options = value == 0 ? options & ~0x800U : options | 0x800U;
+        break;
     case eGameExtraData_All:
         options = value;
         break;
@@ -3226,6 +3229,8 @@ uint32_t CMinecraftApp::GetExtraGameData(unsigned int& options, eGameExtraData t
         return (options >> 16) & 0xffffU;
     case eGameExtraData_SaveVersion:
         return (options & 0x7f0U) >> 4;
+    case eGameExtraData_BedrockBridging:
+        return (options >> 11) & 1U;
     case eGameExtraData_All:
         return options;
     default:

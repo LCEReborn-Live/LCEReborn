@@ -206,6 +206,10 @@ const wchar_t* ExtraString(int id)
     case IDS_LCE_DESC_LANTERN:
         return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Освещает пространство. Можно подвесить снизу блока."
                                                        : L"A light source that can hang beneath a block.";
+    case IDS_LCE_BEDROCK_BRIDGING:
+        return L"Bedrock Bridging";
+    case IDS_LCE_DESC_BEDROCK_BRIDGING:
+        return L"When enabled, players can place blocks one block ahead of their feet.";
     case IDS_LCE_IMMEDIATE_RESPAWN:
         return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Мгновенное возрождение" : L"Immediate Respawn";
     case IDS_LCE_TILE_LILY_OF_THE_VALLEY:

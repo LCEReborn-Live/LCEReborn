@@ -55,7 +55,10 @@ public:
         EControl_SaveHotbar,
         EControl_LoadHotbar,
         EControl_Label,
-        EControl_HoldToSneak
+        EControl_HoldToSneak,
+        EControl_LoadCustomPreset,
+        EControl_SaveCustomPreset,
+        EControl_PresetBedrock
     };
 
     UIScene_ControlsMenu(int player, void* data, UILayer* layer);

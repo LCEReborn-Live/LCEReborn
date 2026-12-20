@@ -707,6 +707,9 @@ void UIScene_LoadMenu::tick()
         m_difficultySlider.setLabel(UIString(text), false, false);
     }
 
+    if ((tagData.flags & CMinecraftApp::PngTagData::eFlag_ExtraData) != 0)
+        m_launchData.mBedrockBridging = gApp.GetExtraGameData(tagData.extraData, eGameExtraData_BedrockBridging) != 0;
+
     if ((tagData.flags & CMinecraftApp::PngTagData::eFlag_ExtraData) != 0
         && gApp.GetExtraGameData(tagData.extraData, eGameExtraData_SaveVersion) > EXTRA_DATA_SAVE_VERSION)
     {

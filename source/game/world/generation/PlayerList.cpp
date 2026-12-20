@@ -893,6 +893,12 @@ void PlayerList::placeNewPlayer(Connection* connection, boost::shared_ptr<Server
         output.writeInt(level->getLevelData()->getHellScale());
         connectionListener->send(boost::shared_ptr<Packet>(
             new ClientboundCustomPayloadPacket(ClientboundCustomPayloadPacket::WORLD_SIZE_PACKET, bytes.toByteArray())));
+
+        ByteArrayOutputStream bridgingBytes;
+        DataOutputStream bridgingOutput(&bridgingBytes);
+        bridgingOutput.writeBoolean(gApp.GetExtraGameData(eGameExtraData_BedrockBridging) != 0);
+        connectionListener->send(boost::shared_ptr<Packet>(new ClientboundCustomPayloadPacket(
+            ClientboundCustomPayloadPacket::BEDROCK_BRIDGING_PACKET, bridgingBytes.toByteArray())));
     }
 
     connectionListener->send(boost::shared_ptr<ClientboundPlayerAbilitiesPacket>(

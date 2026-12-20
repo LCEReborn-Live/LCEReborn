@@ -8,6 +8,7 @@
 #include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/CMinecraftApp.hpp"
 #include "game/core/ConsoleUIController.hpp"
+#include "game/core/ExtraStrings.hpp"
 #include "game/core/GameModeOptions.hpp"
 #include "game/core/L10N.hpp"
 #include "game/core/MasterGameMode.hpp"
@@ -77,6 +78,7 @@ static int descriptionIds[] = {IDS_GAMEOPTION_ONLINE,
                                IDS_MG02_LAYER_COUNT_DESC};
 
 static const int WORLD_SIZE_SLIDER_ID = 0x36;
+static const int BEDROCK_BRIDGING_ID = 0x51;
 static const int worldSizeLabels[LevelData::WORLD_SIZE_COUNT] = {
     static_cast<int>(IDS_WORLD_SIZE_CLASSIC), static_cast<int>(IDS_SMALL), static_cast<int>(IDS_MEDIUM),
     static_cast<int>(IDS_LARGE)};
@@ -208,8 +210,13 @@ void UIScene_LaunchMoreOptionsMenu::UpdateDescriptionText()
         m_gameDescription.setLabel(UIString(L"Maximum connections: 8 or 16, including spectators and camera operators. Requires matching updated clients."), false, false);
         return;
     }
-    int descriptionId = m_focusedItemId == WORLD_SIZE_SLIDER_ID ? static_cast<int>(IDS_GAMEOPTION_WORLD_SIZE)
-                                                              : descriptionIds[m_focusedItemId];
+    int descriptionId;
+    if (m_focusedItemId == WORLD_SIZE_SLIDER_ID)
+        descriptionId = static_cast<int>(IDS_GAMEOPTION_WORLD_SIZE);
+    else if (m_focusedItemId == BEDROCK_BRIDGING_ID)
+        descriptionId = static_cast<int>(IDS_LCE_DESC_BEDROCK_BRIDGING);
+    else
+        descriptionId = descriptionIds[m_focusedItemId];
     std::wstring description(L"");
     bool hiDef;
     if (descriptionId == -1 || descriptionId == -2)
@@ -453,6 +460,8 @@ void UIScene_LaunchMoreOptionsMenu::_init()
             m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_PLAYER_VS_PLAYER)), 3, m_initData->mPvP);
             m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_HOST_PRIVILEGES)), 7,
                                              m_initData->mHostPrivileges);
+            m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_LCE_BEDROCK_BRIDGING)),
+                                             BEDROCK_BRIDGING_ID, m_initData->mBedrockBridging);
             m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_DAYLIGHT_CYCLE)), 0x12,
                                              m_initData->mDoDaylightCycle);
             m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_WEATHER_CYCLE)), 0x13,
@@ -1034,6 +1043,10 @@ void UIScene_LaunchMoreOptionsMenu::handleCheckboxElementToggled(int, int second
         m_initData->mHostPrivileges = checked;
         m_updateCheats = true;
         m_initData->mSettingsChanged = true;
+        break;
+    case BEDROCK_BRIDGING_ID:
+        m_initData->mSettingsChanged = true;
+        m_initData->mBedrockBridging = checked;
         break;
     case 8:
         m_initData->mSettingsChanged = true;

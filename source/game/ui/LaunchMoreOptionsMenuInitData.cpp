@@ -6,6 +6,7 @@ LaunchMoreOptionsMenuInitData::LaunchMoreOptionsMenuInitData()
     mSettingsChanged = false;
     mTimeTrial = false;
     mHostPrivileges = false;
+    mBedrockBridging = false;
     mMatchmakingFilters[1] = 0;
     mDoTileDrops = true;
     mMatchmakingFilters[0] = 0;

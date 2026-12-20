@@ -41,6 +41,7 @@ private:
     bool mFireSpreads;
     bool mTNT;
     bool mHostPrivileges;
+    bool mBedrockBridging;
     bool mResetNether;
     bool mResetEnd;
     bool mMobGriefing;

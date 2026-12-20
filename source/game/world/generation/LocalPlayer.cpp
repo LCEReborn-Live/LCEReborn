@@ -97,6 +97,8 @@
 #include "game/world/block/DropperBlockEntity.hpp"
 #include "game/world/block/SignBlockEntity.hpp"
 #include "game/world/block/BlockItem.hpp"
+#include "game/world/block/HalfSlabBlock.hpp"
+#include "game/world/block/StairBlock.hpp"
 #include "game/data/CompoundTag.hpp"
 #include "game/world/block/FurnaceBlockEntity.hpp"
 #include "game/world/block/ShulkerBoxBlockEntity.hpp"
@@ -1781,6 +1783,45 @@ unsigned int LocalPlayer::pickBlock(bool select, bool includeData)
     return mAbilities.mInstabuild || inventory->findSlotMatchingItem(pickedItem, false) != -1;
 }
 
+// Bedrock-style bridging: with nothing under the crosshair, a held block is placed one block ahead of the player's
+// feet, i.e. next to the block they are standing on, in the direction they are facing.
+static bool GetBedrockBridgingTarget(const boost::shared_ptr<LocalPlayer>& player, Level* level,
+                                     not_null_ptr<ItemInstance> heldItem, BlockPos& supportPos,
+                                     const Direction*& face, Vec3*& hitLocation)
+{
+    if (gApp.GetExtraGameData(eGameExtraData_BedrockBridging) == 0)
+        return false;
+    if (level == NULL || heldItem->isEmpty() || dynamic_cast<BlockItem*>(heldItem->getItem()) == NULL)
+        return false;
+    if (player->isSpectator() || player->isPassenger() || player->isSleeping())
+        return false;
+
+    face = Direction::fromYRot(static_cast<double>(player->mYRot));
+    supportPos = BlockPos(Mth::floor(player->mX), Mth::floor(player->getBoundingBox()->mMinY - 0.001),
+                          Mth::floor(player->mZ));
+
+    const BlockState* supportState = level->getBlockState(supportPos);
+    if (supportState->getMaterial() == Material::AIR)
+        return false;
+
+    // The block underfoot is clicked on, so don't bridge off something that would react to the click instead of
+    // letting the item be placed (chests, trapdoors, ...). Sneaking skips block interaction, as it does normally.
+    Block* supportBlock = supportState->getBlock();
+    if (!player->isSneaking()
+        && (supportBlock->TestUse() || supportBlock == Blocks::jukebox || supportBlock == Blocks::bed))
+        return false;
+
+    // Click the same half of the side face as the block underfoot occupies, so slabs and stairs placed ahead
+    // line up with it (a top-half support gives a top-half block, a bottom-half support a bottom-half block).
+    const bool supportIsTopHalf = (HalfSlabBlock::isHalfSlab(supportState) && supportState->getValue(HalfSlabBlock::TYPE) == HalfSlabBlock::TOP)
+                                  || (StairBlock::isStairs(supportState)
+                                      && supportState->getValue(StairBlock::HALF) == StairBlock::Half::TOP);
+    hitLocation = Vec3::newTemp(supportPos.x + 0.5 + face->getStepX() * 0.5,
+                                supportPos.y + (supportIsTopHalf ? 0.75 : 0.25),
+                                supportPos.z + 0.5 + face->getStepZ() * 0.5);
+    return true;
+}
+
 unsigned char LocalPlayer::handleMouseClick(int button)
 {
     boost::shared_ptr<LocalPlayer> player = boost::static_pointer_cast<LocalPlayer>(shared_from_this());
@@ -1946,6 +1987,29 @@ unsigned char LocalPlayer::handleMouseClick(int button)
                         }
                         break;
                     }
+                    }
+                }
+
+                if (handIndex == 0 && (hitResult == NULL || hitResult->mType == HitResult::MISS))
+                {
+                    BlockPos bridgeSupport;
+                    const Direction* bridgeFace = NULL;
+                    Vec3* bridgeHit = NULL;
+                    if (GetBedrockBridgingTarget(player, mLevel, heldItem, bridgeSupport, bridgeFace, bridgeHit))
+                    {
+                        bool used = false;
+                        const int oldCount = heldItem->getCount();
+                        const InteractionResult::EInteractionResult result = gameMode->useItemOn(
+                            player, mLevel, bridgeSupport, bridgeFace, bridgeHit, useHand, false, &used);
+                        if (result == InteractionResult::eInteractionResult_Success)
+                        {
+                            swing(useHand);
+                            if (heldItem->getCount() == 0)
+                                player->setItemInHand(useHand, ItemInstance::EMPTY);
+                            else if (heldItem->getCount() != oldCount || gameMode->hasInfiniteItems())
+                                mMinecraft->mGameRenderer->mItemInHandRenderer->itemUsed(useHand);
+                            return used;
+                        }
                     }
                 }
 

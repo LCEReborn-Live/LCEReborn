@@ -3742,6 +3742,11 @@ void ClientPacketListener::handleCustomPayload(boost::shared_ptr<ClientboundCust
         if (IsPrimaryPlayer())
             PackReceiver::Get().handle(this, packet->getData());
     }
+    else if (packet->getIdentifier() == ClientboundCustomPayloadPacket::BEDROCK_BRIDGING_PACKET)
+    {
+        if (IsPrimaryPlayer())
+            gApp.SetExtraGameData(eGameExtraData_BedrockBridging, input.readBoolean() ? 1U : 0U);
+    }
     else if (packet->getIdentifier() == ClientboundCustomPayloadPacket::WORLD_SIZE_PACKET)
     {
         m_worldXZSize = input.readInt();

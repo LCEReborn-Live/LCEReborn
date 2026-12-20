@@ -30,6 +30,7 @@ namespace Gl
 const GLenum NONE = 0;
 const GLboolean FALSE_VALUE = 0;
 const GLenum TIME_ELAPSED = 0x88BF;
+const GLenum MAX_TEXTURE_BUFFER_SIZE = 0x8C2B;
 const GLenum QUERY_RESULT = 0x8866;
 const GLenum QUERY_RESULT_AVAILABLE = 0x8867;
 const GLboolean TRUE_VALUE = 1;

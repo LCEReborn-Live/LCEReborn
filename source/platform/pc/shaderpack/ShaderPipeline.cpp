@@ -774,6 +774,7 @@ int ShaderPipeline::UniformLookup(const std::string& name, void* user)
 void ShaderPipeline::Unload()
 {
     ShaderProfiler::Get().Release();
+    ForgetTerrainBindings();
     mAlbedo.Release();
     mFxaa.Release();
     DestroyTargets();
@@ -2264,6 +2265,7 @@ bool ShaderPipeline::BeginWorld(const ShaderWorldState& state, int screenWidth, 
 
     ShaderProfiler::Get().BeginFrame();
     ShaderProfiler::Get().Mark("setup");
+    ForgetTerrainBindings();
     InvalidateDrawBufferCache();
     mInWorld = true;
     mInShadow = false;
@@ -2691,8 +2693,13 @@ bool ShaderPipeline::PrepareTargets(const ShaderLinkedProgram* program, ShaderDr
     return true;
 }
 
-void ShaderPipeline::BindTerrainData(GLuint vertexTexture, GLuint quadTexture)
+void ShaderPipeline::BindTerrainData(GLuint vertexTexture, GLuint quadTexture, bool persistent)
 {
+    if (persistent && mTerrainBoundValid && mTerrainBoundVertex == vertexTexture && mTerrainBoundQuad == quadTexture)
+        return;
+    mTerrainBoundValid = persistent;
+    mTerrainBoundVertex = vertexTexture;
+    mTerrainBoundQuad = quadTexture;
     if (mExpDsaBind && Gl::BindTextureUnit != nullptr)
     {
         // GL 4.5 direct state access: binds by unit without touching the active texture unit.
@@ -3507,5 +3514,6 @@ void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int scree
     mInWorld = false;
     mStage = ShaderRenderStage_None;
     mBoundProgram = nullptr;
+    ForgetTerrainBindings();
     ShaderProfiler::Get().EndFrame();
 }

@@ -185,7 +185,10 @@ public:
     bool PrepareTargets(const ShaderLinkedProgram* program, ShaderDrawTarget& target,
                         GLuint boundFramebuffer = 0xFFFFFFFFu);
     void ApplyProgram(const ShaderLinkedProgram* program, const ShaderDrawValues& values);
-    void BindTerrainData(GLuint vertexTexture, GLuint quadTexture);
+    // persistent: the textures are long-lived (shared chunk arenas), so an identical pair that is still
+    // bound can be skipped. Per-chunk textures are never skipped: GL may recycle deleted texture names.
+    void BindTerrainData(GLuint vertexTexture, GLuint quadTexture, bool persistent = false);
+    void ForgetTerrainBindings() { mTerrainBoundValid = false; }
     void SetFirstVertex(int firstVertex);
     GLuint ResolveAlbedo(const ShaderAlbedoRequest& request, bool& stateChanged)
     {
@@ -410,6 +413,9 @@ private:
     bool mExpShadowBlitSkip = false;
     bool mExpTerrainBind = false;
     bool mExpDsaBind = false;
+    bool mTerrainBoundValid = false;
+    GLuint mTerrainBoundVertex = 0;
+    GLuint mTerrainBoundQuad = 0;
     bool mExpFboBind = false;
     std::vector<int> mPendingBlockMap;
     bool mBlockMapDirty = false;

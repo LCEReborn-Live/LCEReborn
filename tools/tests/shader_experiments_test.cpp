@@ -206,6 +206,33 @@ int main()
     CHECK(bindTextureUnits == 0 && bindTextures == 2);  // experiment off = original path
     Gl::BindTextureUnit = nullptr;
 
+    // ---- persistent (arena) terrain textures: identical pairs are skipped, per-chunk ones never are
+    pipeline.mExpDsaBind = true;
+    Gl::BindTextureUnit = FakeBindTextureUnit;
+    pipeline.ForgetTerrainBindings();
+    bindTextureUnits = 0;
+    pipeline.BindTerrainData(21, 22, true);
+    CHECK(bindTextureUnits == 2);
+    pipeline.BindTerrainData(21, 22, true);
+    CHECK(bindTextureUnits == 2);                 // same arena pair: skipped
+    pipeline.BindTerrainData(21, 0, true);
+    CHECK(bindTextureUnits == 4);                 // chunk without quad data: pair changed
+    pipeline.BindTerrainData(21, 22, true);
+    CHECK(bindTextureUnits == 6);
+    pipeline.BindTerrainData(30, 31, false);      // per-chunk textures: always bound, memo dropped
+    CHECK(bindTextureUnits == 8);
+    pipeline.BindTerrainData(30, 31, false);
+    CHECK(bindTextureUnits == 10);
+    pipeline.BindTerrainData(21, 22, true);       // units now hold chunk textures: must rebind
+    CHECK(bindTextureUnits == 12);
+    pipeline.ForgetTerrainBindings();             // arena created/destroyed, stage change, ...
+    pipeline.BindTerrainData(21, 22, true);
+    CHECK(bindTextureUnits == 14);
+    pipeline.BindTerrainData(40, 41, true);       // second arena
+    CHECK(bindTextureUnits == 16);
+    pipeline.mExpDsaBind = false;
+    Gl::BindTextureUnit = nullptr;
+
     // ---- framebuffer bind skipped only when the caller says it is already bound
     pipeline.mGbufferFramebuffer = 7;
     pipeline.mShadowFramebuffer = 9;

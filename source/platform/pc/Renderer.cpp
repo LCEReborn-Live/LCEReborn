@@ -19,6 +19,7 @@
 #include "platform/pc/PcKeyboardOverlay.hpp"
 #include "platform/pc/PcFrameCapture.hpp"
 #include "platform/pc/PcWindow.hpp"
+#include "platform/pc/RangeAllocator.hpp"
 #include "platform/pc/RenderShaders.hpp"
 #include "platform/pc/shaderpack/ShaderPipeline.hpp"
 
@@ -649,6 +650,12 @@ public:
     GLuint mQuadBuffer;
     GLuint mQuadTexture;
     GLuint mVertexTexture;
+    // Arena-backed chunk buffers live inside a shared GPU buffer owned by the Device: mBuffer, mVertexArray,
+    // mVertexTexture and mQuadTexture then point at the arena's objects and are never deleted per chunk.
+    bool mArenaBacked;
+    unsigned int mArenaId;
+    unsigned int mArenaBase;  // byte offset of this chunk's vertices inside the arena
+    unsigned int mArenaSize;
 };
 
 class Renderer::Device
@@ -756,6 +763,37 @@ public:
     void FlushPending(Renderer& renderer);
     void QueueBufferDelete(GLuint buffer, GLuint vertexArray);
     void QueueTextureDelete(GLuint texture);
+
+    struct TerrainArena
+    {
+        explicit TerrainArena(size_t capacity) : mAllocator(capacity)
+        {
+            mId = 0;
+            mBuffer = mVertexArray = mVertexTexture = mQuadBuffer = mQuadTexture = 0;
+        }
+        unsigned int mId;
+        GLuint mBuffer;
+        GLuint mVertexArray;
+        GLuint mVertexTexture;
+        GLuint mQuadBuffer;
+        GLuint mQuadTexture;
+        RangeAllocator mAllocator;
+    };
+
+    struct PendingArenaFree
+    {
+        unsigned int mId;
+        unsigned int mOffset;
+        unsigned int mSize;
+    };
+
+    bool ArenaEnabled();
+    TerrainArena* CreateTerrainArena();
+    void DestroyTerrainArena(size_t index);
+    bool UploadTerrainToArena(CommandBuffer& buffer);
+    void QueueArenaFree(unsigned int id, unsigned int offset, unsigned int size);
+    void ProcessArenaFrees();
+    void DestroyAllArenas();
     const ShaderLinkedProgram* PreparePackDraw(Renderer& renderer, Context& context, ShaderDrawTarget& target);
     GLuint ResolvePackAlbedo(Renderer& renderer, Context& context, float* colourScale, bool& bDiscardZeroAlpha);
     GLuint StreamVertexTexture();
@@ -808,6 +846,10 @@ public:
     std::vector<GLuint> mDeletedBuffers;
     std::vector<GLuint> mDeletedVertexArrays;
     std::vector<GLuint> mDeletedTextures;
+    std::vector<TerrainArena*> mTerrainArenas;
+    std::vector<PendingArenaFree> mPendingArenaFrees;  // guarded by mPendingMutex
+    unsigned int mNextArenaId;
+    int mArenaState;  // 0 = not decided yet, 1 = enabled, -1 = disabled
     GLuint mStreamVertexTexture;
     bool mPackDraw;
     bool mPendingTerrainQuadData;
@@ -923,6 +965,8 @@ Renderer::Device::Device()
     mPixelConstantsBound = false;
     mBoundConstantContext = NULL;
     mStreamVertexTexture = 0;
+    mNextArenaId = 1;
+    mArenaState = 0;
     mPackDraw = false;
     mPendingTerrainQuadData = false;
     mTextureContentCounter = 0;
@@ -1044,6 +1088,8 @@ void Renderer::Device::Destroy()
             Gl::DeleteSamplers(1, &samplers[index]);
         }
     }
+
+    DestroyAllArenas();
 
     if (mStreamVertexTexture != 0)
     {
@@ -1458,6 +1504,7 @@ GLuint Renderer::Device::StreamVertexTexture()
         Gl::BindTexture(Gl::TEXTURE_BUFFER, mStreamVertexTexture);
         Gl::TexBuffer(Gl::TEXTURE_BUFFER, Gl::RGBA16I, mVertexStream.mBuffer);
         Gl::BindTexture(Gl::TEXTURE_BUFFER, 0);
+        ShaderPipeline::Get().ForgetTerrainBindings();  // the temporary bind above used the active unit
     }
 
     return mStreamVertexTexture;
@@ -1503,6 +1550,199 @@ void Renderer::Device::ExecuteTextureLevel(Texture& texture, int level, int widt
     texture.mContentVersion = ++mTextureContentCounter;
 }
 
+namespace
+{
+const size_t kArenaCapacity = 32u << 20;  // bytes of vertex data per arena
+const size_t kArenaAlignment = 64;        // one terrain quad: keeps gl_VertexID >> 2 quad data aligned
+}
+
+bool Renderer::Device::ArenaEnabled()
+{
+    if (mArenaState != 0)
+    {
+        return mArenaState > 0;
+    }
+
+    mArenaState = -1;
+    const char* env = getenv("LCE_CHUNK_ARENA");
+    if (env == NULL || env[0] == '\0' || strcmp(env, "0") == 0)
+    {
+        return false;
+    }
+
+    GLint maxTexels = 0;
+    Gl::GetIntegerv(Gl::MAX_TEXTURE_BUFFER_SIZE, &maxTexels);
+    if ((size_t)maxTexels < kArenaCapacity / 8)
+    {
+        LOG_WARN(sLog, "chunk arenas disabled: GL_MAX_TEXTURE_BUFFER_SIZE %d is too small", (int)maxTexels);
+        return false;
+    }
+
+    mArenaState = 1;
+    LOG_INFO(sLog, "chunk arenas enabled (%u MiB shared vertex buffers)", (unsigned)(kArenaCapacity >> 20));
+    return true;
+}
+
+Renderer::Device::TerrainArena* Renderer::Device::CreateTerrainArena()
+{
+    TerrainArena* arena = new TerrainArena(kArenaCapacity);
+    arena->mId = mNextArenaId++;
+
+    Gl::GenBuffers(1, &arena->mBuffer);
+    Gl::BindBuffer(Gl::ARRAY_BUFFER, arena->mBuffer);
+    Gl::BufferData(Gl::ARRAY_BUFFER, (GLsizeiptr)kArenaCapacity, NULL, Gl::STATIC_DRAW);
+
+    Gl::GenVertexArrays(1, &arena->mVertexArray);
+    SetupVertexArray(arena->mVertexArray, arena->mBuffer, VertexLayout_Terrain);
+
+    Gl::GenTextures(1, &arena->mVertexTexture);
+    Gl::BindTexture(Gl::TEXTURE_BUFFER, arena->mVertexTexture);
+    Gl::TexBuffer(Gl::TEXTURE_BUFFER, Gl::RGBA16I, arena->mBuffer);
+    Gl::BindTexture(Gl::TEXTURE_BUFFER, 0);
+
+    // One 16-bit entry per quad, indexed by (absolute vertex >> 2) exactly like the per-chunk quad texture.
+    std::vector<unsigned short> zeros(kArenaCapacity / kArenaAlignment, 0);
+    Gl::GenBuffers(1, &arena->mQuadBuffer);
+    Gl::BindBuffer(Gl::TEXTURE_BUFFER, arena->mQuadBuffer);
+    Gl::BufferData(Gl::TEXTURE_BUFFER, (GLsizeiptr)(zeros.size() * sizeof(unsigned short)), &zeros[0],
+                   Gl::STATIC_DRAW);
+    Gl::BindBuffer(Gl::TEXTURE_BUFFER, 0);
+    Gl::GenTextures(1, &arena->mQuadTexture);
+    Gl::BindTexture(Gl::TEXTURE_BUFFER, arena->mQuadTexture);
+    Gl::TexBuffer(Gl::TEXTURE_BUFFER, Gl::R16UI, arena->mQuadBuffer);
+    Gl::BindTexture(Gl::TEXTURE_BUFFER, 0);
+
+    // The temporary binds above used whichever texture unit was active.
+    ShaderPipeline::Get().ForgetTerrainBindings();
+    mTerrainArenas.push_back(arena);
+    LOG_INFO(sLog, "chunk arena %u created (%zu total)", arena->mId, mTerrainArenas.size());
+    return arena;
+}
+
+void Renderer::Device::DestroyTerrainArena(size_t index)
+{
+    TerrainArena* arena = mTerrainArenas[index];
+    if (mCurrentVertexArray == arena->mVertexArray)
+    {
+        mCurrentVertexArray = 0xFFFFFFFFu;
+    }
+
+    Gl::DeleteVertexArrays(1, &arena->mVertexArray);
+    Gl::DeleteTextures(1, &arena->mVertexTexture);
+    Gl::DeleteTextures(1, &arena->mQuadTexture);
+    Gl::DeleteBuffers(1, &arena->mBuffer);
+    Gl::DeleteBuffers(1, &arena->mQuadBuffer);
+    ShaderPipeline::Get().ForgetTerrainBindings();
+    mTerrainArenas.erase(mTerrainArenas.begin() + (long)index);
+    delete arena;
+}
+
+void Renderer::Device::DestroyAllArenas()
+{
+    while (!mTerrainArenas.empty())
+    {
+        DestroyTerrainArena(mTerrainArenas.size() - 1);
+    }
+}
+
+bool Renderer::Device::UploadTerrainToArena(CommandBuffer& buffer)
+{
+    if (!ArenaEnabled())
+    {
+        return false;
+    }
+
+    const size_t size = buffer.mVerticesUsed;
+    if (size == 0 || (size % kArenaAlignment) != 0 || size > kArenaCapacity / 2)
+    {
+        return false;  // oversized or not whole quads: keep the standalone buffer
+    }
+
+    TerrainArena* arena = NULL;
+    size_t offset = 0;
+    for (size_t index = 0; index < mTerrainArenas.size() && arena == NULL; ++index)
+    {
+        if (mTerrainArenas[index]->mAllocator.Allocate(size, kArenaAlignment, offset))
+        {
+            arena = mTerrainArenas[index];
+        }
+    }
+
+    if (arena == NULL)
+    {
+        arena = CreateTerrainArena();
+        if (!arena->mAllocator.Allocate(size, kArenaAlignment, offset))
+        {
+            DestroyTerrainArena(mTerrainArenas.size() - 1);
+            return false;
+        }
+    }
+
+    Gl::BindBuffer(Gl::ARRAY_BUFFER, arena->mBuffer);
+    Gl::BufferSubData(Gl::ARRAY_BUFFER, (GLintptr)offset, (GLsizeiptr)size, buffer.mVertices);
+
+    const bool hasQuadData = !buffer.mQuadData.empty();
+    if (hasQuadData)
+    {
+        const size_t quads = size / kArenaAlignment;
+        buffer.mQuadData.resize(quads, 0);
+        Gl::BindBuffer(Gl::TEXTURE_BUFFER, arena->mQuadBuffer);
+        Gl::BufferSubData(Gl::TEXTURE_BUFFER, (GLintptr)((offset / kArenaAlignment) * sizeof(unsigned short)),
+                          (GLsizeiptr)(quads * sizeof(unsigned short)), &buffer.mQuadData[0]);
+        Gl::BindBuffer(Gl::TEXTURE_BUFFER, 0);
+    }
+
+    free(buffer.mVertices);
+    buffer.mVertices = NULL;
+    std::vector<unsigned short>().swap(buffer.mQuadData);
+
+    buffer.mArenaBacked = true;
+    buffer.mArenaId = arena->mId;
+    buffer.mArenaBase = (unsigned int)offset;
+    buffer.mArenaSize = (unsigned int)size;
+    buffer.mBuffer = arena->mBuffer;
+    buffer.mVertexArray = arena->mVertexArray;
+    buffer.mVertexArrayLayout = VertexLayout_Terrain;
+    buffer.mVertexTexture = arena->mVertexTexture;
+    buffer.mQuadTexture = hasQuadData ? arena->mQuadTexture : 0;
+    return true;
+}
+
+void Renderer::Device::QueueArenaFree(unsigned int id, unsigned int offset, unsigned int size)
+{
+    PendingArenaFree pending = {id, offset, size};
+    EnterCriticalSection(&mPendingMutex);
+    mPendingArenaFrees.push_back(pending);
+    LeaveCriticalSection(&mPendingMutex);
+}
+
+void Renderer::Device::ProcessArenaFrees()
+{
+    std::vector<PendingArenaFree> frees;
+    EnterCriticalSection(&mPendingMutex);
+    frees.swap(mPendingArenaFrees);
+    LeaveCriticalSection(&mPendingMutex);
+
+    for (size_t item = 0; item < frees.size(); ++item)
+    {
+        for (size_t index = 0; index < mTerrainArenas.size(); ++index)
+        {
+            if (mTerrainArenas[index]->mId != frees[item].mId)
+            {
+                continue;
+            }
+
+            mTerrainArenas[index]->mAllocator.Free(frees[item].mOffset, frees[item].mSize);
+            // keep one arena alive so a world reload does not thrash GL object creation
+            if (mTerrainArenas[index]->mAllocator.Empty() && mTerrainArenas.size() > 1)
+            {
+                DestroyTerrainArena(index);
+            }
+            break;
+        }
+    }
+}
+
 void Renderer::Device::FlushPending(Renderer& renderer)
 {
     EnterCriticalSection(&mPendingMutex);
@@ -1534,6 +1774,8 @@ void Renderer::Device::FlushPending(Renderer& renderer)
     }
 
     LeaveCriticalSection(&mPendingMutex);
+
+    ProcessArenaFrees();
 
     EnterCriticalSection(&renderer.mTextureMutex);
 
@@ -5397,6 +5639,10 @@ Renderer::CommandBuffer::CommandBuffer(bool bRecordState)
     mQuadBuffer = 0;
     mQuadTexture = 0;
     mVertexTexture = 0;
+    mArenaBacked = false;
+    mArenaId = 0;
+    mArenaBase = 0;
+    mArenaSize = 0;
 
     EnterCriticalSection(&sTotalAllocMutex);
     sTotalCommandBufferBytes += mVerticesCapacity;
@@ -5410,7 +5656,21 @@ Renderer::CommandBuffer::~CommandBuffer()
     free(mVertices);
 
     Device* device = gRendererInstance->mDevice;
-    if (device != NULL)
+    if (mArenaBacked)
+    {
+        // The GL objects belong to the arena; only this chunk's range is returned (on the GL thread).
+        if (device != NULL)
+        {
+            device->QueueArenaFree(mArenaId, mArenaBase, mArenaSize);
+        }
+        mBuffer = 0;
+        mVertexArray = 0;
+        mVertexTexture = 0;
+        mQuadTexture = 0;
+        mQuadBuffer = 0;
+    }
+
+    if (device != NULL && !mArenaBacked)
     {
         if (device->IsGlThread())
         {
@@ -5619,15 +5879,17 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
             device->BindVertexArray(mVertexArray);
             if (device->mPackDraw && EnsureTerrainTextures())
             {
-                ShaderPipeline::Get().BindTerrainData(mVertexTexture, mQuadTexture);
+                ShaderPipeline::Get().BindTerrainData(mVertexTexture, mQuadTexture, mArenaBacked);
             }
         }
 
+        const unsigned int drawBase = mArenaBacked ? mArenaBase : 0;
         for (size_t batch = 0; batch < batchOffset.size(); ++batch)
         {
             if (bDraw)
             {
-                device->DrawRange(primitiveType, batchOffset[batch] / stride, (unsigned int)batchCount[batch]);
+                device->DrawRange(primitiveType, (drawBase + batchOffset[batch]) / stride,
+                                  (unsigned int)batchCount[batch]);
             }
 
             renderer->mCommandBufferVertsDrawn += batchCount[batch];
@@ -5646,11 +5908,21 @@ void Renderer::CommandBuffer::Render(C4JRender::eVertexType vertexType, Context&
 
 bool Renderer::CommandBuffer::EnsureUploaded(Device* device, int layout)
 {
+    if (mArenaBacked && layout != VertexLayout_Terrain)
+    {
+        return false;  // the arena's shared vertex array only ever describes the terrain layout
+    }
+
     if (mBuffer == 0)
     {
         if (mVertices == NULL || mVerticesUsed == 0)
         {
             return false;
+        }
+
+        if (layout == VertexLayout_Terrain && !mRecordState && device != NULL && device->UploadTerrainToArena(*this))
+        {
+            return true;
         }
 
         Gl::GenBuffers(1, &mBuffer);
@@ -5682,6 +5954,11 @@ bool Renderer::CommandBuffer::EnsureTerrainTextures()
         return false;
     }
 
+    if (mArenaBacked)
+    {
+        return true;  // the arena's textures were attached at upload time
+    }
+
     if (mVertexTexture == 0)
     {
         Gl::GenTextures(1, &mVertexTexture);
@@ -5704,6 +5981,8 @@ bool Renderer::CommandBuffer::EnsureTerrainTextures()
         std::vector<unsigned short>().swap(mQuadData);
     }
 
+    // The temporary binds above used whichever texture unit was active.
+    ShaderPipeline::Get().ForgetTerrainBindings();
     return true;
 }
 

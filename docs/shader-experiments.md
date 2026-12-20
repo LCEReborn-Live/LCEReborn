@@ -34,10 +34,24 @@ Unset or `all` enables everything; `none` gives the baseline behaviour; or list 
 
 At load the log line `experiments: ...` shows what is active and which textures the pack samples.
 
+## Chunk arenas: `LCE_CHUNK_ARENA=1` (off by default)
+
+Sodium-style first stage. Instead of one GL buffer, one vertex array and two buffer textures per chunk,
+terrain chunk meshes are packed into a few shared 32 MiB arenas (`RangeAllocator`, 64-byte aligned so
+`gl_VertexID >> 2` quad indexing is unchanged). Every chunk in an arena then shares the same VAO and the
+same terrain-data textures, so per chunk the renderer skips `glBindVertexArray` and the two texture binds.
+Draws still use `glDrawElementsBaseVertex` with the chunk's offset inside the arena as base vertex.
+Shaders, vertex format and uniforms are unchanged. Arenas are created on demand, emptied arenas are
+destroyed (one is always kept), and chunks larger than half an arena keep their own buffer. If
+`GL_MAX_TEXTURE_BUFFER_SIZE` is too small the feature turns itself off. The log shows
+`chunk arenas enabled` and `chunk arena N created`.
+
+Not yet done (stage 2): one `glMultiDrawElementsBaseVertex`/indirect call per arena. That needs the
+per-chunk offset to come from `gl_DrawID` instead of the per-chunk constants upload, i.e. shader changes.
+
 ## Not implemented
 
-- Shared chunk buffer arenas / multi-draw (#5). Each chunk owns its own GL buffers, VAO and vertex
-  texture; merging them changes the game-side chunk buffer allocator and cannot be validated without a GPU.
+- Multi-draw across chunks (stage 2 of #5, see above).
 - Hoisting derived matrices out of the vertex shader (#6). They are expanded only for legacy
   `gl_ModelViewProjectionMatrix` / `gl_NormalMatrix` use, the per-vertex cost is small, and some GPUs
   already hoist uniform-only math. Use the profiler numbers to decide whether it is worth doing.

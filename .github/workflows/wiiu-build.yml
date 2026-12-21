@@ -9,6 +9,10 @@ on:
       release_tag:
         description: Existing release tag to receive the experimental Wii U builds (optional)
         type: string
+      rtc_probe:
+        description: Compile RTC prerequisites with the Cafe toolchain and upload diagnostics
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       source_ref:
@@ -99,6 +103,33 @@ jobs:
         run: |
           rm -f -- "$RUNNER_TEMP/wiiu-redhills.tar.zst"
           python3 tools/build.py
+
+      - name: Probe RTC toolchain compatibility
+        if: inputs.rtc_probe == true
+        run: |
+          git clone https://github.com/paullouisageneau/libdatachannel.git "$RUNNER_TEMP/libdatachannel"
+          git -C "$RUNNER_TEMP/libdatachannel" checkout --detach 9e6a13abbb6846c003d817d0387b6706466e2b03
+          mkdir -p build/rtc-probe
+          python3 - <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, 'tools')
+          import build
+          result = build.docker(build.image_tag(), 'python3',
+              '/work/repo/tools/tests/wiiu_rtc_toolchain_probe.py',
+              '--datachannel', '/rtc-source', '--output', '/rtc-output',
+              mounts=[(os.environ['RUNNER_TEMP'] + '/libdatachannel', '/rtc-source'),
+                      (os.path.abspath('build/rtc-probe'), '/rtc-output')])
+          sys.exit(result.returncode)
+          PY
+
+      - name: Upload RTC toolchain diagnostics
+        if: always() && inputs.rtc_probe == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: wiiu-rtc-toolchain-probe
+          if-no-files-found: error
+          path: build/rtc-probe
 
       - name: Package the Wii U homebrew bundle
         run: |

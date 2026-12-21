@@ -36,6 +36,7 @@ struct PcLaunchOptions
 #endif
     bool splitScreen = true;
     bool joinPrompt = false;
+    bool onlineWorld = false;
 };
 
 bool PcParseLaunchOptions(int argc, char** argv, int& exitCode, PcProgram program);

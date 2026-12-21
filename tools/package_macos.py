@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build a self-contained, symlink-free macOS ZIP accepted by Setup."""
 import argparse
-import importlib.util
 import json
 from pathlib import Path
 import platform
@@ -14,9 +13,13 @@ import zipfile
 
 import package_pc as pc
 
-spec = importlib.util.spec_from_file_location("macos_p2p", Path(pc.TOOLS) / "build" / "prepare_p2p.py")
-prepare_p2p = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(prepare_p2p)
+def native_live_files(build):
+    if not pc.native_live_build(str(build)):
+        raise RuntimeError("macOS packages require LCE_BUILD_NATIVE_LIVE=ON")
+    libraries = sorted(build.glob("libdatachannel*.dylib"))
+    if not libraries:
+        raise RuntimeError("Native Live libdatachannel dylib is missing")
+    return libraries
 
 
 def run(*args):
@@ -27,14 +30,12 @@ def package(build, output, allow_dirty=False):
     if sys.platform != "darwin":
         raise RuntimeError("macOS packaging requires a native macOS host")
     source = pc.source_info(allow_dirty)
-    target = prepare_p2p.native_target()
-    if target not in ("darwin-x64", "darwin-arm64"):
+    if platform.machine().lower() not in ("x86_64", "arm64", "aarch64"):
         raise RuntimeError("Unsupported macOS architecture")
     build = build.resolve()
     qt = Path(pc.qt_prefix(str(build)))
-    runtime = build / "live-runtime" / "node"
+    libraries = native_live_files(build)
     files = pc.bundled_game_files()
-    files += prepare_p2p.verify(build / "live-p2p", target, node=runtime, require_node22=True)
     with tempfile.TemporaryDirectory(prefix="lce-macos-") as temporary:
         root = Path(temporary) / "LCEReborn"
         app = root / "LCEReborn.app"
@@ -49,18 +50,17 @@ def package(build, output, allow_dirty=False):
         packs = Path(pc.ROOT) / "packs"
         if packs.is_dir():
             shutil.copytree(packs, binaries / "packs")
-        for path in (Path(pc.ROOT) / "live").rglob("*"):
-            relative = path.relative_to(Path(pc.ROOT) / "live")
-            if path.is_file() and "node_modules" not in relative.parts and path.suffix in (".js", ".json", ".txt"):
-                destination = binaries / "live" / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, destination)
+        for library in libraries:
+            shutil.copy2(library, binaries / library.name)
+        third_party = binaries / "third_party"
+        (third_party / "p2p").mkdir(parents=True, exist_ok=True)
+        for name in ("libdatachannel", "libjuice", "plog", "usrsctp", "MbedTLS", "miniupnpc"):
+            filename = name + "-LICENSE.txt"
+            shutil.copy2(Path(pc.TOOLS) / "package" / "p2p" / filename, third_party / "p2p" / filename)
         for path, name in files:
             destination = binaries / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, destination)
-        shutil.copy2(runtime, binaries / "live" / "node")
-        shutil.copy2(runtime.parent / "Node-LICENSE.txt", binaries / "third_party" / "Node-LICENSE.txt")
         info = contents / "Info.plist"
         metadata = plistlib.loads(info.read_bytes())
         metadata.update(CFBundleName="LCEReborn", CFBundleDisplayName="LCEReborn",
@@ -68,7 +68,8 @@ def package(build, output, allow_dirty=False):
         info.write_bytes(plistlib.dumps(metadata))
         run(qt / "bin" / "macdeployqt", app, "-always-overwrite", "-verbose=2",
             "-executable=" + str(binaries / "LCEReborn"),
-            "-executable=" + str(binaries / "LCERebornServer"))
+            "-executable=" + str(binaries / "LCERebornServer"),
+            *("-executable=" + str(binaries / library.name) for library in libraries))
         # Setup deliberately rejects links. Resolve framework aliases before signing.
         flat = Path(temporary) / "flat.app"
         shutil.copytree(app, flat, symlinks=False)
@@ -85,7 +86,7 @@ def package(build, output, allow_dirty=False):
         notices = pc.qt_notices(str(build), qt_files)
         game = pc.game_components(str(build))
         pc.PROGRAMS = ("LCEReborn", "LCERebornLauncher", "LCERebornServer")
-        text = pc.notices_text(source, game, notices, [])
+        text = pc.notices_text(source, game, notices, [], native=True)
         text = text.replace("the Qt6*.dll libraries and the plugin folders beside it.",
                             "the frameworks in Contents/Frameworks and plugins in Contents/PlugIns.")
         (binaries / "third_party" / "NOTICES.txt").write_text(text, encoding="utf-8")

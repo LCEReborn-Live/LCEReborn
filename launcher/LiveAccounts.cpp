@@ -100,11 +100,6 @@ QString LiveAccounts::PlayerUuid(const QString& id)
     return QString::fromLatin1(QCryptographicHash::hash("LCEReborn-Live-player-v1:" + id.toUtf8(),
                                                       QCryptographicHash::Sha256).left(16).toHex());
 }
-quint32 LiveAccounts::CosmeticSkinId(qint64 userId)
-{
-    const quint32 id = static_cast<quint32>((static_cast<quint64>(userId) * 2654435761ULL) & 0x7fffffffULL);
-    return 0x80000000u | (id == 0 ? 1u : id);
-}
 bool LiveAccounts::Save()
 {
     QSettings settings(mPath, QSettings::IniFormat);

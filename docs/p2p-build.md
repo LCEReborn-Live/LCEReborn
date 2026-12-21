@@ -64,3 +64,70 @@ Native dependency sources and notices are recorded in `tools/package/p2p/`.
 To update the addon, update the exact package version and lock, review its
 native dependency notices, prepare each target again, and run the native
 smoke test on Windows x64, Linux x64 and Linux ARM64.
+
+## Network diagnostics
+
+For the native PC client, enable **Live → Network diagnostics** in the launcher
+before launching the game. Reproduce the connection and choose **Live → Export
+network diagnostics**. The JSONL includes recent route and connection events
+plus the counts of STUN URLs received, accepted and applied. The
+`ice_servers_applied` event records the applied count in its `accepted` field.
+
+For a standalone Node bridge or dedicated server set `LIVE_P2P_DEBUG=1`. On
+developer builds, select **Developer → Live connection route → Force ICE** to
+bypass TCP and relay for game joins on the next launch. Server-list probes keep
+their ordinary routes.
+
+With a compatible host, ticketed TCP and ICE can prepare concurrently. The
+guest commits one route before game traffic flows. With a legacy host the guest
+tries TCP and ICE in sequence. A successful loopback test verifies transport and
+framing. A test across independent networks verifies NAT traversal for that
+topology.
+
+## STUN configuration
+
+LiveAPIv2 returns the STUN list from `LIVE_P2P_STUN_SERVERS`. The default list
+contains `stun:stun.l.google.com:19302` and `stun:stun1.l.google.com:19302`.
+Only `stun:` URLs are accepted. TURN URLs stay on the relay path.
+
+The following public endpoints returned valid RFC 5389 Binding responses from
+the release test host on 2026-12-08.
+
+- `stun:stun.l.google.com:19302`
+- `stun:stun1.l.google.com:19302`
+- `stun:stun2.l.google.com:19302`
+- `stun:stun3.l.google.com:19302`
+- `stun:stun4.l.google.com:19302`
+- `stun:stun.cloudflare.com:3478`
+- `stun:stun.nextcloud.com:443`
+
+The production LiveAPI advertises the project endpoint and two public STUN
+providers.
+
+```text
+LIVE_P2P_STUN_SERVERS=stun:stun.lcereborn.xyz:3478,stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478
+```
+
+The project endpoint runs coturn on UDP 3478 and returned a valid STUN Binding
+response from an external network.
+
+For a deployment-owned coturn instance, use STUN-only mode with a configuration
+equivalent to
+
+```text
+listening-port=3478
+fingerprint
+stun-only
+no-auth
+no-tcp
+no-tls
+no-dtls
+no-cli
+realm=stun.lcereborn.xyz
+```
+
+Set `LIVE_P2P_STUN_SERVERS=stun:stun.lcereborn.xyz:3478,...` only after probing
+the endpoint from a second network. The LiveAPI response, native diagnostic
+events `ice_servers_received` and `ice_servers_applied`, and the libdatachannel
+ICE log should show the same accepted count. The native client keeps at most
+eight STUN URLs, matching the LiveAPI validation limit.

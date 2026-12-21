@@ -87,6 +87,7 @@ def main():
     parser.add_argument("--no-package", action="store_true", help="build only")
     parser.add_argument("--compiler-cache", action="store_true", help="persist compiler outputs in build/linux-ccache")
     parser.add_argument("--test-updates", action="store_true", help="run the native Linux launcher update tests")
+    parser.add_argument("--legacy-p2p-tests", action="store_true", help="prepare the previous client's Node test runtime")
     args = parser.parse_args()
     architecture = linux_arch()
     build_volume = BUILD_VOLUME + "-" + architecture
@@ -101,13 +102,13 @@ def main():
             raise BuildError("Third-party sources are missing. Run:\n"
                              "  python tools/build/deps.py build/deps\n"
                              "  python tools/build/layout.py build/deps build/third_party")
-        if not args.no_package:
+        if args.legacy_p2p_tests:
             prepare_node_runtime()
         image = ensure_image()
         if args.clean:
             subprocess.run(["docker", "volume", "rm", "-f", build_volume], stdout=subprocess.DEVNULL)
 
-        configure = "cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release"
+        configure = "cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NATIVE_LIVE=ON"
         configure += " -DLCE_BUILD_PARTIAL_UPDATE_TESTS=" + ("ON" if args.test_updates else "OFF")
         cache_mount = []
         if args.compiler_cache:
@@ -126,8 +127,7 @@ def main():
         if args.compiler_cache:
             steps.append("ccache --show-stats")
         if not args.no_package:
-            steps.append("mkdir -p /build/live-runtime && cp /src/build/live-runtime/* /build/live-runtime/")
-            steps.append("rm -rf /build/live-p2p && cp -a /src/build/live-p2p /build/live-p2p")
+            # Native client packages contain their C++ transport and Qt libraries.
             steps.append("python3 /src/tools/package_pc.py --build /build" + (" --allow-dirty" if args.allow_dirty
                                                                               else ""))
             steps.append("python3 /src/tools/package_server.py --build /build" + (" --allow-dirty" if args.allow_dirty

@@ -26,6 +26,8 @@
 #include "net/ServerList.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include "platform/pc/PcLiveBridge.hpp"
+#include "game/core/ConsoleUIController.hpp"
+#include "game/ui/UILayer.hpp"
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/wiiu/WiiULiveGames.hpp"
 #include "platform/wiiu/WiiULiveRelay.hpp"
@@ -656,8 +658,16 @@ bool CPlatformNetworkManagerLan::SessionHasMii(int userIndex)
     return found;
 }
 
-void CPlatformNetworkManagerLan::SendInviteGUI(int)
+void CPlatformNetworkManagerLan::SendInviteGUI(int userIndex)
 {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (getenv("LCE_NATIVE_LIVE_SESSION"))
+    {
+        gConsoleUIController.NavigateToScene(userIndex, EUIScene_LiveFriends,
+            reinterpret_cast<void*>(static_cast<uintptr_t>(1)), EUILayer_Scene, EUIGroup_PlayerDefault);
+        return;
+    }
+#endif
     FILE* file = LiveFile(L"invite.txt", L"wb");
     if (file) { fputs("invite", file); fclose(file); }
 }

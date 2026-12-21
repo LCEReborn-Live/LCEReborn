@@ -79,7 +79,8 @@ bool GameRunner::Prepare(const Profile& profile, QString* error)
 }
 
 bool GameRunner::Start(const Profile& profile, QString* error, const QString& liveDirectory,
-                       const QString& liveUserId, const QString& liveSkinPath, const QString& liveCapePath)
+                       const QString& liveUserId, const QString& liveSkinPath, const QString& liveCapePath,
+                       const QByteArray& nativeSession)
 {
     if (!Prepare(profile, error))
         return false;
@@ -101,6 +102,8 @@ bool GameRunner::Start(const Profile& profile, QString* error, const QString& li
     mProcess.setArguments(arguments);
     mProcess.setWorkingDirectory(ProfileStore::GameDirFor(profile));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.remove("LCE_NATIVE_LIVE_SESSION");
+    if (!nativeSession.isEmpty()) environment.insert("LCE_NATIVE_LIVE_SESSION", "1");
     environment.remove("LCE_LIVE_DIR");
     environment.remove("LCE_LIVE_USER_ID");
     environment.remove("LCE_LIVE_SKIN_PATH");
@@ -117,6 +120,15 @@ bool GameRunner::Start(const Profile& profile, QString* error, const QString& li
         *error = QString("The game could not be started: %1").arg(mProcess.errorString());
         return false;
     }
+    if (!nativeSession.isEmpty()) {
+        const qint64 queued = mProcess.write(nativeSession);
+        mProcess.closeWriteChannel();
+        if (queued != nativeSession.size()) {
+            *error = "The Live session could not be sent to the game.";
+            Stop();
+            return false;
+        }
+    }
     return true;
 }
 
@@ -129,7 +141,7 @@ bool GameRunner::StartDetached(const Profile& profile, QString* error)
     process.setArguments(Arguments(profile));
     process.setWorkingDirectory(ProfileStore::GameDirFor(profile));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    for (const auto* key : {"LCE_LIVE_DIR", "LCE_LIVE_USER_ID", "LCE_LIVE_SKIN_PATH", "LCE_LIVE_CAPE_PATH"})
+    for (const auto* key : {"LCE_NATIVE_LIVE_SESSION", "LCE_LIVE_DIR", "LCE_LIVE_USER_ID", "LCE_LIVE_SKIN_PATH", "LCE_LIVE_CAPE_PATH"})
         environment.remove(key);
     environment.insert("LCE_PROFILE_ID", profile.id);
     process.setProcessEnvironment(environment);

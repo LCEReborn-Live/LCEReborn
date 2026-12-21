@@ -10,6 +10,10 @@ on:
         description: Publish the build artifacts as a GitHub Release
         type: boolean
         default: true
+      windows_developer_build:
+        description: Enable the Developer menu in the Windows launcher
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -85,7 +89,7 @@ jobs:
       - name: Check dedicated server packaging
         run: python -m unittest discover -s tools/tests -p test_server_package.py
 
-      - name: Prepare bundled Node.js runtime
+      - name: Prepare earlier client runtime for compatibility tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -102,7 +106,7 @@ jobs:
           $modules = (Resolve-Path build/pc/live-p2p/node_modules).Path
           New-Item -ItemType Junction -Path live/node_modules -Target $modules | Out-Null
           $env:LCE_RTC_NATIVE_TEST = '1'
-          & ./build/pc/live-runtime/node.exe --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
+          & ./build/pc/live-runtime/node.exe --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs tools/tests/network_routing_test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check P2P runtime packaging
@@ -148,9 +152,14 @@ jobs:
               $cacheArgs = @('-DCMAKE_C_COMPILER_LAUNCHER=sccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=sccache')
             }
           }
-          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_PARTIAL_UPDATE_TESTS=ON @cacheArgs
+          cmake -S . -B build/pc -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_PARTIAL_UPDATE_TESTS=ON -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON -DLCE_BUILD_GAME_DOWNLOAD_TESTS=ON -DLCE_BUILD_NETWORK_DEVELOPER_TOOLS=${{ inputs.windows_developer_build && 'ON' || 'OFF' }} @cacheArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build/pc --parallel ([Math]::Min(4, [Environment]::ProcessorCount))
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = (Resolve-Path build/pc).Path + ';' + $env:PATH
+          & ./build/pc/launcher/LCERebornNativeLiveTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/tests/native_game_download_test.py build/pc/LCERebornGameFilesTest.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($cacheArgs.Count -ne 0) { sccache --show-stats }
           python tools/package_pc.py --build build/pc
@@ -181,6 +190,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python -m unittest discover -s tools/tests -p test_installer_art.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = Get-ChildItem build -Filter 'LCEReborn-pc-*.zip' | Select-Object -First 1
           if (-not $archive) { throw 'The portable package ZIP was not created' }
           $version = if ($env:LCE_RELEASE_TAG) { $env:LCE_RELEASE_TAG.TrimStart('v') } else { '0.1.0' }
@@ -293,7 +304,7 @@ jobs:
           set -euo pipefail
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
-          python tools/build_linux.py --compiler-cache --test-updates
+          python tools/build_linux.py --compiler-cache --test-updates --legacy-p2p-tests
           version="${LCE_RELEASE_TAG#v}"
           if [[ -z "$version" ]]; then version="0.1.0"; fi
           mv build/LCEReborn-linux-*.AppImage "build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.AppImage"
@@ -316,7 +327,7 @@ jobs:
       - name: Check native P2P stream and connection reports
         run: |
           ln -s ../build/live-p2p/node_modules live/node_modules
-          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs
+          LCE_RTC_NATIVE_TEST=1 build/live-runtime/node --test tools/tests/rtc_stream_test.mjs tools/tests/connection_report_test.mjs tools/tests/p2p_discovery_test.mjs tools/tests/network_routing_test.mjs
 
       - name: Save Linux compiler cache
         if: github.event_name == 'push'

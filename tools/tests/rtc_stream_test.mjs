@@ -5,6 +5,39 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { createRtcPeer } from '../../live/rtc-stream.js';
 import { connectP2P } from '../../live/p2p-agent.js';
+import { classifyIceLog } from '../../live/ice-diagnostics.js';
+import { developerDiagnostics, developerRoute } from '../../live/network-developer.js';
+
+test('ICE diagnostics label native checks without forwarding endpoint details', () => {
+  const prefix = 'rtc::impl::IceTransport::LogCallback@391: juice: ';
+  assert.deepEqual(classifyIceLog(prefix + 'Received STUN Binding success response from 192.0.2.5:54321'),
+    { action: 'binding_response_received' });
+  assert.deepEqual(classifyIceLog(prefix + 'agent.c:1526: Candidate pair check succeeded'), { action: 'check_succeeded' });
+  assert.deepEqual(classifyIceLog(prefix + 'Received STUN Binding success response from server'),
+    { action: 'stun_response_received' });
+  assert.deepEqual(classifyIceLog(prefix + 'Got a nominated pair (controlled)'),
+    { action: 'pair_nominated', ice_role: 'controlled' });
+  assert.equal(classifyIceLog('remote SDP\n' + prefix + 'Got a nominated pair (controlled)'), null);
+  assert.equal(classifyIceLog(prefix + 'Using STUN server stun.example.test'), null);
+});
+
+test('release bridge ignores inherited developer settings', t => {
+  const saved = new Map();
+  for (const [name, value] of Object.entries({ LCE_NETWORK_DEVELOPER_BUILD: '0', LIVE_FORCE_ROUTE: 'relay', LIVE_P2P_DEBUG: '1' })) {
+    saved.set(name, process.env[name]);
+    process.env[name] = value;
+  }
+  t.after(() => {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  assert.equal(developerRoute(), 'auto');
+  assert.equal(developerDiagnostics(), false);
+  process.env.LCE_NETWORK_DEVELOPER_BUILD = '1';
+  assert.equal(developerRoute(), 'relay');
+  assert.equal(developerDiagnostics(), true);
+});
 
 const LABEL = 'lcereborn-stream-v1';
 const WINDOW = 256 * 1024;
@@ -97,6 +130,7 @@ function fakeRtc({ maximum = 16 * 1024, falseOnSend = false, autoDrain = true } 
       this.name = name;
       this.config = config;
       this.callbacks = {};
+      this.localDescriptions = [];
       this.remoteDescriptions = [];
       this.remoteCandidates = [];
       this.pair = { local: { type: 'host', transportType: 'udp', address: '192.0.2.1', port: 5000 },
@@ -108,6 +142,7 @@ function fakeRtc({ maximum = 16 * 1024, falseOnSend = false, autoDrain = true } 
     onDataChannel(callback) { this.callbacks.channel = callback; }
     onStateChange(callback) { this.callbacks.state = callback; }
     createDataChannel(label, config) { this.channelConfig = config; return this.channel = new Channel(label); }
+    setLocalDescription(type) { this.localDescriptions.push(type); }
     setRemoteDescription(...args) { this.remoteDescriptions.push(args); }
     addRemoteCandidate(...args) { this.remoteCandidates.push(args); }
     getSelectedCandidatePair() { return this.pair; }
@@ -367,11 +402,28 @@ test('invalid addon/config and excessive pre-SDP candidates fail deterministical
     iceServers: ['turn:example.test:3478'] }), /STUN/);
   const rtc = fakeRtc();
   const peer = await createRtcPeer({ initiator: false, rtc, onSignal() {} });
-  for (let index = 0; index < 128; ++index) {
+  for (let index = 0; index < 64; ++index) {
     peer.acceptSignal({ type: 'candidate', candidate: `candidate:${index} 1 UDP 1 192.0.2.1 ${5000 + index} typ host`, mid: '0' });
   }
   assert.throws(() => peer.acceptSignal({ type: 'candidate', candidate: 'candidate:999 1 UDP 1 192.0.2.1 6000 typ host', mid: '0' }), /Too many/);
   await assert.rejects(peer.ready, /Too many/);
+});
+
+test('a disconnected ICE notification can arrive before orderly DataChannel shutdown', async () => {
+  const f = await pair();
+  try {
+    f.left.stream.resume();
+    const received = [];
+    f.right.stream.on('data', chunk => received.push(chunk));
+    const finished = Promise.all([once(f.left.stream, 'close'), once(f.right.stream, 'close')]);
+    const payload = Buffer.from('data queued before FIN');
+    f.left.stream.end(payload);
+    f.right.stream.end();
+    f.rp.callbacks.state('disconnected');
+    await finished;
+    assert.deepEqual(Buffer.concat(received), payload);
+    assert.deepEqual(f.errors, []);
+  } finally { f.close(); }
 });
 
 // Opt in after installing the pinned addon: LCE_RTC_NATIVE_TEST=1 node --test ...

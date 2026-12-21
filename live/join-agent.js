@@ -2,7 +2,9 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { connectP2P, apiRequest, bridgeDuplex } from './p2p-agent.js';
+import { connectP2P, apiRequest, bridgeDuplex, networkDebug, networkFailureCode } from './p2p-agent.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { developerRoute } from './network-developer.js';
 
 function connect(endpoint, timeoutMs = 3000, ca, signal) {
   return new Promise((resolveSocket, reject) => {
@@ -11,15 +13,22 @@ function connect(endpoint, timeoutMs = 3000, ca, signal) {
     const timer = setTimeout(() => socket.destroy(new Error('Connection timed out')), timeoutMs);
     const abort = () => socket.destroy(new Error('Connection cancelled'));
     signal?.addEventListener('abort', abort, { once: true });
-    socket.on('error', () => {});
-    if (signal?.aborted) abort();
-    socket.once(endpoint.tls ? 'secureConnect' : 'connect', () => {
+    const established = endpoint.tls ? 'secureConnect' : 'connect';
+    const cleanup = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
-      socket.removeListener('error', reject);
-      resolveSocket(socket);
-    });
-    socket.once('error', error => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(error); });
+      socket.removeListener(established, connected);
+      socket.removeListener('error', failed);
+      socket.removeListener('close', closed);
+    };
+    const connected = () => { cleanup(); resolveSocket(socket); };
+    const failed = error => { cleanup(); reject(error); };
+    const closed = () => failed(new Error('Socket closed during connection'));
+    socket.on('error', () => {});
+    socket.once(established, connected);
+    socket.once('error', failed);
+    socket.once('close', closed);
+    if (signal?.aborted) abort();
   });
 }
 
@@ -30,7 +39,7 @@ function waitForReady(socket, signal, timeoutMs = 4000) {
     const timer = setTimeout(() => finish(new Error('Direct host did not confirm readiness')), timeoutMs);
     const aborted = () => finish(new Error('Connection cancelled'));
     const closed = () => finish(new Error('Direct host rejected connection'));
-    const finish = error => {
+    const finish = (error, reply) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -39,7 +48,7 @@ function waitForReady(socket, signal, timeoutMs = 4000) {
       socket.removeListener('close', closed);
       signal?.removeEventListener('abort', aborted);
       socket.pause();
-      if (error) reject(error); else resolveReady();
+      if (error) reject(error); else resolveReady(reply);
     };
     const data = chunk => {
       if (settled) return;
@@ -48,17 +57,20 @@ function waitForReady(socket, signal, timeoutMs = 4000) {
       if (end > 1024 || (end < 0 && buffer.length > 1024)) return finish(new Error('Invalid direct handshake'));
       if (end < 0) return;
       try {
-        if (JSON.parse(buffer.subarray(0, end).toString('utf8')).ready !== true) throw new Error('Direct host is not ready');
+        const reply = JSON.parse(buffer.subarray(0, end).toString('utf8'));
+        if (reply.ready === false && reply.reason === 'game_unavailable')
+          throw Object.assign(new Error('Host game is unavailable'), { code: 'direct_host_unavailable' });
+        if (reply.ready !== true) throw new Error('Direct host is not ready');
         socket.pause();
-        finish();
         if (buffer.length > end + 1) socket.unshift(buffer.subarray(end + 1));
+        finish(null, reply);
       } catch (error) { finish(error); }
     };
     socket.on('data', data);
     socket.once('error', finish);
     socket.once('close', closed);
     signal?.addEventListener('abort', aborted, { once: true });
-    if (signal?.aborted) aborted(); else socket.resume();
+    if (signal?.aborted) aborted(); else if (socket.destroyed) closed(); else socket.resume();
   });
 }
 
@@ -70,10 +82,12 @@ function connectionPurpose(client, signal) {
       settled = true;
       clearTimeout(timer);
       client.removeListener('readable', readable);
+      client.removeListener('end', ended);
       signal.removeEventListener('abort', aborted);
       resolvePurpose(value);
     };
     const aborted = () => finish('unknown');
+    const ended = () => finish('empty');
     const readable = () => {
       if (settled) return;
       // Peek the available chunk as a whole so a one-byte classification does
@@ -85,8 +99,9 @@ function connectionPurpose(client, signal) {
     };
     const timer = setTimeout(() => finish('unknown'), 500);
     client.on('readable', readable);
+    client.once('end', ended);
     signal.addEventListener('abort', aborted, { once: true });
-    if (signal.aborted) aborted(); else readable();
+    if (signal.aborted) aborted(); else if (client.readableEnded) ended(); else readable();
   });
 }
 
@@ -117,7 +132,8 @@ function withinSignal(promise, signal, discard = () => {}) {
 }
 
 export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p2pConnect = connectP2P,
-  p2pTimeoutMs = 10000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000 }) {
+  p2pTimeoutMs = 16000, attemptTimeoutMs = 25000, relayReserveMs = 5000, drainTimeoutMs = 30000 }) {
+  const requestedRoute = developerRoute();
   if (!/^https?:\/\//.test(apiUrl)) throw new Error('LIVE_API_URL must be an HTTP(S) URL');
   if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('LIVE_TOKEN must be a session token');
   if (typeof owner !== 'string' || !owner) throw new Error('LIVE_JOIN_OWNER is required');
@@ -159,72 +175,184 @@ export async function startJoin({ apiUrl, token, owner, localPort = 25571, ca, p
     client.on('error', () => {});
     client.once('close', () => { if (!bridge) cancel(); });
     try {
-      const [{ ownerId, endpoints, p2p }, purpose] = await Promise.all([candidates(signal), connectionPurpose(client, signal)]);
+      const classified = connectionPurpose(client, signal).then(purpose => {
+        if (purpose === 'empty') cancel();
+        return purpose;
+      });
+      const [{ ownerId, endpoints, p2p }, purpose] = await Promise.all([candidates(signal), classified]);
+      if (signal.aborted || client.destroyed) return;
       let lastError;
       let fallbackReason = p2p?.version === 1 ? 'direct_unavailable' : 'p2p_not_advertised';
       // Native server-list probes are tiny and frequent. Avoid negotiating a
       // fresh ICE session every five seconds when a legacy query path exists.
-      const useP2P = p2p?.version === 1 && (purpose !== 'probe' || endpoints.length === 0);
+      // The developer-only test applies to real joins, never to recurring status probes.
+      // No TCP or relay fallback may disguise a failed forced ICE attempt.
+      const forcedRoute = purpose === 'probe' ? 'auto' : requestedRoute;
+      const iceOnly = forcedRoute === 'ice';
+      const useP2P = (forcedRoute === 'auto' || iceOnly) && p2p?.version === 1 &&
+        (purpose !== 'probe' || endpoints.length === 0);
+      if (iceOnly && !useP2P) {
+        networkDebug('ice_test_failed', { reason: 'p2p_not_advertised' });
+        throw Object.assign(new Error('Forced ICE test: host does not advertise P2P'), { code: 'p2p_not_advertised' });
+      }
       if (purpose === 'probe') fallbackReason = 'status_probe';
-      const routes = [...endpoints.filter(item => item.route === 'direct'),
-        ...(useP2P ? [{ route: 'direct_p2p' }] : []),
-        ...endpoints.filter(item => item.route === 'relay')];
-      const hasRelay = endpoints.some(item => item.route === 'relay');
-      for (const candidate of routes) {
-        if (signal.aborted || client.destroyed) throw new Error('Connection cancelled');
-        const remaining = deadline - Date.now();
-        const available = remaining - (candidate.route !== 'relay' && hasRelay ? relayReserveMs : 0);
-        if (available <= 0) continue;
-        const budget = candidate.route === 'direct_p2p' ? Math.min(p2pTimeoutMs, available) : available;
+      const direct = forcedRoute === 'auto' || forcedRoute === 'tcp' ? endpoints.find(item => item.route === 'direct') : undefined;
+      const relay = forcedRoute === 'auto' || forcedRoute === 'relay' ? endpoints.find(item => item.route === 'relay') : undefined;
+      // Older peers open a game socket at READY. Keep those attempts sequential.
+      const parallel = Boolean(direct?.ticketed && useP2P && p2p.route_commit === 1);
+      let iceStarted = false;
+      const started = Date.now();
+      const racers = new AbortController();
+      const readyRoutes = new Set();
+      const dispose = result => { result.connection.destroy(); result.peer?.close(); };
+      networkDebug('route_selection', { purpose, direct: direct ? 1 : 0, ice: useP2P ? 1 : 0, relay: relay ? 1 : 0, forced_route: forcedRoute });
+      async function attempt(candidate, raceSignal, staggerMs = 0) {
+        const route = candidate.route;
+        const routeStarted = Date.now();
+        const remaining = deadline - Date.now() - (route !== 'relay' && relay ? relayReserveMs : 0);
+        const budget = Math.min(remaining, route === 'direct_p2p' ? p2pTimeoutMs : remaining);
+        if (budget <= 0) throw Object.assign(new Error('No route budget remains'), { code: route === 'direct_p2p' ? 'p2p_timeout' : 'route_timeout' });
         const routeController = new AbortController();
-        const routeSignal = AbortSignal.any([signal, routeController.signal]);
+        const routeSignal = AbortSignal.any([signal, routeController.signal, ...(raceSignal ? [raceSignal] : [])]);
         const routeDeadline = Date.now() + budget;
         const routeTimer = setTimeout(() => routeController.abort(Object.assign(new Error('Connection route timed out'), {
-          code: candidate.route === 'direct_p2p' ? 'p2p_timeout' : `${candidate.route}_timeout`
+          code: route === 'direct_p2p' ? 'p2p_timeout' : route + '_timeout'
         })), budget);
         const left = max => Math.max(1, Math.min(max, routeDeadline - Date.now()));
-        let connection;
+        let connection, routePeer, activate;
         try {
-          if (candidate.route === 'direct_p2p') {
-            peer = await withinSignal(p2pConnect({ apiUrl, token, ownerId, capability: p2p,
-              signal: routeSignal, timeoutMs: budget }), routeSignal, value => value?.close());
-            connection = peer.stream;
+          if (staggerMs) await sleep(staggerMs, undefined, { signal: routeSignal });
+          routeSignal.throwIfAborted();
+          networkDebug('route_started', { route, timeout_ms: left(budget) });
+          if (route === 'direct_p2p') {
+            iceStarted = true;
+            routePeer = await withinSignal(p2pConnect({ apiUrl, token, ownerId, capability: p2p,
+              signal: routeSignal, timeoutMs: left(budget), defer: parallel }), routeSignal, value => value?.close());
+            connection = routePeer.stream;
+            activate = routePeer.activate;
           } else {
-            // Keep part of the relay reserve for the TCP/TLS connection after
-            // its short-lived ticket request, including on a slow API.
-            const ticketBudget = candidate.route === 'relay' ? Math.min(2000, Math.max(1, Math.floor(budget * 0.4))) : 3000;
+            const ticketBudget = route === 'relay' ? Math.min(2000, Math.max(1, Math.floor(budget * 0.4))) : 3000;
             const joinTicket = candidate.ticketed ? await ticket(ownerId, routeSignal, left(ticketBudget)) : null;
             connection = await connect(candidate.endpoint, left(3000), ca, routeSignal);
             connection.pause();
-            const ready = candidate.route === 'direct' && joinTicket && p2p?.version === 1;
+            const ready = route === 'direct' && joinTicket && p2p?.version === 1;
             if (joinTicket) connection.write(JSON.stringify({ ticket: joinTicket, purpose,
-              ...(ready ? { ready: 1 } : {}), ...(candidate.route === 'relay' ? { fallback_reason: fallbackReason } : {}) }) + '\n');
-            if (ready) await waitForReady(connection, routeSignal, left(4000));
+              ...(ready ? { ready: 1, ...(parallel ? { route_commit: 1 } : {}) } : {}), ...(route === 'relay' ? { fallback_reason: fallbackReason } : {}) }) + '\n');
+            if (ready) {
+              const reply = await waitForReady(connection, routeSignal, left(4000));
+              if (reply.route_commit === 1) activate = async signal => {
+                const ready = waitForReady(connection, signal, 2500);
+                connection.write(Buffer.from([1]));
+                await ready;
+              };
+            }
           }
           if (routeSignal.aborted || client.destroyed) throw routeSignal.reason || new Error('Connection cancelled');
           if (connection.destroyed) throw connection.errored || new Error('Connection closed before attachment');
-          upstream = connection;
-          console.log(`Connected to ${owner} via ${candidate.route} route`);
-          break;
+          const result = { connection, peer: routePeer, activate, route };
+          readyRoutes.add(result);
+          networkDebug('route_ready', { route, elapsed_ms: Date.now() - routeStarted });
+          return result;
         } catch (error) {
-          routeController.abort(error);
+          const failure = routeController.signal.aborted &&
+            !(route === 'direct_p2p' && /^p2p_/.test(error?.code ?? '')) ? routeController.signal.reason : error;
+          routeController.abort(failure);
           connection?.destroy();
-          peer?.close();
-          peer = null;
-          lastError = error;
-          fallbackReason = candidate.route === 'direct_p2p'
-            ? (/^[a-z0-9_]{1,64}$/.test(error.code || '') ? error.code : 'p2p_failed')
-            : 'direct_tcp_failed';
+          routePeer?.close();
+          if (raceSignal?.aborted && !signal.aborted) networkDebug('route_discarded', { route });
+          if (!raceSignal?.aborted && !signal.aborted) {
+            lastError = failure;
+            const reason = route === 'direct_p2p' ? networkFailureCode(failure) : route === 'direct' ? 'direct_tcp_failed' : 'relay_failed';
+            if (route !== 'relay' && purpose !== 'probe' && (route === 'direct_p2p' || fallbackReason === 'direct_unavailable')) fallbackReason = reason;
+            networkDebug('route_failed', { route, reason, elapsed_ms: Date.now() - routeStarted });
+          }
+          throw failure;
         } finally { clearTimeout(routeTimer); }
       }
-      if (!upstream) throw lastError || new Error('No connection candidates');
+      let winner;
+      const attempts = new Map();
+      const queueRoute = (candidate, stagger) => {
+        const { route } = candidate;
+        attempts.set(route, attempt(candidate, racers.signal, stagger)
+          .then(value => ({ route, value }), error => ({ route, error })));
+      };
+      if (direct) queueRoute(direct);
+      const startIce = stagger => queueRoute({ route: 'direct_p2p' }, stagger);
+      if (useP2P && (!direct || parallel)) startIce(direct ? 350 : 0);
+      try {
+        while (attempts.size && !signal.aborted && !client.destroyed) {
+          // Keep the other attempt available if the selected host cannot open
+          // its local game. Only one prepared route is activated at a time.
+          const { route, value, error } = await Promise.race(attempts.values());
+          attempts.delete(route);
+          let committing = false;
+          try {
+            if (error) throw error;
+            signal.throwIfAborted();
+            if (value.connection.destroyed) throw new Error('Prepared route closed');
+            if (value.activate) {
+              const remaining = deadline - Date.now() - (relay ? relayReserveMs : 0);
+              const activation = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(2500, remaining)))]);
+              activation.throwIfAborted();
+              committing = true;
+              await value.activate(activation);
+              if (value.connection.destroyed) throw new Error('Activated route closed');
+            }
+            winner = value;
+            break;
+          } catch (failure) {
+            lastError = failure;
+            if (value) {
+              dispose(value);
+              readyRoutes.delete(value);
+              fallbackReason = 'direct_activation_failed';
+              networkDebug('route_activation_failed', { route });
+              // After sending COMMIT, a disconnect or timeout leaves the host's
+              // attachment state unknown. Explicit rejection is safe to retry.
+              if (committing && !['p2p_host_unavailable', 'direct_host_unavailable'].includes(failure?.code)) {
+                throw Object.assign(new Error('Route commit outcome unknown'), { code: 'p2p_commit_outcome_unknown' });
+              }
+            }
+            if (route === 'direct' && useP2P && !parallel && !signal.aborted) startIce(0);
+          }
+        }
+      } finally {
+        // Late native peers are closed by withinSignal; already-resolved losing
+        // streams are also closed, before a single game byte is forwarded.
+        racers.abort();
+        for (const result of readyRoutes) {
+          if (result === winner) continue;
+          dispose(result);
+          networkDebug('route_discarded', { route: result.route });
+        }
+        readyRoutes.clear();
+      }
+      if (!winner && relay && !signal.aborted && !client.destroyed) {
+        try { winner = await attempt(relay); } catch (error) { lastError = error; }
+      }
+      if (winner) {
+        if (signal.aborted || client.destroyed || winner.connection.destroyed) {
+          dispose(winner);
+          throw signal.reason || new Error('Connection cancelled');
+        }
+        upstream = winner.connection;
+        peer = winner.peer;
+        networkDebug('route_selected', { route: winner.route, elapsed_ms: Date.now() - started });
+        if (winner.route === 'direct' && useP2P) networkDebug('ice_test_skipped', { reason: iceStarted ? 'tcp_won_race' : 'tcp_ready_before_ice' });
+        if (iceOnly && winner.route === 'direct_p2p') networkDebug('ice_test_ready', { elapsed_ms: Date.now() - started });
+        console.log(`Connected to ${owner} via ${winner.route} route`);
+      }
+      if (!upstream) {
+        if (iceOnly) networkDebug('ice_test_failed', { reason: networkFailureCode(lastError), elapsed_ms: Date.now() - started });
+        throw lastError || new Error('No connection candidates');
+      }
       clearTimeout(timer);
       bridge = bridgeDuplex(client, upstream, { drainTimeoutMs, onClose: () => {
         connections.delete(cancel);
         peer?.close();
       } });
     } catch (error) {
-      console.error('Join failed:', error.message);
+      console.error('Join failed:', networkFailureCode(error, 'join_failed'));
       cancel(error);
     }
   });

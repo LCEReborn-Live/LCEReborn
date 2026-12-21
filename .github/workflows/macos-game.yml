@@ -27,9 +27,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
       - uses: ./.github/actions/game-assets
       - name: Install pinned launcher Qt
         run: python tools/build/qt.py
@@ -38,13 +35,14 @@ jobs:
           python tools/build/deps.py build/deps
           python tools/build/layout.py build/deps build/third_party
       - name: Configure full game and launcher
-        run: cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON
       - name: Compile full game and launcher
         run: cmake --build build/macos --parallel 3
-      - name: Prepare bundled Live runtime
+      - name: Check native Live session
         run: |
-          python tools/build/node_runtime.py --version "$(node --version)" --platform ${{ matrix.target }} --output build/macos/live-runtime
-          python tools/build/prepare_p2p.py --platform ${{ matrix.target }} --output build/macos/live-p2p --node build/macos/live-runtime/node
+          build/macos/launcher/LCERebornNativeLiveTest
+          build/macos/LCERebornLiveJoinUrlTest
+          python -m unittest discover -s tools/tests -p test_macos_native_package.py
       - name: Package application
         run: python tools/package_macos.py --output build/LCEReborn-Live-macOS-Portable-${{ matrix.arch }}-test.zip
       - name: Validate relocated application

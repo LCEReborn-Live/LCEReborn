@@ -20,6 +20,7 @@
 #include "game/ui/fuiRenderNode.hpp"
 #include "platform/CProfile.hpp"
 
+
 extern ConsoleUIController gConsoleUIController;
 
 UIScene_SettingsListMenu::UIScene_SettingsListMenu(int sceneType, void* data, UILayer* layer)

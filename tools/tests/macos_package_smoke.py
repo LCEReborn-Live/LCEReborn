@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check ZIP extraction, signing and relocated native launcher/P2P startup."""
+"""Check ZIP extraction, signing and relocated native launcher dependencies."""
 import os
 from pathlib import Path
 import stat
@@ -25,9 +25,15 @@ def main():
                        if not key.startswith(("QT_", "DYLD_"))}
         environment["HOME"] = str(root / "home")
         Path(environment["HOME"]).mkdir()
-        subprocess.run([str(binaries / "live" / "node"), "--input-type=module", "-e",
-                        "const m = await import('node-datachannel'); (m.default || m).cleanup();"],
-                       cwd=binaries / "live", env=environment, check=True)
+        assert not (binaries / "live").exists(), "Legacy Node Live runtime must not ship"
+        libraries = list(app.rglob("libdatachannel*.dylib"))
+        assert libraries, "Native Live transport is missing"
+        # Load every native dependency after relocation, without build-host search paths.
+        subprocess.run([sys.executable, "-c",
+                        "import ctypes,sys; [ctypes.CDLL(p) for p in sys.argv[1:]]",
+                        *map(str, libraries)], cwd=root, env=environment, check=True)
+        dependencies = subprocess.check_output(["otool", "-L", str(binaries / "LCEReborn")], text=True)
+        assert "libdatachannel" in dependencies, "Game must link native Live transport"
         with (root / "launcher.log").open("w+") as log:
             process = subprocess.Popen([str(binaries / "LCERebornLauncher")], cwd=root,
                                        env=environment, stdout=log, stderr=log)
@@ -36,7 +42,7 @@ def main():
                 log.seek(0)
                 raise RuntimeError(f"Launcher exited early ({code}): {log.read()}")
             except subprocess.TimeoutExpired:
-                print("Relocated launcher remained running for 15 seconds; P2P module loaded.")
+                print("Relocated launcher remained running for 15 seconds; native Live library loaded without Node.")
             finally:
                 if process.poll() is None:
                     process.terminate()

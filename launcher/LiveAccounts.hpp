@@ -26,7 +26,11 @@ public:
     void Expire(const QString& id);
     void Remove(const QString& id);
     static QString PlayerUuid(const QString& userId);
-    static quint32 CosmeticSkinId(qint64 userId);
+    static quint32 CosmeticSkinId(qint64 userId)
+    {
+        const quint32 id = static_cast<quint32>((static_cast<quint64>(userId) * 2654435761ULL) & 0x7fffffffULL);
+        return 0x80000000u | (id == 0 ? 1u : id);
+    }
 signals:
     void Changed();
 private:

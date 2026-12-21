@@ -2605,6 +2605,16 @@ void ShaderPipeline::InvalidateBindCaches()
     InvalidateDrawBufferCache();
 }
 
+// After every composite pass all 8 attachments are detached. The attachment cache has to follow that,
+// otherwise a later pass writing the same texture to the same slot would skip the attach and draw into nothing.
+void ShaderPipeline::EndCompositePass()
+{
+    for (int attachment = 0; attachment < 8; ++attachment)
+        Gl::FramebufferTexture2D(Gl::FRAMEBUFFER, Gl::COLOR_ATTACHMENT0 + attachment, Gl::TEXTURE_2D, 0, 0);
+    for (GLuint& attached : mCompositeAttached)
+        attached = 0;
+}
+
 void ShaderPipeline::AttachCompositeTexture(int slot, GLuint texture)
 {
     if (mExpCompositeCache && mCompositeAttachedValid && mCompositeAttached[slot] == texture)
@@ -3552,8 +3562,7 @@ void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainF
             if (pass.cache.passFlip[buffer])
                 target.current = 1 - target.current;
         }
-        for (int attachment = 0; attachment < 8; ++attachment)
-            Gl::FramebufferTexture2D(Gl::FRAMEBUFFER, Gl::COLOR_ATTACHMENT0 + attachment, Gl::TEXTURE_2D, 0, 0);
+        EndCompositePass();
         ++mBindingsStamp;
     }
     Gl::BindFramebuffer(Gl::FRAMEBUFFER, 0);

@@ -51,7 +51,13 @@ void LCE_GL_APIENTRY FakeUniform1i(GLint, GLint) { ++uniformCalls; }
 void LCE_GL_APIENTRY FakeUniform1f(GLint, GLfloat) { ++uniformCalls; }
 void LCE_GL_APIENTRY FakeUniform3f(GLint, GLfloat, GLfloat, GLfloat) { ++uniformCalls; }
 void LCE_GL_APIENTRY FakeUniformMat4(GLint, GLsizei, GLboolean, const GLfloat*) { ++uniformCalls; }
-void LCE_GL_APIENTRY FakeFbTex(GLenum, GLenum, GLenum, GLuint, GLint) { ++fbTextureCalls; }
+GLuint fboModel[8] = {};
+void LCE_GL_APIENTRY FakeFbTex(GLenum, GLenum attachment, GLenum, GLuint texture, GLint)
+{
+    ++fbTextureCalls;
+    if (attachment >= Gl::COLOR_ATTACHMENT0 && attachment < Gl::COLOR_ATTACHMENT0 + 8)
+        fboModel[attachment - Gl::COLOR_ATTACHMENT0] = texture;  // what the real framebuffer would now hold
+}
 void LCE_GL_APIENTRY FakeActiveTexture(GLenum) { ++activeTextures; }
 void LCE_GL_APIENTRY FakeBindTexture(GLenum, GLuint) { ++bindTextures; }
 void LCE_GL_APIENTRY FakeMemBarrier(GLbitfield) {}
@@ -375,6 +381,51 @@ int main()
         CHECK(fbTextureCalls == 2);                      // experiment off = always attach
     }
 
+    // ---- composite attachment cache must match the real framebuffer even though every pass ends by
+    //      detaching all attachments (randomised model test)
+    {
+        unsigned int seed = 99;
+        auto next = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+        pipeline.mExpCompositeCache = true;
+        pipeline.InvalidateBindCaches();
+        for (GLuint& slot : fboModel)
+            slot = 0;
+        for (int step = 0; step < 20000; ++step)
+        {
+            if (next() % 50 == 0)
+            {
+                for (GLuint& slot : fboModel)
+                    slot = 0;                       // targets destroyed: GL detaches deleted textures
+                pipeline.InvalidateBindCaches();
+            }
+            int count = 1 + static_cast<int>(next() % 8);
+            GLuint wanted[8] = {};
+            for (int slot = 0; slot < count; ++slot)
+                wanted[slot] = 1 + next() % 3;      // tiny texture pool: the same texture often repeats
+            for (int slot = 0; slot < count; ++slot)
+                pipeline.AttachCompositeTexture(slot, wanted[slot]);
+            for (int slot = count; slot < 8; ++slot)
+                pipeline.AttachCompositeTexture(slot, 0);
+            pipeline.mCompositeAttachedValid = true;
+            for (int slot = 0; slot < 8; ++slot)
+                CHECK(fboModel[slot] == wanted[slot]);  // the pass renders into the right textures
+            pipeline.EndCompositePass();
+            for (int slot = 0; slot < 8; ++slot)
+                CHECK(fboModel[slot] == 0);             // and the framebuffer really is empty afterwards
+        }
+        // the previously broken case, spelled out: same texture, same slot, consecutive passes
+        pipeline.InvalidateBindCaches();
+        for (int pass = 0; pass < 4; ++pass)
+        {
+            pipeline.AttachCompositeTexture(0, 5);
+            for (int slot = 1; slot < 8; ++slot)
+                pipeline.AttachCompositeTexture(slot, 0);
+            pipeline.mCompositeAttachedValid = true;
+            CHECK(fboModel[0] == 5);
+            pipeline.EndCompositePass();
+        }
+    }
+
     // ---- profiler level parsing
     CHECK(ShaderProfiler::ParseLevel(nullptr) == 0);
     CHECK(ShaderProfiler::ParseLevel("") == 0);
@@ -406,10 +457,27 @@ int main()
         profiler.EndFrame();
         ++framesSubmitted;
     }
-    CHECK(activeQuery == 0);
-    CHECK(queriesGenerated <= 4 * 5 + 5);   // queries are recycled, not leaked
-    CHECK(sLogCalls >= 1 && sLogCalls <= 3);  // ~one report per 120 frames
+    {
+        // the time between EndWorld and the next BeginWorld is measured as its own "ui+present" stage
+        bool foundTail = false;
+        for (const auto& total : profiler.mTotals)
+            foundTail = foundTail || total.name == "ui+present";
+        CHECK(foundTail);
+
+        // a gap of hundreds of ms (menu / loading screen) must not enter the averages
+        profiler.BeginFrame();
+        profiler.Mark("setup");
+        profiler.EndFrame();
+        profiler.mFrames[profiler.mCurrent].segments.back().cpuStart -= 1000.0;
+        int accumulated = profiler.mFramesAccumulated;
+        profiler.BeginFrame();
+        CHECK(profiler.mFramesAccumulated == accumulated);
+        CHECK(profiler.mInFrame);
+    }
     profiler.Release();
+    CHECK(activeQuery == 0);
+    CHECK(queriesGenerated <= 4 * 6 + 6);   // queries are recycled, not leaked
+    CHECK(sLogCalls >= 1 && sLogCalls <= 3);  // ~one report per 120 frames
     CHECK(liveQueries.empty());
 
     std::printf("Shader experiment + profiler tests passed (%d queries generated, %d reports)\n", queriesGenerated,

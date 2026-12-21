@@ -45,6 +45,21 @@ All three caches are cleared at the start and end of every frame and whenever ta
 custom images are destroyed or recreated, because GL may reuse deleted texture names. The log line
 `experiments (cpu caches): ...` shows which are on.
 
+## Opaque chunk ordering (on by default; `LCE_CHUNK_SORT=0` turns it off)
+
+The main pass used to draw opaque terrain in grid order, so far chunks were often shaded before the nearer
+chunks that hide them. Opaque chunks are now drawn near-to-far in 24-block distance bands (stable counting
+sort, `ChunkOrder.hpp`), so the depth test can reject hidden fragments before the pack's shaders run. It is
+banded rather than fully sorted to keep chunks of one arena together and the CPU cost negligible. Only layer 0
+(opaque) is reordered; translucent layers and the shadow pass are unchanged.
+
+## Composite attachment cache fix
+
+The composite framebuffer cache (`compositecache`) did not account for the 8-attachment detach that follows
+every pass. Two consecutive passes writing the same texture to the same slot (`flip.<pass>.colortexN=false`)
+could skip the attach and render into nothing. `EndCompositePass()` now keeps the cache an exact copy of the
+framebuffer; `shader_experiments_test.cpp` checks it against a model of the real framebuffer.
+
 ## Profiler levels
 
 `LCE_SHADER_PROFILE=1` logs the stages below. `LCE_SHADER_PROFILE=2` additionally times every shader pass
@@ -56,7 +71,10 @@ most CPU or GPU. Level 2 writes much longer lines.
 The segments are timed between marks, so the names describe where a mark sits: `shadow` is the shadow-map
 pass; `shadow-mips` the shadow mipmap generation; `shadowcomp+prepare` the pack's shadowcomp and prepare
 passes; `main-opaque` the main opaque pass (terrain, entities) up to the translucent stage;
-`composite+final` every composite pass and the final pass; `endworld-tail` the cleanup after the last pass.
+`composite+final` every composite pass and the final pass; `endworld-tail` the cleanup after the last pass; `ui+present` everything from the end of the world render
+until the next world render starts (HUD, swap, waiting for the GPU). Gaps over 200 ms (menus, loading) are
+dropped. A CPU time that is much larger than the GPU time in one stage (typically `pass final` or
+`ui+present`) means the CPU is waiting for the GPU there, i.e. the frame is GPU-bound.
 `opaque` is normally ~0.
 
 ## Chunk arenas (on by default; `LCE_CHUNK_ARENA=0` turns them off)

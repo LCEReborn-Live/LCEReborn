@@ -64,7 +64,12 @@ void ShaderProfiler::BeginFrame()
         return;
     }
     if (mInFrame)
-        EndFrame();  // a previous frame never closed; keep the ring consistent
+    {
+        // The previous frame's last segment ("ui+present") is still open; it ends here. A long gap means the
+        // world was not being rendered (menu, loading screen), which must not pollute the averages.
+        const std::vector<Segment>& segments = mFrames[mCurrent].segments;
+        FinishFrame(mSegmentOpen && !segments.empty() && NowMs() - segments.back().cpuStart < 200.0);
+    }
     mCurrent = (mCurrent + 1) % 4;
     Frame& frame = mFrames[mCurrent];
     if (frame.pending)
@@ -98,14 +103,29 @@ void ShaderProfiler::Mark(const char* stage)
     mSegmentOpen = true;
 }
 
+void ShaderProfiler::FinishFrame(bool keep)
+{
+    CloseSegment();
+    mInFrame = false;
+    Frame& frame = mFrames[mCurrent];
+    if (keep)
+    {
+        frame.pending = true;
+        Collect();
+    }
+    else
+    {
+        Retire(frame, false);
+    }
+}
+
 void ShaderProfiler::EndFrame()
 {
     if (!mEnabled || !mInFrame)
         return;
-    CloseSegment();
-    mInFrame = false;
-    mFrames[mCurrent].pending = true;
-    Collect();
+    // Do not close the frame yet: everything until the next BeginFrame (HUD, swap, waiting for the GPU) is
+    // timed as "ui+present".
+    Mark("ui+present");
 }
 
 void ShaderProfiler::Accumulate(const std::string& name, double gpuMs, double cpuMs)
@@ -193,6 +213,7 @@ void ShaderProfiler::Release()
         return;
     if (mSegmentOpen)
         CloseSegment();
+    mInFrame = false;
     for (Frame& frame : mFrames)
     {
         for (Segment& segment : frame.segments)

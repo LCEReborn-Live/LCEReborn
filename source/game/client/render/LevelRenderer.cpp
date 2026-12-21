@@ -5,6 +5,7 @@
 #include "game/client/audio/SoundEngine.hpp"
 #include "game/minigame/MiniGameDef.hpp"
 #include "game/client/render/Particle.hpp"
+#include "game/client/render/ChunkOrder.hpp"
 #include "game/client/render/LevelRenderer.hpp"
 #include "game/world/block/SignBlock.hpp"
 #include "game/core/VideoSettings.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "game/client/render/BlockEntityRenderDispatcher.hpp"
@@ -1608,6 +1610,19 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
         unsigned int chunkCount = mClipChunks[userIndex].length;
         visibleChunks.reserve(chunkCount);
 
+        // Opaque terrain is drawn near-to-far (in coarse distance bands) so the depth test can reject hidden
+        // fragments before the pack's expensive shaders run. LCE_CHUNK_SORT=0 restores grid order.
+        static const bool sortOpaque = []() {
+            const char* env = getenv("LCE_CHUNK_SORT");
+            return !(env != NULL && env[0] == '0' && env[1] == '\0');
+        }();
+        const bool sortThisLayer = sortOpaque && layer == 0;
+        std::vector<unsigned char> distanceBands;
+        if (sortThisLayer)
+        {
+            distanceBands.reserve(chunkCount);
+        }
+
         for (unsigned int index = 0; index < chunkCount; ++index, ++chunk)
         {
             if (chunk->mVisible && chunk->mGlobalIndex != -1 && (mask & mGlobalChunkFlags[chunk->mGlobalIndex]) != mask
@@ -1616,8 +1631,21 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
                 int globalIndex = chunk->mGlobalIndex;
                 int bucket = getBucketMask(camX, camY, camZ, chunk);
                 visibleChunks.push_back(globalIndex | bucket << 24);
+                if (sortThisLayer)
+                {
+                    double dx = (chunk->mMinX + chunk->mMaxX) * 0.5 - camX;
+                    double dy = (chunk->mMinY + chunk->mMaxY) * 0.5 - camY;
+                    double dz = (chunk->mMinZ + chunk->mMaxZ) * 0.5 - camZ;
+                    distanceBands.push_back(
+                        (unsigned char)ChunkDistanceBand(dx * dx + dy * dy + dz * dz, 24.0, 16));
+                }
                 ++visibleCount;
             }
+        }
+
+        if (sortThisLayer)
+        {
+            StableSortByBand(visibleChunks, distanceBands, 16);
         }
 
         unsigned int visibleSize = visibleChunks.size();

@@ -282,6 +282,7 @@ private:
     void InvalidateDrawBufferCache();
     void InvalidateBindCaches();
     void AttachCompositeTexture(int slot, GLuint texture);
+    void EndCompositePass();
     // Experimental (tree B): which depth / shadow textures any linked program actually samples.
     enum SampledTexture
     {

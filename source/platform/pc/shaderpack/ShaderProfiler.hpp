@@ -45,6 +45,7 @@ private:
 
     ShaderProfiler();
     void CloseSegment();
+    void FinishFrame(bool keep);
     void Collect();
     void Retire(Frame& frame, bool read);
     GLuint AcquireQuery();

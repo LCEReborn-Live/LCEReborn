@@ -162,6 +162,14 @@ LCEReborn основан на восстановленном коде Minecraft:
 
 ## Contributors
 
-| [<img src="https://github.com/kkerneldev.png?size=160" width="80" height="80" alt="kkerneldev" /><br />@kkerneldev](https://github.com/kkerneldev) | [<img src="https://github.com/Snotchy-archbtw.png?size=160" width="80" height="80" alt="Snotchy-archbtw" /><br />@Snotchy-archbtw](https://github.com/Snotchy-archbtw) |
-| :---: | :---: |
+<p align="center">
+  <a href="https://github.com/kkerneldev"><img src="docs/assets/contributors/kkerneldev.png" width="96" height="96" alt="@kkerneldev" /></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/Snotchy-archbtw"><img src="docs/assets/contributors/Snotchy-archbtw.png" width="96" height="96" alt="@Snotchy-archbtw" /></a>
+</p>
+<p align="center">
+  <a href="https://github.com/kkerneldev">@kkerneldev</a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/Snotchy-archbtw">@Snotchy-archbtw</a>
+</p>
 

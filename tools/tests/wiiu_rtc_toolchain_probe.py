@@ -23,9 +23,10 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     build = cafe.Build(Path(os.environ['REDHILLS']), Path('/work/deps/wut'),
                        Path('/work/runtime16'), cafe.ThirdParty.from_directory(Path('/work/third_party')))
-    flags = [flag for flag in build.game_flags if flag != '-std=gnu++14']
-    flags += ['-std=gnu++17', '-I' + str(args.datachannel / 'include'),
-              '-DRTC_ENABLE_MEDIA=0', '-DRTC_ENABLE_WEBSOCKET=0']
+    game_flags = build.game_flags + ['-I/work/out/generated',
+                 '-I' + str(args.datachannel / 'include'),
+                 '-DRTC_ENABLE_MEDIA=0', '-DRTC_ENABLE_WEBSOCKET=0']
+    flags = [flag for flag in game_flags if flag != '-std=gnu++14'] + ['-std=gnu++17']
     cases = {
         'rtc_headers': '#include <rtc/rtc.hpp>\nvoid probe() { rtc::Configuration config; }\n',
         'threads': '#include <thread>\n#include <mutex>\n#include <condition_variable>\n'
@@ -35,22 +36,26 @@ def main():
                       'catch (const std::exception&) {} }\n',
     }
     results = {}
-    def compile_case(name, source, compile_flags):
+    def compile_case(name, source, compile_flags, expected_failure=False):
         obj = args.output / (name + '.o')
         command = [str(build.clang), *compile_flags, '-c', str(source), '-o', str(obj)]
         result = subprocess.run(command, capture_output=True, text=True, errors='replace')
         (args.output / (name + '.log')).write_text(result.stdout + result.stderr)
-        record = {'compiled': result.returncode == 0, 'command': command}
+        record = {'compiled': result.returncode == 0, 'command': command,
+                  'expected_failure': expected_failure}
         if result.returncode == 0:
             symbols = subprocess.run([str(build.nm), '--undefined-only', str(obj)],
-                                     capture_output=True, text=True, check=True)
+                                     capture_output=True, text=True)
             (args.output / (name + '-undefined.txt')).write_text(symbols.stdout)
+            (args.output / (name + '-nm.log')).write_text(symbols.stderr)
+            record['symbols_collected'] = symbols.returncode == 0
         results[name] = record
+        (args.output / 'results.json').write_text(json.dumps(results, indent=2))
 
     for name, text in cases.items():
         source = args.output / (name + '.cpp')
         source.write_text(text)
-        compile_case(name, source, flags)
+        compile_case(name, source, flags, expected_failure=name == 'exceptions')
     # Distinguish a disabled compiler option from unavailable target exception ABI.
     compile_case('exceptions-enabled', args.output / 'exceptions.cpp',
                  [flag for flag in flags if flag != '-fno-exceptions'] + ['-fexceptions'])
@@ -66,7 +71,7 @@ def main():
                  'platform/wiiu/WiiUP2pHost.cpp', 'platform/wiiu/WiiUP2pStream.cpp',
                  'platform/wiiu/WiiUP2pBridge.cpp', 'platform/wiiu/WiiUP2pJoin.cpp',
                  'platform/wiiu/WiiUP2pHosting.cpp'):
-        compile_case(Path(unit).stem, ROOT / 'source' / unit, flags)
+        compile_case(Path(unit).stem, ROOT / 'source' / unit, game_flags)
     # Runtime inventory separates headers that compile from implementations that link.
     for name, archive in (
         ('cafe-libstdcxx', Path('/work/out/libstdc++/libstdc++.a')),
@@ -82,7 +87,8 @@ def main():
     (args.output / 'datachannel-revision.txt').write_text(revision + '\n')
     (args.output / 'results.json').write_text(json.dumps(results, indent=2))
     print(json.dumps(results, indent=2))
-    return 0 if all(item['compiled'] for item in results.values()) else 1
+    return 0 if all(item['compiled'] != item['expected_failure']
+                    and item.get('symbols_collected', True) for item in results.values()) else 1
 
 
 if __name__ == '__main__':

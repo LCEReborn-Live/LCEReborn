@@ -1004,6 +1004,49 @@ bool TcpSocket::WaitReadable(int timeoutMs) const
 }
 #endif
 
+void TcpSocket::ShutdownWrite()
+{
+    if (!IsOpen()) return;
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    if (m_tls != 0) return;
+#endif
+#if LCE_PLATFORM_WIIU
+    NsnShutdown((NativeSocket)m_handle, 1);
+#elif defined(_WIN32)
+    shutdown((NativeSocket)m_handle, SD_SEND);
+#else
+    shutdown((NativeSocket)m_handle, SHUT_WR);
+#endif
+}
+
+bool TcpSocket::SetNonBlocking()
+{
+    if (!IsOpen()) return false;
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    if (m_tls != 0) return false;
+#endif
+#if LCE_PLATFORM_WIIU
+    return SetBlocking((NativeSocket)m_handle, false);
+#else
+    SetBlocking((NativeSocket)m_handle, false);
+    return true;
+#endif
+}
+
+int TcpSocket::SendSome(const void* data, size_t size)
+{
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+    if (m_tls != 0) return -1;
+#endif
+    if (!IsOpen() || !data) return -1;
+    if (!size) return 0;
+    if (!WaitFor((NativeSocket)m_handle, true, 0)) return 0;
+    const int chunk = size > 16384 ? 16384 : static_cast<int>(size);
+    const int sent = SendNative((NativeSocket)m_handle, data, chunk);
+    if (sent < 0 && LastError() == kWouldBlock) return 0;
+    return sent > 0 ? sent : -1;
+}
+
 int TcpSocket::Receive(void* data, size_t size, int timeoutMs)
 {
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH

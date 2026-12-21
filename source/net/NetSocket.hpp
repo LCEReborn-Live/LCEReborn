@@ -52,6 +52,10 @@ public:
 #endif
     bool Accept(int timeoutMs, TcpSocket& accepted, Address& peer);
     bool SendAll(const void* data, size_t size);
+    // Plain TCP only: positive = bytes sent, zero = would block, negative = error.
+    int SendSome(const void* data, size_t size);
+    bool SetNonBlocking();
+    void ShutdownWrite();
     int Receive(void* data, size_t size, int timeoutMs);
     void Shutdown();
     void Close();

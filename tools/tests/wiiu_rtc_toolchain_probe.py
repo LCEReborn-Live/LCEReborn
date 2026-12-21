@@ -82,7 +82,8 @@ def main():
                                      capture_output=True, text=True, check=True)
             (args.output / (name + '-defined.txt')).write_text(symbols.stdout)
     # Record pinned dependency identity alongside compiler diagnostics.
-    revision = subprocess.run(['git', '-C', str(args.datachannel), 'rev-parse', 'HEAD'],
+    revision = subprocess.run(['git', '-c', 'safe.directory=' + str(args.datachannel.resolve()),
+                              '-C', str(args.datachannel), 'rev-parse', 'HEAD'],
                               capture_output=True, text=True, check=True).stdout.strip()
     (args.output / 'datachannel-revision.txt').write_text(revision + '\n')
     (args.output / 'results.json').write_text(json.dumps(results, indent=2))

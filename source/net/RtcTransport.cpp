@@ -1,26 +1,48 @@
 // Build explicitly with libdatachannel; Cafe source discovery excludes this unit.
 #include "net/RtcTransport.hpp"
+#include "platform/Platform.hpp"
 #include <rtc/rtc.h>
 #include <atomic>
 #include <cstring>
 #include <deque>
 #include <mutex>
+#if LCE_PLATFORM_WIIU
+#include <coreinit/fastmutex.h>
+#endif
 
 namespace lcenet
 {
+namespace
+{
+#if LCE_PLATFORM_WIIU
+class TransportMutex
+{
+public:
+    TransportMutex() { OSFastMutex_Init(&m_mutex, "RTC events"); }
+    void lock() { OSFastMutex_Lock(&m_mutex); }
+    void unlock() { OSFastMutex_Unlock(&m_mutex); }
+    TransportMutex(const TransportMutex&) = delete;
+    TransportMutex& operator=(const TransportMutex&) = delete;
+private:
+    OSFastMutex m_mutex;
+};
+#else
+using TransportMutex = std::mutex;
+#endif
+}
 struct RtcTransport::Impl
 {
     int pc = -1;
     std::atomic<int> dc{-1};
     std::atomic<bool> failed{false};
     bool guest = false;
-    std::mutex mutex;
+    TransportMutex mutex;
     std::deque<Event> events;
     size_t bytes = 0;
 
     void Queue(Event event)
     {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<TransportMutex> lock(mutex);
         const size_t size = event.data.size() + event.extra.size();
         if (events.size() >= 512 || size > 512 * 1024 - bytes) { failed = true; return; }
         bytes += size;
@@ -112,7 +134,7 @@ bool RtcTransport::Pop(Event& event)
 {
     auto& s = *m_impl;
     if (s.failed) { event = {Event::Failed, "", "", false}; return true; }
-    std::lock_guard<std::mutex> lock(s.mutex);
+    std::lock_guard<TransportMutex> lock(s.mutex);
     if (s.events.empty()) return false;
     event = std::move(s.events.front());
     s.events.pop_front();

@@ -20,7 +20,8 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
-    revision = subprocess.check_output(['git', '-C', str(args.source), 'rev-parse', 'HEAD'], text=True).strip()
+    revision = subprocess.check_output(['git', '-c', 'safe.directory=' + str(args.source.resolve()),
+                                        '-C', str(args.source), 'rev-parse', 'HEAD'], text=True).strip()
     if revision != REVISION:
         parser.error('Mbed TLS revision must be ' + REVISION)
     build = cafe.Build(args.redhills.resolve(), args.wut.resolve(), args.runtime16.resolve(),

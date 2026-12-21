@@ -30,7 +30,8 @@ def main():
     if args.jobs < 1:
         parser.error('--jobs must be positive')
     revision = subprocess.check_output(
-        ['git', '-C', str(args.source), 'rev-parse', 'HEAD'], text=True).strip()
+        ['git', '-c', 'safe.directory=' + str(args.source.resolve()),
+         '-C', str(args.source), 'rev-parse', 'HEAD'], text=True).strip()
     if revision != REVISION:
         parser.error('libdatachannel revision must be ' + REVISION)
     for relative in ('deps/libjuice/CMakeLists.txt', 'deps/usrsctp/CMakeLists.txt',

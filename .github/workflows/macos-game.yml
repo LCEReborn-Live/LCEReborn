@@ -37,7 +37,9 @@ jobs:
       - name: Configure full game and launcher
         run: cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_NATIVE_LIVE=ON -DLCE_BUILD_LIVE_JOIN_TESTS=ON
       - name: Compile full game and launcher
-        run: cmake --build build/macos --parallel 3
+        run: |
+          cmake --build build/macos --target lce_game_archive --parallel 3
+          cmake --build build/macos --parallel 3
       - name: Check native Live session
         run: |
           build/macos/launcher/LCERebornNativeLiveTest

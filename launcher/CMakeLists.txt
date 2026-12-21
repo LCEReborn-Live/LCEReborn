@@ -32,7 +32,8 @@ if(WIN32)
 endif()
 if(APPLE)
   # Darwin uses 64-bit off_t with fopen/ftello/fseeko; no *64 aliases exist.
-  target_compile_definitions(lce_game_archive PRIVATE MINIZIP_FOPEN_NO_64)
+  # Pinned zlib 1.2.5 predates MINIZIP_FOPEN_NO_64.
+  target_compile_definitions(lce_game_archive PRIVATE fopen64=fopen ftello64=ftello fseeko64=fseeko)
 endif()
 target_compile_features(lce_game_archive PRIVATE cxx_std_17)
 target_include_directories(lce_game_archive PRIVATE "${minizip}")

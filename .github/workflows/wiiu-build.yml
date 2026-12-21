@@ -109,19 +109,37 @@ jobs:
         run: |
           git clone https://github.com/paullouisageneau/libdatachannel.git "$RUNNER_TEMP/libdatachannel"
           git -C "$RUNNER_TEMP/libdatachannel" checkout --detach 9e6a13abbb6846c003d817d0387b6706466e2b03
-          git -C "$RUNNER_TEMP/libdatachannel" submodule update --init deps/plog
+          git -C "$RUNNER_TEMP/libdatachannel" submodule update --init --recursive deps/plog deps/libjuice deps/usrsctp
+          git clone https://github.com/Mbed-TLS/mbedtls.git "$RUNNER_TEMP/mbedtls"
+          git -C "$RUNNER_TEMP/mbedtls" checkout --detach e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df
+          git -C "$RUNNER_TEMP/mbedtls" submodule update --init --recursive
           mkdir -p build/rtc-probe
           python3 - <<'PY'
           import os
           import sys
           sys.path.insert(0, 'tools')
           import build
-          result = build.docker(build.image_tag(), 'python3',
+          mounts = [(os.environ['RUNNER_TEMP'] + '/libdatachannel', '/rtc-source'),
+                    (os.environ['RUNNER_TEMP'] + '/mbedtls', '/mbedtls-source'),
+                    (os.path.abspath('build/rtc-probe'), '/rtc-output')]
+          failures = []
+          def run(*command):
+              try:
+                  build.docker(build.image_tag(), *command, mounts=mounts)
+              except build.BuildError as error:
+                  print(error, flush=True)
+                  failures.append(str(error))
+          run('python3',
               '/work/repo/tools/tests/wiiu_rtc_toolchain_probe.py',
-              '--datachannel', '/rtc-source', '--output', '/rtc-output',
-              mounts=[(os.environ['RUNNER_TEMP'] + '/libdatachannel', '/rtc-source'),
-                      (os.path.abspath('build/rtc-probe'), '/rtc-output')])
-          sys.exit(result.returncode)
+              '--datachannel', '/rtc-source', '--output', '/rtc-output')
+          common = ['--wut', '/work/deps/wut', '--runtime16', '/work/runtime16',
+                    '--third-party', '/work/third_party']
+          run('sh', '-c', 'python3 /work/repo/tools/rpx/build_mbedtls.py --redhills "$REDHILLS" "$@"',
+              'mbedtls', '--source', '/mbedtls-source', '--out', '/rtc-output/mbedtls', *common)
+          run('sh', '-c', 'python3 /work/repo/tools/rpx/build_rtc.py --redhills "$REDHILLS" "$@"',
+              'rtc', '--source', '/rtc-source', '--out', '/rtc-output/rtc',
+              '--mbedtls', '/rtc-output/mbedtls/install', *common)
+          sys.exit(bool(failures))
           PY
 
       - name: Upload RTC toolchain diagnostics

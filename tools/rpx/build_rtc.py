@@ -51,14 +51,19 @@ def main():
     toolchain = args.out.resolve() / 'cafe-rtc.cmake'
     cxx_flags = [flag for flag in build.game_flags
                  if flag not in ('-std=gnu++14', '-fno-exceptions', '-fno-threadsafe-statics')]
-    cxx_flags += ['-std=gnu++17', '-fexceptions', '-fthreadsafe-statics']
+    mbed_flags = ['-I' + str(args.mbedtls.resolve() / 'include'),
+                  '-DMBEDTLS_USER_CONFIG_FILE="mbedtls_user_config.h"']
+    if not (args.mbedtls / 'include/mbedtls_user_config.h').is_file():
+        parser.error('missing Cafe Mbed TLS user configuration; use build_mbedtls.py')
+    cxx_flags += ['-std=gnu++17', '-fexceptions', '-fthreadsafe-statics'] + mbed_flags
     # Quote each compiler argument; preserve paths containing spaces in CMake's flag string.
     values = {
         'CMAKE_SYSTEM_NAME': 'Generic', 'CMAKE_SYSTEM_PROCESSOR': 'powerpc',
         'CMAKE_C_COMPILER': build.clang, 'CMAKE_CXX_COMPILER': build.clang,
         'CMAKE_AR': build.ar, 'CMAKE_NM': build.nm,
         'CMAKE_TRY_COMPILE_TARGET_TYPE': 'STATIC_LIBRARY',
-        'CMAKE_C_FLAGS_INIT': shlex.join(build.game_c_flags),
+        'CMAKE_RANLIB': cafe.toolchain.llvm_tool('llvm-ranlib', build.clang),
+        'CMAKE_C_FLAGS_INIT': shlex.join(build.game_c_flags + mbed_flags),
         'CMAKE_CXX_FLAGS_INIT': shlex.join(cxx_flags),
         'CMAKE_FIND_ROOT_PATH': args.mbedtls.resolve(),
         'CMAKE_FIND_ROOT_PATH_MODE_PROGRAM': 'NEVER',

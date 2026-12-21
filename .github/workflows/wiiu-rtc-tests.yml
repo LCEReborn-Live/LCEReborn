@@ -12,6 +12,8 @@ on:
       - source/platform/wiiu/WiiUP2pHost.*
       - source/platform/wiiu/WiiUP2pStream.*
       - source/platform/wiiu/WiiUP2pBridge.*
+      - source/platform/wiiu/WiiUMbedTlsEntropy.cpp
+      - tools/tests/wiiu_mbedtls_entropy_test.cpp
       - tools/tests/wiiu_p2p_stream_test.cpp
       - tools/tests/wiiu_rtc_http_test.cpp
       - tools/tests/rtc_*_test.cpp
@@ -25,6 +27,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Check Mbed TLS entropy adapter failure propagation
+        run: |
+          git clone https://github.com/Mbed-TLS/mbedtls.git "$RUNNER_TEMP/mbedtls"
+          git -C "$RUNNER_TEMP/mbedtls" checkout --detach e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df
+          mkdir -p build/rtc-tests
+          clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -DLCE_PLATFORM_WIIU=1 -DLCE_WIIU_NATIVE_RTC=1 -Isource -I"$RUNNER_TEMP/mbedtls/include" tools/tests/wiiu_mbedtls_entropy_test.cpp source/platform/wiiu/WiiUMbedTlsEntropy.cpp -o build/rtc-tests/entropy
+          build/rtc-tests/entropy
       - name: Check flow control and byte preservation with sanitizers
         run: |
           mkdir -p build/rtc-tests

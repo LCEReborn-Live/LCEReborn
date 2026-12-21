@@ -67,7 +67,7 @@ CRT0 = HERE / 'cafe_crt0.ppc'
 PACKAGE = ROOT / 'work/cemu-updates/Minecraft Wii U Edition Recon [Update] [0005000e101d9d00]/code'
 GCC_VERSION = '16.1.0'
 # Units that exist only to hook wut's crt for a devkitPPC build; the Cafe crt replaces them.
-GCC_ONLY_UNITS = {'platform/wiiu/BootInit.cpp', 'net/RtcTransport.cpp'}
+GCC_ONLY_UNITS = {'platform/wiiu/BootInit.cpp', 'net/RtcTransport.cpp', 'platform/wiiu/WiiUP2pStream.cpp'}
 # Units the original compiled as C; dlmalloc's malloc family has C names.
 C_UNITS = {'vendor/dlmalloc.cpp'}
 EDG_RUNTIME = re.compile(r'^cafe/libsedg/')

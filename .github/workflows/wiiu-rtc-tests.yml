@@ -10,6 +10,8 @@ on:
       - source/platform/wiiu/WiiURtcHttp.*
       - source/platform/wiiu/WiiUP2pSession.*
       - source/platform/wiiu/WiiUP2pHost.*
+      - source/platform/wiiu/WiiUP2pStream.*
+      - tools/tests/wiiu_p2p_stream_test.cpp
       - tools/tests/wiiu_rtc_http_test.cpp
       - tools/tests/rtc_*_test.cpp
       - .github/workflows/wiiu-rtc-tests.yml
@@ -44,3 +46,5 @@ jobs:
         run: |
           clang++ -std=c++14 -Wall -Wextra -Werror -pthread -DRTC_ENABLE_MEDIA=0 -DRTC_ENABLE_WEBSOCKET=0 -Isource -I"$RUNNER_TEMP/rtc/include" tools/tests/rtc_transport_test.cpp source/net/RtcTransport.cpp -L"$RUNNER_TEMP/rtc-build" -Wl,-rpath,"$RUNNER_TEMP/rtc-build" -ldatachannel -o build/rtc-tests/transport
           timeout 30 build/rtc-tests/transport
+          clang++ -std=c++14 -Wall -Wextra -Werror -pthread -DRTC_ENABLE_MEDIA=0 -DRTC_ENABLE_WEBSOCKET=0 -Isource -I"$RUNNER_TEMP/rtc/include" tools/tests/wiiu_p2p_stream_test.cpp source/net/RtcTransport.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp source/platform/wiiu/WiiURtcHttp.cpp source/platform/wiiu/WiiUP2pSession.cpp source/platform/wiiu/WiiUP2pStream.cpp -L"$RUNNER_TEMP/rtc-build" -Wl,-rpath,"$RUNNER_TEMP/rtc-build" -ldatachannel -o build/rtc-tests/stream-integration
+          timeout 35 build/rtc-tests/stream-integration

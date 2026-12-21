@@ -179,5 +179,9 @@ LCEReborn основан на восстановленном коде Minecraft:
       <img src="docs/assets/contributors/Snotchy-archbtw-light.png" width="220" height="200" alt="@Snotchy-archbtw — Contributor" />
     </picture>
   </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/hedwig-dark.png" />
+    <img src="docs/assets/contributors/hedwig-light.png" width="220" height="200" alt="hedwig — Logo designer; LCEReborn Live launcher logo" />
+  </picture>
 </p>
 

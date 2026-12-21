@@ -16,6 +16,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 NOTICE_SOURCE = ROOT / "tools" / "package" / "p2p"
 TARGETS = {
+    "darwin-x64": {"os": "darwin", "cpu": "x64", "package": "@node-datachannel/darwin-x64"},
+    "darwin-arm64": {"os": "darwin", "cpu": "arm64", "package": "@node-datachannel/darwin-arm64"},
     "win-x64": {"os": "win32", "cpu": "x64", "package": "@node-datachannel/win32-x64-msvc"},
     "linux-x64": {"os": "linux", "cpu": "x64", "libc": "glibc", "package": "@node-datachannel/linux-x64-gnu"},
     "linux-arm64": {"os": "linux", "cpu": "arm64", "libc": "glibc", "package": "@node-datachannel/linux-arm64-gnu"},
@@ -39,6 +41,11 @@ def sha256(path):
 
 def native_target():
     machine = platform.machine().lower()
+    if sys.platform == "darwin":
+        if machine in ("amd64", "x86_64"):
+            return "darwin-x64"
+        if machine in ("arm64", "aarch64"):
+            return "darwin-arm64"
     if sys.platform == "win32" and machine in ("amd64", "x86_64"):
         return "win-x64"
     if sys.platform.startswith("linux"):
@@ -56,6 +63,10 @@ def check_binary(path, target):
         if target.startswith("linux-"):
             expected = 183 if target == "linux-arm64" else 62
             if len(head) < 20 or head[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", head, 18)[0] != expected:
+                raise P2PRuntimeError("Native addon does not match " + target)
+        elif target.startswith("darwin-"):
+            expected = 0x0100000C if target == "darwin-arm64" else 0x01000007
+            if len(head) < 32 or head[:4] != b"\xcf\xfa\xed\xfe" or struct.unpack_from("<I", head, 4)[0] != expected:
                 raise P2PRuntimeError("Native addon does not match " + target)
         else:
             if len(head) < 64 or head[:2] != b"MZ":
@@ -104,7 +115,7 @@ def selected_files(prepared, target):
                 raise P2PRuntimeError("Symlinks are not allowed in the prepared runtime")
             if not path.is_file():
                 continue
-            if path.suffix.lower() in (".js", ".cjs", ".mjs", ".json", ".node", ".dll", ".so") or LICENSE_NAME.match(path.name):
+            if path.suffix.lower() in (".js", ".cjs", ".mjs", ".json", ".node", ".dll", ".so", ".dylib") or LICENSE_NAME.match(path.name):
                 files.append(path)
         if metadata["name"] != TARGETS[target]["package"] and not any(LICENSE_NAME.match(path.name) for path in package.iterdir() if path.is_file()):
             raise P2PRuntimeError("Package license is missing: " + metadata["name"])

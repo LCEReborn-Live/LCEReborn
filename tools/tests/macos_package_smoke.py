@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Check ZIP extraction, signing and relocated native launcher/P2P startup."""
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="LCE relocated package ") as temporary:
+        root = Path(temporary)
+        with zipfile.ZipFile(sys.argv[1]) as archive:
+            for entry in archive.infolist():
+                mode = entry.external_attr >> 16
+                assert not stat.S_ISLNK(mode), entry.filename
+                path = Path(archive.extract(entry, root))
+                path.chmod(0o755 if mode & 0o111 else 0o644)
+        app = root / "LCEReborn.app"
+        binaries = app / "Contents" / "MacOS"
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith(("QT_", "DYLD_"))}
+        environment["HOME"] = str(root / "home")
+        Path(environment["HOME"]).mkdir()
+        subprocess.run([str(binaries / "live" / "node"), "--input-type=module", "-e",
+                        "const m = await import('node-datachannel'); (m.default || m).cleanup();"],
+                       cwd=binaries / "live", env=environment, check=True)
+        with (root / "launcher.log").open("w+") as log:
+            process = subprocess.Popen([str(binaries / "LCERebornLauncher")], cwd=root,
+                                       env=environment, stdout=log, stderr=log)
+            try:
+                code = process.wait(timeout=15)
+                log.seek(0)
+                raise RuntimeError(f"Launcher exited early ({code}): {log.read()}")
+            except subprocess.TimeoutExpired:
+                print("Relocated launcher remained running for 15 seconds; P2P module loaded.")
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+
+
+if __name__ == "__main__":
+    main()

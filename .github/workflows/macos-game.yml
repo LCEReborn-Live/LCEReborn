@@ -1,6 +1,8 @@
 name: macOS game and launcher
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/macos-packaging]
 permissions:
   contents: read
 jobs:
@@ -8,16 +10,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        include:
+          - os: macos-15-intel
+            target: darwin-x64
+            arch: x64
+          - os: macos-15
+            target: darwin-arm64
+            arch: ARM64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/game-assets
       - name: Install pinned launcher Qt
         run: python tools/build/qt.py
       - name: Prepare dependencies
@@ -28,3 +41,16 @@ jobs:
         run: cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release
       - name: Compile full game and launcher
         run: cmake --build build/macos --parallel 3
+      - name: Prepare bundled Live runtime
+        run: |
+          python tools/build/node_runtime.py --version "$(node --version)" --platform ${{ matrix.target }} --output build/macos/live-runtime
+          python tools/build/prepare_p2p.py --platform ${{ matrix.target }} --output build/macos/live-p2p --node build/macos/live-runtime/node
+      - name: Package application
+        run: python tools/package_macos.py --output build/LCEReborn-Live-macOS-Portable-${{ matrix.arch }}-test.zip
+      - name: Validate relocated application
+        run: python tools/tests/macos_package_smoke.py build/LCEReborn-Live-macOS-Portable-${{ matrix.arch }}-test.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macOS-${{ matrix.arch }}
+          path: build/LCEReborn-Live-macOS-Portable-*.zip
+          if-no-files-found: error

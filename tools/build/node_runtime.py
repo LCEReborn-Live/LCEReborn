@@ -20,7 +20,7 @@ def download(url, destination):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", required=True, help="Node version, for example v22.16.0")
-    parser.add_argument("--platform", choices=("win-x64", "linux-x64", "linux-arm64"), required=True)
+    parser.add_argument("--platform", choices=("win-x64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"), required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     version = args.version.strip()
@@ -65,7 +65,7 @@ def main():
                 members = {member.name: member for member in package.getmembers() if member.isfile()}
                 node_member, license_member = members.get(prefix + "bin/node"), members.get(prefix + "LICENSE")
                 if not node_member or not license_member:
-                    raise RuntimeError("Node.js Linux archive is missing its executable or license")
+                    raise RuntimeError("Node.js archive is missing its executable or license")
                 node_file, license_file = package.extractfile(node_member), package.extractfile(license_member)
                 payload = (("node", node_file.read()), ("Node-LICENSE.txt", license_file.read()))
 
@@ -75,7 +75,7 @@ def main():
             with open(target + ".tmp", "wb") as handle:
                 handle.write(content)
             os.replace(target + ".tmp", target)
-        if args.platform.startswith("linux-"):
+        if args.platform != "win-x64":
             os.chmod(os.path.join(args.output, "node"), 0o755)
     return 0
 

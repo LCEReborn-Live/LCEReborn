@@ -109,6 +109,7 @@ jobs:
         run: |
           git clone https://github.com/paullouisageneau/libdatachannel.git "$RUNNER_TEMP/libdatachannel"
           git -C "$RUNNER_TEMP/libdatachannel" checkout --detach 9e6a13abbb6846c003d817d0387b6706466e2b03
+          git -C "$RUNNER_TEMP/libdatachannel" submodule update --init deps/plog
           mkdir -p build/rtc-probe
           python3 - <<'PY'
           import os

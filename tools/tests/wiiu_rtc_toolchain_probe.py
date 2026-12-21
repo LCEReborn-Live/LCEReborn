@@ -35,13 +35,51 @@ def main():
                       'catch (const std::exception&) {} }\n',
     }
     results = {}
+    def compile_case(name, source, compile_flags):
+        obj = args.output / (name + '.o')
+        command = [str(build.clang), *compile_flags, '-c', str(source), '-o', str(obj)]
+        result = subprocess.run(command, capture_output=True, text=True, errors='replace')
+        (args.output / (name + '.log')).write_text(result.stdout + result.stderr)
+        record = {'compiled': result.returncode == 0, 'command': command}
+        if result.returncode == 0:
+            symbols = subprocess.run([str(build.nm), '--undefined-only', str(obj)],
+                                     capture_output=True, text=True, check=True)
+            (args.output / (name + '-undefined.txt')).write_text(symbols.stdout)
+        results[name] = record
+
     for name, text in cases.items():
         source = args.output / (name + '.cpp')
         source.write_text(text)
-        command = [str(build.clang), *flags, '-c', str(source), '-o', str(args.output / (name + '.o'))]
-        result = subprocess.run(command, capture_output=True, text=True, errors='replace')
-        (args.output / (name + '.log')).write_text(result.stdout + result.stderr)
-        results[name] = {'compiled': result.returncode == 0, 'command': command}
+        compile_case(name, source, flags)
+    # Distinguish a disabled compiler option from unavailable target exception ABI.
+    compile_case('exceptions-enabled', args.output / 'exceptions.cpp',
+                 [flag for flag in flags if flag != '-fno-exceptions'] + ['-fexceptions'])
+    dependency_flags = [flag for flag in flags if flag != '-fno-exceptions'] + [
+        '-fexceptions', '-DRTC_STATIC',
+        '-I' + str(args.datachannel / 'src'),
+        '-I' + str(args.datachannel / 'deps/plog/include')]
+    for unit in ('src/capi.cpp', 'src/impl/threadpool.cpp', 'src/description.cpp'):
+        compile_case('dependency-' + Path(unit).stem, args.datachannel / unit, dependency_flags)
+    # Compile the real game-side bridge with the exact Cafe flags, not host shims.
+    for unit in ('net/RtcTransport.cpp', 'net/RtcSignaling.cpp',
+                 'platform/wiiu/WiiURtcHttp.cpp', 'platform/wiiu/WiiUP2pSession.cpp',
+                 'platform/wiiu/WiiUP2pHost.cpp', 'platform/wiiu/WiiUP2pStream.cpp',
+                 'platform/wiiu/WiiUP2pBridge.cpp', 'platform/wiiu/WiiUP2pJoin.cpp',
+                 'platform/wiiu/WiiUP2pHosting.cpp'):
+        compile_case(Path(unit).stem, ROOT / 'source' / unit, flags)
+    # Runtime inventory separates headers that compile from implementations that link.
+    for name, archive in (
+        ('cafe-libstdcxx', Path('/work/out/libstdc++/libstdc++.a')),
+        ('gcc-libstdcxx', Path('/work/runtime16/powerpc-eabi/lib/libstdc++.a')),
+    ):
+        if archive.is_file():
+            symbols = subprocess.run([str(build.nm), '--defined-only', '--extern-only', str(archive)],
+                                     capture_output=True, text=True, check=True)
+            (args.output / (name + '-defined.txt')).write_text(symbols.stdout)
+    # Record pinned dependency identity alongside compiler diagnostics.
+    revision = subprocess.run(['git', '-C', str(args.datachannel), 'rev-parse', 'HEAD'],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    (args.output / 'datachannel-revision.txt').write_text(revision + '\n')
     (args.output / 'results.json').write_text(json.dumps(results, indent=2))
     print(json.dumps(results, indent=2))
     return 0 if all(item['compiled'] for item in results.values()) else 1

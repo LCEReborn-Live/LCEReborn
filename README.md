@@ -160,16 +160,24 @@ LCEReborn основан на восстановленном коде Minecraft:
 
 Код LCEReborn распространяется по лицензии [GNU GPL v3 или новее](LICENSE). Сторонние компоненты распространяются по своим лицензиям.
 
-## Contributors
+<br />
+
+<h2 align="center">Contributors · Участники</h2>
+
+<p align="center"><sub>The people building LCEReborn Live · Те, кто создаёт LCEReborn Live</sub></p>
 
 <p align="center">
-  <a href="https://github.com/kkerneldev"><img src="docs/assets/contributors/kkerneldev.png" width="96" height="96" alt="@kkerneldev" /></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/Snotchy-archbtw"><img src="docs/assets/contributors/Snotchy-archbtw.png" width="96" height="96" alt="@Snotchy-archbtw" /></a>
-</p>
-<p align="center">
-  <a href="https://github.com/kkerneldev">@kkerneldev</a>
-  &nbsp; · &nbsp;
-  <a href="https://github.com/Snotchy-archbtw">@Snotchy-archbtw</a>
+  <a href="https://github.com/kkerneldev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/kkerneldev-dark.png" />
+      <img src="docs/assets/contributors/kkerneldev-light.png" width="220" height="200" alt="@kkerneldev — Contributor" />
+    </picture>
+  </a>
+  <a href="https://github.com/Snotchy-archbtw">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/Snotchy-archbtw-dark.png" />
+      <img src="docs/assets/contributors/Snotchy-archbtw-light.png" width="220" height="200" alt="@Snotchy-archbtw — Contributor" />
+    </picture>
+  </a>
 </p>
 

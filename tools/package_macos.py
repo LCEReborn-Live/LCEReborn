@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a self-contained, symlink-free macOS ZIP accepted by Setup."""
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import platform
@@ -12,7 +13,10 @@ import tempfile
 import zipfile
 
 import package_pc as pc
-from build import prepare_p2p
+
+spec = importlib.util.spec_from_file_location("macos_p2p", Path(pc.TOOLS) / "build" / "prepare_p2p.py")
+prepare_p2p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(prepare_p2p)
 
 
 def run(*args):

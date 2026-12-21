@@ -71,6 +71,20 @@ class P2PPackageTest(unittest.TestCase):
     def write_manifest(self):
         (self.prepared / p2p.MANIFEST).write_text(json.dumps(self.manifest))
 
+    def test_macos_addon_architecture(self):
+        for target, cpu, other in (("darwin-x64", 0x01000007, "darwin-arm64"),
+                                   ("darwin-arm64", 0x0100000C, "darwin-x64")):
+            header = bytearray(32)
+            header[:4] = b'\xcf\xfa\xed\xfe'
+            struct.pack_into('<I', header, 4, cpu)
+            self.binary.write_bytes(header)
+            p2p.check_binary(self.binary, target)
+            with self.assertRaises(p2p.P2PRuntimeError):
+                p2p.check_binary(self.binary, other)
+        self.binary.write_bytes(b'\xcf\xfa\xed\xfe')
+        with self.assertRaises(p2p.P2PRuntimeError):
+            p2p.check_binary(self.binary, "darwin-arm64")
+
     def verify(self):
         return p2p.verify(self.prepared, self.target, self.source)
 

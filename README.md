@@ -34,10 +34,10 @@ Full packages include prepared game data. PC saves stay local.
 
 | Platform | Download |
 | :--- | :--- |
-| **Windows x64** | [Installer or portable ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Linux x64 / ARM64** | [AppImage or portable archive](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Wii U** | [Full `.wuhb` bundle](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
+| <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Installer or portable ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage or portable archive](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Full `.wuhb` bundle](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 
 **On PC:** install or extract the package, open the launcher, choose a profile, and select **Play**. Link a Live account in the launcher for online features.
 
@@ -95,10 +95,10 @@ Game assets are restored and verified separately for source builds; full player 
 
 | Платформа | Скачать |
 | :--- | :--- |
-| **Windows x64** | [Установщик или портативный ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Linux x64 / ARM64** | [AppImage или портативный архив](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Wii U** | [Полный пакет `.wuhb`](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
-| **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
+| <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Установщик или портативный ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage или портативный архив](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Полный пакет `.wuhb`](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 
 **На ПК:** установите или распакуйте сборку, откройте лаунчер, выберите профиль и нажмите **Play**. Для функций Live привяжите аккаунт в лаунчере.
 

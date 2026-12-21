@@ -6,6 +6,7 @@ on:
     branches: [feat/wiiu-p2p-v1.3.9]
     paths:
       - source/net/Rtc*.hpp
+      - source/net/Rtc*.cpp
       - tools/tests/rtc_*_test.cpp
       - .github/workflows/wiiu-rtc-tests.yml
 
@@ -24,3 +25,5 @@ jobs:
             clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource "tools/tests/${name}_test.cpp" -o "build/rtc-tests/$name"
             "build/rtc-tests/$name"
           done
+          clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource tools/tests/rtc_signaling_test.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp -o build/rtc-tests/signaling
+          build/rtc-tests/signaling

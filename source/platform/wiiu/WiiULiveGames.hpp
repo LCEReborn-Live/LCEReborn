@@ -13,6 +13,7 @@ struct Listing
     std::wstring name;
     unsigned int miniGame;
     unsigned int filters[2];
+    std::string p2pHostId;
 };
 
 void Tick();

@@ -4,6 +4,9 @@
 #include "game/network/CGameNetworkManager.hpp"
 #include "platform/pc/PcJson.hpp"
 #include "platform/wiiu/WiiULiveSignIn.hpp"
+#if LCE_WIIU_NATIVE_RTC
+#include "platform/wiiu/WiiUP2pJoin.hpp"
+#endif
 
 #include <cstdlib>
 
@@ -68,6 +71,11 @@ void ReadDirectory(long status, const std::string& body)
 
         Listing listing = {};
         listing.owner = owner;
+        const auto& capability = Field(row, L"p2p");
+        const auto& hostId = Field(capability, L"host_id");
+        if (Number(Field(capability, L"version")) == 1 && hostId.type == JsonValue::String
+            && hostId.text.size() == 32 && hostId.text.find_first_not_of(L"0123456789abcdef") == std::wstring::npos)
+            listing.p2pHostId.assign(hostId.text.begin(), hostId.text.end());
         const JsonValue& relayEndpoint = Field(row, L"relay");
         const std::string relay = TcpEndpoint(relayEndpoint, true);
         if (!relay.empty())
@@ -113,6 +121,9 @@ void ReadDirectory(long status, const std::string& body)
 
 void Tick()
 {
+#if LCE_WIIU_NATIVE_RTC
+    WiiUP2pJoin::Tick();
+#endif
     if (!WiiULiveSignIn::IsSignedIn())
     {
         directory.clear();
@@ -140,7 +151,12 @@ bool Join(unsigned int owner)
 {
     for (const Listing& listing : directory)
         if (listing.owner == owner)
+        {
+#if LCE_WIIU_NATIVE_RTC
+            if (!listing.p2pHostId.empty() && WiiUP2pJoin::Start(owner, listing.p2pHostId, listing.address)) return true;
+#endif
             return CGameNetworkManager::sInstance.JoinServerAddress(listing.address) == 0;
+        }
     return false;
 }
 

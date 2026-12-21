@@ -30,6 +30,10 @@ add_library(lce_game_archive STATIC "${minizip}/unzip.c" "${minizip}/ioapi.c" Ga
 if(WIN32)
   target_sources(lce_game_archive PRIVATE "${minizip}/iowin32.c")
 endif()
+if(APPLE)
+  # Darwin uses 64-bit off_t with fopen/ftello/fseeko; no *64 aliases exist.
+  target_compile_definitions(lce_game_archive PRIVATE MINIZIP_FOPEN_NO_64)
+endif()
 target_compile_features(lce_game_archive PRIVATE cxx_std_17)
 target_include_directories(lce_game_archive PRIVATE "${minizip}")
 target_link_libraries(lce_game_archive PRIVATE Qt6::Widgets lce_zlib)

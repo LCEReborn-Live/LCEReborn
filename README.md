@@ -2,9 +2,18 @@
 
 ![LCEReborn Live banner](docs/assets/lcereborn-live-banner.png)
 
-**Legacy Console Edition with Live accounts and online play on Windows, Linux, Wii U, and Nintendo Switch (Beta).**
+### Legacy worlds. New connections.
 
-[English](#en) · [Русский](#ru) · [Website](https://lcereborn.xyz) · [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI)
+Legacy Console Edition with Live accounts, friends, and online play.<br />
+Windows · Linux · Wii U · Nintendo Switch Beta
+
+<br />
+
+**[Download latest release](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)** &nbsp; · &nbsp; **[Visit Live](https://lcereborn.xyz)**
+
+[English](#en) &nbsp; / &nbsp; [Русский](#ru) &nbsp; / &nbsp; [Contributors](#contributors)
+
+<br />
 
 </div>
 
@@ -12,9 +21,38 @@
 
 ## English
 
+[Get started](#get-started) · [Features](#features) · [Online play](#live-networking) · [Build](#build-from-source)
+
 **LCEReborn Live** brings Live accounts, friends, online worlds, and mini-games to Legacy Console Edition. It builds on the reconstructed Minecraft: Wii U Edition code for Aquatic Update 1.13 and includes Village & Pillage content adapted from the PS4 Legacy Edition update.
 
-### Gameplay
+### Get started
+
+**[Download for your platform](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)** — game data is included in the full packages.
+
+1. Install or extract the PC package and open the launcher.
+2. Choose a profile, then select **Play**.
+3. Sign in to **LCE Live** to play with friends.
+
+[PC installation](#install-on-pc) · [Wii U & Switch](#install-on-wii-u-or-nintendo-switch) · [Dedicated servers](docs/dedicated-server.md)
+
+### Features
+
+**Your world, together**<br />
+Survival, Creative, local split screen, and online worlds with friends.
+
+**More ways to play**<br />
+Battle, Tumble, Glide, and Build — with leaderboards and minigame sessions for up to 16 players on compatible builds.
+
+**Legacy feel, PC comfort**<br />
+Keyboard and mouse, controllers, Java-style inventory controls, Old Textures, and shader-pack support in single-player view.
+
+**One Live identity**<br />
+Friends, invites, skins, capes, and synced achievements. Separate profiles for local players.
+
+<details>
+<summary><strong>Explore gameplay and launcher features</strong></summary>
+
+#### Gameplay
 
 - Play Survival or Creative alone, in local split screen, or online. Join compatible open sessions for Battle, Tumble, Glide, and Build. Leaderboards show global results, friends' scores, and personal records.
 - Village & Pillage adds villages by biome, villager jobs and trading levels, the Wandering Trader, pillager outposts and raids, crossbows, cats, and pandas. Workstations include the cartography table, grindstone, stonecutter, smoker, and blast furnace. [Village & Pillage release notes](docs/releases/v1.3.0.md)
@@ -26,6 +64,8 @@
 - Sign in through your browser. The in-game **LCE Live** menu shows friends, invites, available worlds, and achievements your friends share. Live also syncs your achievements and supports account skins and capes. A friend's join link on the Live website opens the launcher. [Live website](https://lcereborn.xyz)
 - Profiles support **Offline** and **LCE Live** accounts. In split screen, each local player chooses a saved profile and keeps their own identity, cosmetics, achievements, and statistics. With **Split screen** disabled, one player can switch between keyboard/mouse and controller during play. [Profiles and local players](docs/pc-launcher.md#accounts-and-local-players)
 - The launcher shows formatted release notes and artwork from LCEReborn Live and upstream LCEReborn. It can receive notifications in the system tray and offers partial updates on Windows and Linux when compatible manifests are available. Supported Linux desktops store the Live session in the keyring. Discord Rich Presence shows your current activity and skin. [Launcher guide](docs/pc-launcher.md) · [Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
+
+</details>
 
 ### Install on PC
 
@@ -58,11 +98,14 @@ Enable **Voice Chat** in the audio settings during online play to use the defaul
 
 See the build guides for [Windows and Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md), and [Wii U](docs/building.md). Release build details are in [`docs/live-release.md`](docs/live-release.md). The separate server and website are maintained in [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-#### Game assets and update metadata
+<details>
+<summary><strong>Game assets and release infrastructure</strong></summary>
 
 Prepared game content is stored in the permanent `game-assets` release rather than tracked in the source tree. GitHub Actions restores it to ignored `assets/` and verifies it against [`resources/game-assets.json`](resources/game-assets.json) before packaging. Player downloads still include game data.
 
 Update manifests live in the separate `update-manifests` release; installers, portable archives, servers, and delta packages remain in versioned releases. [Asset and release pipeline](docs/asset-releases.md)
+
+</details>
 
 ### Minigame servers
 
@@ -71,27 +114,63 @@ These features are documented for current source and recent nightly builds; chec
 - **Dedicated minigames:** host fresh Battle, Tumble, Glide, or Build lobbies with `LCERebornServer`. [Server configuration](docs/dedicated-server.md)
 - **Minigames for up to 16 players:** choose **Max players: 8 / 16** in the host's **More Options**, or set `minigame-max-players=16` on a dedicated server. Matching updated clients are required. The HUD shows up to eight player icons, colours repeat after eight, and some maps may share spawn points. [Nightly release notes](docs/releases/v1.3.9-nightly.20261218.9.md)
 
-## Disclaimers
+<details>
+<summary><strong>Credits, license, and project notice</strong></summary>
+
+### Project notice
 
 LCEReborn is a community reconstruction project and is not affiliated with or endorsed by Mojang Studios, Microsoft, 4J Studios, or Nintendo. Minecraft is a trademark of Mojang Studios and Microsoft; Wii U is a trademark of Nintendo.
 
-## Special thanks
+### Special thanks
 
 Special thanks to the team and contributors behind **[LCEReborn](https://github.com/LCEReborn/LCEReborn)**. LCEReborn Live is a fork of their project, and their work on the PC port is the foundation for our client and Live integration.
 
-## Credits and license
+### Credits and license
 
 The LCEReborn Live launcher logo was created by **[hedwig (@Hedwig7s)](https://github.com/Hedwig7s)**.
 
 LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party components retain their respective licenses.
 
+</details>
+
+---
+
 <a id="ru"></a>
 
 ## Русский
 
+[Начать играть](#начать-играть) · [Возможности](#возможности) · [Сетевая игра](#сеть-live) · [Сборка](#сборка-из-исходников)
+
 **LCEReborn Live** добавляет в Legacy Console Edition аккаунты Live, друзей, сетевые миры и мини-игры. Игра основана на восстановленном коде Minecraft: Wii U Edition версии Aquatic Update 1.13 и включает контент Village & Pillage из обновления PS4 Legacy Edition.
 
-### Игровые возможности
+### Начать играть
+
+**[Скачать для своей платформы](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)** — игровые данные уже включены в полные сборки.
+
+1. Установите или распакуйте сборку для ПК и откройте лаунчер.
+2. Выберите профиль и нажмите **Play**.
+3. Войдите в **LCE Live**, чтобы играть с друзьями.
+
+[Установка на ПК](#установка-на-пк) · [Wii U и Switch](#установка-на-wii-u-и-nintendo-switch) · [Выделенные серверы](docs/dedicated-server.md)
+
+### Возможности
+
+**Ваш мир — вместе с друзьями**<br />
+Выживание, творческий режим, разделённый экран и сетевые миры.
+
+**Больше способов играть**<br />
+Battle, Tumble, Glide и Build — с таблицами рекордов и сессиями до 16 игроков на совместимых сборках.
+
+**Атмосфера Legacy, удобство ПК**<br />
+Клавиатура и мышь, геймпады, инвентарь в стиле Java, Old Textures и шейдерпаки с одним игроком на экране.
+
+**Один аккаунт Live**<br />
+Друзья, приглашения, скины, плащи и синхронизация достижений. Отдельные профили для локальных игроков.
+
+<details>
+<summary><strong>Подробнее об игре и лаунчере</strong></summary>
+
+#### Игровые возможности
 
 - Выживание и творческий режим в одиночку, на разделённом экране или по сети. Поиск открытых сессий Battle, Tumble, Glide и Build. В таблицах рекордов доступны общие результаты, результаты друзей и личные рекорды.
 - Village & Pillage добавляет деревни по биомам, профессии и уровни торговли жителей, странствующего торговца, аванпосты и рейды разбойников, арбалеты, кошек и панд. Среди новых рабочих блоков — стол картографа, точило, камнерез, коптильня и плавильная печь. [Заметки к Village & Pillage](docs/releases/v1.3.0.md)
@@ -103,6 +182,8 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 - Вход через браузер. В меню **LCE Live** видны друзья, приглашения, доступные миры и достижения, которыми поделились друзья. Live синхронизирует ваши достижения и поддерживает скины и плащи аккаунта. Ссылка для входа в мир друга с сайта открывает лаунчер. [Сайт Live](https://lcereborn.xyz)
 - Профили поддерживают режимы **Offline** и **LCE Live**. На разделённом экране каждый локальный игрок выбирает сохранённый профиль со своей личностью, косметикой, достижениями и статистикой. При отключённом **Split screen** один игрок может переключаться между клавиатурой с мышью и геймпадом прямо во время игры. [Профили и локальные игроки](docs/pc-launcher.md#accounts-and-local-players)
 - В лаунчере есть новости с иллюстрациями о релизах LCEReborn Live и оригинального LCEReborn, фоновые уведомления в трее и частичные обновления для Windows и Linux при наличии совместимого манифеста. В поддерживаемых средах Linux сессия Live хранится в системной связке ключей. Discord Rich Presence показывает, где вы играете, и отображает ваш скин. [Инструкция по лаунчеру](docs/pc-launcher.md) · [Заметки к релизу](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
+
+</details>
 
 ### Установка на ПК
 
@@ -135,11 +216,14 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 Инструкции по сборке есть для [Windows и Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md) и [Wii U](docs/building.md). Сведения о сборке релизов находятся в [`docs/live-release.md`](docs/live-release.md). Сервер и сайт находятся в отдельном репозитории [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-#### Игровые ассеты и метаданные обновлений
+<details>
+<summary><strong>Игровые ассеты и публикация обновлений</strong></summary>
 
 Подготовленные игровые данные хранятся в постоянном релизе `game-assets`, а не в отслеживаемых файлах исходников. Перед упаковкой GitHub Actions восстанавливает их в игнорируемую папку `assets/` и проверяет по [`resources/game-assets.json`](resources/game-assets.json). Сборки для игроков по-прежнему включают игровые данные.
 
 Манифесты обновлений находятся в отдельном релизе `update-manifests`; установщики, портативные архивы, серверы и пакеты частичных обновлений остаются в версионных релизах. [Подготовка ассетов и публикация релизов](docs/asset-releases.md)
+
+</details>
 
 ### Серверы мини-игр
 
@@ -147,6 +231,9 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 - **Выделенные серверы мини-игр:** `LCERebornServer` может запускать новые лобби Battle, Tumble, Glide и Build. [Настройка сервера](docs/dedicated-server.md)
 - **Мини-игры до 16 игроков:** выберите **Max players: 8 / 16** в **More Options** при создании сессии или задайте `minigame-max-players=16` на выделенном сервере. Нужны совместимые обновлённые клиенты. Интерфейс показывает до восьми значков игроков, цвета повторяются после восьмого, а некоторые карты могут использовать общие точки появления. [Заметки к nightly-сборке](docs/releases/v1.3.9-nightly.20261218.9.md)
+
+<details>
+<summary><strong>Благодарности, лицензия и сведения о проекте</strong></summary>
 
 ### Отдельная благодарность
 
@@ -160,7 +247,11 @@ LCEReborn основан на восстановленном коде Minecraft:
 
 Код LCEReborn распространяется по лицензии [GNU GPL v3 или новее](LICENSE). Сторонние компоненты распространяются по своим лицензиям.
 
+</details>
+
 <br />
+
+<a id="contributors"></a>
 
 <h2 align="center">Contributors · Участники</h2>
 

@@ -86,6 +86,20 @@ WiiUP2pSession::WiiUP2pSession(unsigned int owner, const std::string& hostId, lo
     if (!queued) s->Stop(Status::Failed);
 }
 WiiUP2pSession::~WiiUP2pSession() { Cancel(); }
+WiiUP2pSession::WiiUP2pSession(const std::string& attemptId, const std::vector<std::string>& servers,
+                               long long now, StartTransport start, lcenet::RtcSignaling::Signal signal,
+                               std::function<void()> close) : m_state(std::make_shared<State>())
+{
+    auto s = m_state;
+    s->close = std::move(close);
+    s->now = now;
+    s->deadline = now + 22000;
+    if (!HexId(attemptId) || !start || !signal) { s->Stop(Status::Failed); return; }
+    s->signaling.reset(new lcenet::RtcSignaling(s->http.Request(), std::move(signal),
+                                              "/p2p/" + attemptId, false, now));
+    s->status = Status::Negotiating;
+    if (!start(servers)) s->Stop(Status::Failed);
+}
 void WiiUP2pSession::Cancel() { m_state->Stop(Status::Cancelled); }
 WiiUP2pSession::Status WiiUP2pSession::GetStatus() const { return m_state->status; }
 void WiiUP2pSession::Tick(long long now)

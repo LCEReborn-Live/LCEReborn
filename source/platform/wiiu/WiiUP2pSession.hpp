@@ -13,6 +13,10 @@ public:
     WiiUP2pSession(unsigned int owner, const std::string& hostId, long long now,
                    StartTransport start, lcenet::RtcSignaling::Signal signal,
                    std::function<void()> close);
+    // Accept an already-authorized host offer. Caller must reject unsupported route_commit.
+    WiiUP2pSession(const std::string& attemptId, const std::vector<std::string>& servers, long long now,
+                   StartTransport start, lcenet::RtcSignaling::Signal signal,
+                   std::function<void()> close);
     ~WiiUP2pSession();
     void Tick(long long now);
     bool Description(const std::string& sdp);

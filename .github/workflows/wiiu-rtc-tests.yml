@@ -9,6 +9,7 @@ on:
       - source/net/Rtc*.cpp
       - source/platform/wiiu/WiiURtcHttp.*
       - source/platform/wiiu/WiiUP2pSession.*
+      - source/platform/wiiu/WiiUP2pHost.*
       - tools/tests/wiiu_rtc_http_test.cpp
       - tools/tests/rtc_*_test.cpp
       - .github/workflows/wiiu-rtc-tests.yml
@@ -30,5 +31,5 @@ jobs:
           done
           clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource tools/tests/rtc_signaling_test.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp -o build/rtc-tests/signaling
           build/rtc-tests/signaling
-          clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource tools/tests/wiiu_rtc_http_test.cpp source/platform/wiiu/WiiURtcHttp.cpp source/platform/wiiu/WiiUP2pSession.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp -o build/rtc-tests/http
+          clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource tools/tests/wiiu_rtc_http_test.cpp source/platform/wiiu/WiiURtcHttp.cpp source/platform/wiiu/WiiUP2pSession.cpp source/platform/wiiu/WiiUP2pHost.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp -o build/rtc-tests/http
           build/rtc-tests/http

@@ -85,7 +85,15 @@ RtcSignaling::RtcSignaling(Request request, Signal receive, const std::string& p
 }
 RtcSignaling::~RtcSignaling() { Cancel(); }
 RtcSignaling::Status RtcSignaling::GetStatus() const { return m_state->status; }
-void RtcSignaling::Cancel() { m_state->Stop(Status::Cancelled); }
+void RtcSignaling::Cancel()
+{
+    if (m_state->status == Status::Ready)
+    {
+        m_state->status = Status::Cancelled;
+        m_state->Release();
+    }
+    else m_state->Stop(Status::Cancelled);
+}
 void RtcSignaling::Ready()
 {
     auto& s = *m_state;

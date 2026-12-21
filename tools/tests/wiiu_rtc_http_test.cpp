@@ -1,5 +1,6 @@
 #include "platform/wiiu/WiiURtcHttp.hpp"
 #include "platform/wiiu/WiiUP2pSession.hpp"
+#include "platform/wiiu/WiiUP2pHost.hpp"
 #include "platform/wiiu/WiiULiveSignIn.hpp"
 #include <cassert>
 #include <cstdio>
@@ -80,6 +81,38 @@ int main()
     lateCreation(201, response);
     assert(starts == 1 && closes == 2);
     assert(requests.back().method == "DELETE" && requests.back().path == "/p2p/" + id);
+    requests.clear();
+    int accepted = 0;
+    {
+        WiiUP2pHost host("{\"name\":\"Test world\"}", [&](const std::string& attempt,
+            const std::vector<std::string>& servers, long long now) {
+            ++accepted;
+            return std::unique_ptr<WiiUP2pSession>(new WiiUP2pSession(attempt, servers, now,
+                start, signal, [&] { ++closes; }));
+        });
+        host.Tick(0);
+        assert(requests.back().method == "PUT" && requests.back().path == "/p2p/host");
+        auto registered = requests.back().complete;
+        registered(200, "{\"host_id\":\"" + id + "\",\"ice_servers\":[\"stun:example.org\"]}");
+        host.Tick(1);
+        assert(requests.back().path.find("/p2p/host/offers?") == 0);
+        auto offers = requests.back().complete;
+        const std::string batch = "{\"cursor\":1,\"offers\":[{\"seq\":1,\"id\":\"" + id + "\"}]}";
+        offers(200, batch);
+        assert(accepted == 1 && host.Sessions() == 1);
+        host.Tick(501);
+        offers = requests.back().complete;
+        offers(200, batch); // Replayed offer must not create a second transport.
+        assert(accepted == 1);
+        host.Cancel();
+        assert(host.Sessions() == 0 && closes == 3);
+        assert(requests.back().method == "DELETE");
+        registered(200, "{\"host_id\":\"" + id + "\"}");
+        const size_t count = requests.size();
+        host.Tick(18000);
+        assert(requests.size() == count);
+    }
+    std::puts("Wii U P2P host: registration, offer acceptance, replay rejection and cancellation passed");
     std::puts("Wii U P2P session: creation, signaling, READY, single close and late-attempt cleanup passed");
     std::puts("Wii U RTC HTTP: methods, cancellation, late response suppression and surviving DELETE passed");
 }

@@ -832,14 +832,15 @@ bool RequestApiMethod(const char* method, const char* path, const std::string& b
                       const std::function<bool()>& cancelled,
                       const std::function<void(long, const std::string&)>& complete)
 {
-    if (!method || (std::strcmp(method, "GET") && std::strcmp(method, "POST") && std::strcmp(method, "DELETE"))
+    if (!method || (std::strcmp(method, "GET") && std::strcmp(method, "POST")
+                   && std::strcmp(method, "PUT") && std::strcmp(method, "DELETE"))
         || !IsSignedIn() || path == NULL || *path != '/' || std::strpbrk(path, "\r\n ")
         || !complete || pendingApi.size() >= 12 || body.size() > 32768)
         return false;
     ApiRequest entry;
     entry.url = std::string(kApiUrl) + path;
     entry.method = method;
-    entry.post = entry.method == "POST";
+    entry.post = entry.method == "POST" || entry.method == "PUT";
     if (entry.post)
         entry.body = body;
     entry.cancelled = cancelled;

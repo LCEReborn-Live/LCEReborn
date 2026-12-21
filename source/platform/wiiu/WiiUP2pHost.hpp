@@ -5,10 +5,19 @@
 class WiiUP2pHost
 {
 public:
+    struct Peer
+    {
+        virtual ~Peer() {}
+        virtual void Tick(long long now) = 0;
+        virtual bool Closed() const = 0;
+    };
+    using AcceptPeer = std::function<std::unique_ptr<Peer>(
+        const std::string&, const std::vector<std::string>&, long long)>;
     using Accept = std::function<std::unique_ptr<WiiUP2pSession>(
         const std::string&, const std::vector<std::string>&, long long)>;
     // metadata is the world listing object. Host advertises non-deferred routes only.
     WiiUP2pHost(const std::string& metadata, Accept accept);
+    WiiUP2pHost(const std::string& metadata, AcceptPeer accept);
     ~WiiUP2pHost();
     void Tick(long long now);
     // Stops renewing registration; listing removal remains the world owner's job.

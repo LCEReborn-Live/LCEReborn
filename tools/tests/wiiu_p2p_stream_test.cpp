@@ -1,6 +1,7 @@
 #include "platform/wiiu/WiiUP2pStream.hpp"
 #include "platform/wiiu/WiiUP2pBridge.hpp"
 #include "platform/wiiu/WiiUP2pJoin.hpp"
+#include "platform/wiiu/WiiUP2pHosting.hpp"
 #include "game/network/CGameNetworkManager.hpp"
 #include "platform/wiiu/WiiULiveSignIn.hpp"
 #include "platform/pc/PcJson.hpp"
@@ -20,6 +21,7 @@ bool deleted = false;
 long long gameNow = 0;
 lcenet::TcpSocket gameClient;
 int gameJoins = 0;
+bool offerCreated = false;
 void Pump()
 {
     auto pending = std::move(calls);
@@ -28,7 +30,15 @@ void Pump()
     {
         if (call.cancelled && call.cancelled()) continue;
         if (call.method == "DELETE") { deleted = true; call.done(204, ""); }
-        else if (call.path == "/servers/42/p2p") call.done(201, "{\"id\":\"" + id + "\",\"ice_servers\":[]}");
+        else if (call.path == "/servers/42/p2p")
+        { offerCreated = true; call.done(201, "{\"id\":\"" + id + "\",\"ice_servers\":[]}"); }
+        else if (call.method == "PUT") call.done(200, "{\"host_id\":\"" + id + "\",\"ice_servers\":[]}");
+        else if (call.path.find("/p2p/host/offers?") == 0)
+        {
+            const bool offer = offerCreated && call.path.find("after=0") != std::string::npos;
+            call.done(200, "{\"cursor\":" + std::string(offerCreated ? "1" : "0") + ",\"offers\":["
+                + (offer ? "{\"seq\":1,\"id\":\"" + id + "\"}" : "") + "]}");
+        }
         else if (call.method == "POST")
         {
             JsonValue root;
@@ -103,19 +113,10 @@ int main()
     lcenet::Startup();
     const int basic = StreamTest();
     if (basic) return basic;
-    calls.clear(); signals[0].clear(); signals[1].clear(); deleted = false;
-    struct NeverCancel : lcenet::CancelFlag { bool Cancelled() const override { return false; } } cancel;
-    auto pair = [&](unsigned short port, lcenet::TcpSocket& app, lcenet::TcpSocket& bridge) {
-        lcenet::TcpSocket listener;
-        lcenet::Address address, peer;
-        std::string error;
-        address.ip = 0x7f000001; address.port = port;
-        return listener.Listen(port, error, true) && app.Connect(address, 1000, cancel, error)
-            && listener.Accept(1000, bridge, peer) && app.SetNonBlocking();
-    };
-    lcenet::TcpSocket hostApp, hostSocket;
-    if (!pair(39572, hostApp, hostSocket)) return 10;
-    WiiUP2pBridge host(std::unique_ptr<WiiUP2pStream>(new WiiUP2pStream(id, {}, 0)), hostSocket);
+    calls.clear(); signals[0].clear(); signals[1].clear(); deleted = false; offerCreated = false;
+    lcenet::TcpSocket hostApp, gameListener;
+    std::string error;
+    if (!gameListener.Listen(39572, error, true)) return 10;
     if (!WiiUP2pJoin::Start(42, id, "")) return 16;
     std::string input(700000, '\0');
     for (size_t i = 0; i < input.size(); ++i) input[i] = static_cast<char>(i % 251);
@@ -127,7 +128,12 @@ int main()
         const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
         if (now > 25000) return 11;
         gameNow = now;
-        Pump(); host.Tick(now); WiiUP2pJoin::Tick();
+        Pump(); WiiUP2pHosting::Tick(true, "{}", 39572); WiiUP2pJoin::Tick();
+        if (!hostApp.IsOpen())
+        {
+            lcenet::Address peer;
+            if (gameListener.Accept(0, hostApp, peer)) hostApp.SetNonBlocking();
+        }
         if (!gameClient.IsOpen()) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); continue; }
         if (sent < input.size())
         {
@@ -148,12 +154,13 @@ int main()
             if (received != input.size()) return 14;
             hostApp.ShutdownWrite(); hostFin = true;
         }
-        if (host.Closed())
+        if (hostFin && gameClient.Receive(buffer, sizeof(buffer), 0) < 0)
         {
             if (received != input.size() || !deleted || !hostFin) return 15;
             WiiUP2pJoin::Cancel();
+            WiiUP2pHosting::Stop();
             if (gameJoins != 1) return 17;
-            std::puts("Game join lifecycle + TCP sockets + RTC bridge: 700000 patterned bytes and half-close passed");
+            std::puts("Game host/join lifecycle + TCP sockets + RTC: 700000 patterned bytes, half-close and world stop passed");
             return 0;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));

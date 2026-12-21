@@ -14,6 +14,9 @@
 #include "platform/pc/PcJson.hpp"
 #include "platform/wiiu/WiiULiveSignIn.hpp"
 #include "platform/wiiu/WiiURelayTls.hpp"
+#if LCE_WIIU_NATIVE_RTC
+#include "platform/wiiu/WiiUP2pHosting.hpp"
+#endif
 
 namespace WiiULiveRelay
 {
@@ -250,6 +253,9 @@ void TickHost(bool hosting, bool privateGame, unsigned int miniGame, unsigned in
         listing = desired;
         nextAttempt = 0;
     }
+#if LCE_WIIU_NATIVE_RTC
+    WiiUP2pHosting::Tick(!desired.empty(), desired, lcenet::kDefaultPort);
+#endif
     if (workerActive)
     {
 #if LCE_PLATFORM_SWITCH
@@ -289,6 +295,9 @@ void TickHost(bool hosting, bool privateGame, unsigned int miniGame, unsigned in
 
 void StopHosting()
 {
+#if LCE_WIIU_NATIVE_RTC
+    WiiUP2pHosting::Stop();
+#endif
     if (!initialised)
         return;
     listing.clear();

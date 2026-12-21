@@ -33,15 +33,36 @@ void Release(const std::string& id)
 struct WiiUP2pHost::State
 {
     WiiURtcHttp http;
-    Accept accept;
+    AcceptPeer accept;
     std::string metadata, host;
     std::vector<std::string> servers;
-    std::map<std::string, std::unique_ptr<WiiUP2pSession>> sessions;
+    std::map<std::string, std::unique_ptr<Peer>> sessions;
     unsigned long long cursor = 0;
     long long now = 0, renew = 0, poll = 0;
     bool stopped = false, registering = false, polling = false;
 };
-WiiUP2pHost::WiiUP2pHost(const std::string& metadata, Accept accept) : m_state(std::make_shared<State>())
+namespace
+{
+struct SessionPeer : WiiUP2pHost::Peer
+{
+    std::unique_ptr<WiiUP2pSession> session;
+    explicit SessionPeer(std::unique_ptr<WiiUP2pSession> value) : session(std::move(value)) {}
+    void Tick(long long now) override { session->Tick(now); }
+    bool Closed() const override
+    {
+        const auto status = session->GetStatus();
+        return status == WiiUP2pSession::Status::Failed || status == WiiUP2pSession::Status::Cancelled;
+    }
+};
+}
+WiiUP2pHost::WiiUP2pHost(const std::string& metadata, Accept accept)
+    : WiiUP2pHost(metadata, AcceptPeer([accept](const std::string& id,
+        const std::vector<std::string>& servers, long long now) -> std::unique_ptr<Peer> {
+        auto session = accept ? accept(id, servers, now) : nullptr;
+        if (!session) return {};
+        return std::unique_ptr<Peer>(new SessionPeer(std::move(session)));
+    })) {}
+WiiUP2pHost::WiiUP2pHost(const std::string& metadata, AcceptPeer accept) : m_state(std::make_shared<State>())
 {
     auto& s = *m_state;
     JsonValue root;
@@ -71,8 +92,7 @@ void WiiUP2pHost::Tick(long long now)
     for (auto it = s->sessions.begin(); it != s->sessions.end();)
     {
         it->second->Tick(now);
-        auto status = it->second->GetStatus();
-        if (status == WiiUP2pSession::Status::Failed || status == WiiUP2pSession::Status::Cancelled)
+        if (it->second->Closed())
             it = s->sessions.erase(it);
         else ++it;
     }

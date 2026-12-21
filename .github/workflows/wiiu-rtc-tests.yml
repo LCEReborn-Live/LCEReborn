@@ -33,3 +33,14 @@ jobs:
           build/rtc-tests/signaling
           clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource tools/tests/wiiu_rtc_http_test.cpp source/platform/wiiu/WiiURtcHttp.cpp source/platform/wiiu/WiiUP2pSession.cpp source/platform/wiiu/WiiUP2pHost.cpp source/net/RtcSignaling.cpp source/platform/pc/PcJson.cpp -o build/rtc-tests/http
           build/rtc-tests/http
+      - name: Build pinned real RTC library
+        run: |
+          git clone https://github.com/paullouisageneau/libdatachannel.git "$RUNNER_TEMP/rtc"
+          git -C "$RUNNER_TEMP/rtc" checkout --detach 9e6a13abbb6846c003d817d0387b6706466e2b03
+          git -C "$RUNNER_TEMP/rtc" submodule update --init --recursive deps/libjuice deps/usrsctp deps/plog
+          cmake -S "$RUNNER_TEMP/rtc" -B "$RUNNER_TEMP/rtc-build" -DNO_MEDIA=ON -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/rtc-build" -j2
+      - name: Exercise real SDP ICE and DataChannel transport
+        run: |
+          clang++ -std=c++14 -Wall -Wextra -Werror -pthread -DRTC_ENABLE_MEDIA=0 -DRTC_ENABLE_WEBSOCKET=0 -Isource -I"$RUNNER_TEMP/rtc/include" tools/tests/rtc_transport_test.cpp source/net/RtcTransport.cpp -L"$RUNNER_TEMP/rtc-build" -Wl,-rpath,"$RUNNER_TEMP/rtc-build" -ldatachannel -o build/rtc-tests/transport
+          timeout 30 build/rtc-tests/transport

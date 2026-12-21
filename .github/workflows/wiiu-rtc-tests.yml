@@ -1,0 +1,26 @@
+name: Wii U RTC stream tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/wiiu-p2p-v1.3.9]
+    paths:
+      - source/net/Rtc*.hpp
+      - tools/tests/rtc_*_test.cpp
+      - .github/workflows/wiiu-rtc-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  stream:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check flow control and byte preservation with sanitizers
+        run: |
+          mkdir -p build/rtc-tests
+          for name in rtc_stream_window rtc_receive_buffer; do
+            clang++ -std=c++14 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isource "tools/tests/${name}_test.cpp" -o "build/rtc-tests/$name"
+            "build/rtc-tests/$name"
+          done

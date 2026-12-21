@@ -261,7 +261,7 @@ LCEReborn основан на восстановленном коде Minecraft:
   <a href="https://github.com/kkerneldev">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/kkerneldev-dark.png" />
-      <img src="docs/assets/contributors/kkerneldev-light.png" width="220" height="200" alt="@kkerneldev — Contributor" />
+      <img src="docs/assets/contributors/kkerneldev-light.png" width="220" height="200" alt="@kkerneldev — Project owner" />
     </picture>
   </a>
   <a href="https://github.com/Snotchy-archbtw">

@@ -27,8 +27,10 @@ int main()
         assert(calls.size() == 2 && calls[0].method == "POST" && calls[1].method == "GET");
         JsonValue json;
         assert(PcJsonParse(calls[0].body, json));
-        calls[0].done(200, "{\"ok\":true,\"cursor\":1}");
-        calls[1].done(200, "{\"cursor\":1,\"messages\":[{\"seq\":1,\"type\":\"description\","
+        auto posted = calls[0].done;
+        auto polled = calls[1].done;
+        posted(200, "{\"ok\":true,\"cursor\":1}");
+        polled(200, "{\"cursor\":1,\"messages\":[{\"seq\":1,\"type\":\"description\","
                             "\"description_type\":\"answer\",\"sdp\":\"v=0\\r\\n\"}]}");
         assert(received == 1);
         session.Tick(200);

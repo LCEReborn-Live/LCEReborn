@@ -57,6 +57,7 @@ struct ApiRequest
     std::function<void(long, const std::string&)> complete;
     std::function<void()> started;
     std::function<bool()> cancelled;
+    std::string method;
 };
 std::deque<ApiRequest> pendingApi;
 std::deque<ApiRequest> pendingJoins;
@@ -244,7 +245,7 @@ bool IsNativeConsole()
     return true;
 }
 
-int SendConsoleRequest(const char* url, bool post, const std::string& body,
+int SendConsoleRequest(const char* url, const char* method, bool post, const std::string& body,
                        const std::string& authorization)
 {
     const std::string prefix = "https://api.lcereborn.xyz";
@@ -288,7 +289,7 @@ int SendConsoleRequest(const char* url, bool post, const std::string& body,
         curlResult = CURLE_SSL_CONNECT_ERROR;
         return 0;
     }
-    std::string message = std::string(post ? "POST " : "GET ") + target.substr(prefix.size())
+    std::string message = std::string(method) + " " + target.substr(prefix.size())
         + " HTTP/1.1\r\nHost: api.lcereborn.xyz\r\nConnection: close\r\n"
           "Accept-Encoding: identity\r\nContent-Type: application/json\r\n";
     if (!authorization.empty()) message += authorization + "\r\n";
@@ -326,6 +327,11 @@ bool SetOption(CURL* curl, CURLoption option, T value)
         return true;
     failedOption = static_cast<int>(option);
     return false;
+}
+
+int CancelApiTransfer(void*, double, double, double, double)
+{
+    return request == Request::Api && activeApi.cancelled && activeApi.cancelled() ? 1 : 0;
 }
 
 int SendRequest(int, const char**)
@@ -407,14 +413,19 @@ int SendRequest(int, const char**)
         authorization.clear();
         bearer.data = NULL;
     }
+    const char* method = request == Request::Api && !activeApi.method.empty()
+        ? activeApi.method.c_str() : (post ? "POST" : "GET");
 #if !LCE_PLATFORM_SWITCH
     if (nativeConsole)
-        return SendConsoleRequest(url, post, body, authorization);
+        return SendConsoleRequest(url, method, post, body, authorization);
 #endif
     if (SetOption(curl, CURLOPT_URL, url)
         && SetOption(curl, CURLOPT_HTTPHEADER, &headers)
         && (post ? SetOption(curl, CURLOPT_POST, 1L) && SetOption(curl, CURLOPT_POSTFIELDS, body.c_str())
                  : SetOption(curl, CURLOPT_HTTPGET, 1L))
+        && SetOption(curl, CURLOPT_CUSTOMREQUEST, method)
+        && SetOption(curl, CURLOPT_NOPROGRESS, 0L)
+        && SetOption(curl, CURLOPT_PROGRESSFUNCTION, CancelApiTransfer)
         && SetOption(curl, CURLOPT_TIMEOUT, 10L)
         && SetOption(curl, CURLOPT_CONNECTTIMEOUT, 5L)
         && SetOption(curl, CURLOPT_FOLLOWLOCATION, 0L)
@@ -748,15 +759,22 @@ void TickPresence(bool playing, unsigned int miniGame)
             return;
         presenceRetryAt = now + 10000;
     }
-    if (!pendingApi.empty())
+    while (!pendingApi.empty())
     {
         activeApi = std::move(pendingApi.front());
         pendingApi.pop_front();
+        if (activeApi.cancelled && activeApi.cancelled())
+        {
+            activeApi.complete(0, std::string());
+            activeApi = ApiRequest();
+            continue;
+        }
         if (!Send(Request::Api))
         {
             activeApi.complete(0, std::string());
             activeApi = ApiRequest();
         }
+        return;
     }
 }
 
@@ -807,13 +825,24 @@ std::string SavedPlayerUuid() { return savedUuid; }
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete)
 {
-    if (!IsSignedIn() || path == NULL || *path != '/' || !complete || pendingApi.size() >= 12)
+    return RequestApiMethod(body ? "POST" : "GET", path, body ? body : "", {}, complete);
+}
+
+bool RequestApiMethod(const char* method, const char* path, const std::string& body,
+                      const std::function<bool()>& cancelled,
+                      const std::function<void(long, const std::string&)>& complete)
+{
+    if (!method || (std::strcmp(method, "GET") && std::strcmp(method, "POST") && std::strcmp(method, "DELETE"))
+        || !IsSignedIn() || path == NULL || *path != '/' || std::strpbrk(path, "\r\n ")
+        || !complete || pendingApi.size() >= 12 || body.size() > 32768)
         return false;
     ApiRequest entry;
     entry.url = std::string(kApiUrl) + path;
-    entry.post = body != NULL;
+    entry.method = method;
+    entry.post = entry.method == "POST";
     if (entry.post)
         entry.body = body;
+    entry.cancelled = cancelled;
     entry.complete = complete;
     pendingApi.push_back(std::move(entry));
     return true;
@@ -828,7 +857,7 @@ bool RequestJoinTicket(const char* path, const std::function<void()>& started,
     }), pendingJoins.end());
     if (!IsSignedIn() || pendingJoins.size() >= 2)
         return false;
-    pendingJoins.push_back({std::string(kApiUrl) + path, "{}", true, complete, started, cancelled});
+    pendingJoins.push_back({std::string(kApiUrl) + path, "{}", true, complete, started, cancelled, "POST"});
     return true;
 }
 

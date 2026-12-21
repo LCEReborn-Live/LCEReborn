@@ -32,6 +32,10 @@ std::string RelaySeed(const std::string& nonce);
 // The callback runs on the game thread. A null body selects GET.
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete);
+// Cancellation may be queried from the HTTP worker; captured state must be thread-safe.
+bool RequestApiMethod(const char* method, const char* path, const std::string& body,
+                      const std::function<bool()>& cancelled,
+                      const std::function<void(long, const std::string&)>& complete);
 bool RequestJoinTicket(const char* path, const std::function<void()>& started,
                        const std::function<bool()>& cancelled,
                        const std::function<void(long, const std::string&)>& complete);

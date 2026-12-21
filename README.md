@@ -81,7 +81,7 @@ Special thanks to the team and contributors behind **[LCEReborn](https://github.
 
 ## Credits and license
 
-The LCEReborn Live launcher logo was created by **hedwig**.
+The LCEReborn Live launcher logo was created by **[hedwig (@Hedwig7s)](https://github.com/Hedwig7s)**.
 
 LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party components retain their respective licenses.
 
@@ -154,7 +154,7 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 ### Благодарности и лицензия
 
-Логотип лаунчера LCEReborn Live создал **hedwig**.
+Логотип лаунчера LCEReborn Live создал **[hedwig (@Hedwig7s)](https://github.com/Hedwig7s)**.
 
 LCEReborn основан на восстановленном коде Minecraft: Wii U Edition и других открытых компонентах. Проект не связан с Mojang Studios, Microsoft, 4J Studios или Nintendo и не одобрен ими. Minecraft — товарный знак Mojang Studios и Microsoft; Wii U — товарный знак Nintendo.
 
@@ -179,9 +179,11 @@ LCEReborn основан на восстановленном коде Minecraft:
       <img src="docs/assets/contributors/Snotchy-archbtw-light.png" width="220" height="200" alt="@Snotchy-archbtw — Contributor" />
     </picture>
   </a>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/hedwig-dark.png" />
-    <img src="docs/assets/contributors/hedwig-light.png" width="220" height="200" alt="hedwig — Logo designer; LCEReborn Live launcher logo" />
-  </picture>
+  <a href="https://github.com/Hedwig7s">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/hedwig-dark.png" />
+      <img src="docs/assets/contributors/hedwig-light.png" width="220" height="200" alt="@Hedwig7s — Logo designer" />
+    </picture>
+  </a>
 </p>
 

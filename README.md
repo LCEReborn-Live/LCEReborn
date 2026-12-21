@@ -2,7 +2,6 @@
 
 ![LCEReborn Live banner](docs/assets/lcereborn-live-banner.png)
 
-
 **Legacy Console Edition with Live accounts and online play on Windows, Linux, Wii U, and Nintendo Switch (Beta).**
 
 [English](#en) · [Русский](#ru) · [Website](https://lcereborn.xyz) · [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI)
@@ -25,6 +24,7 @@
 ### Launcher and Live
 
 - Sign in through your browser. The in-game **LCE Live** menu shows friends, invites, available worlds, and achievements your friends share. Live also syncs your achievements and supports account skins and capes. A friend's join link on the Live website opens the launcher. [Live website](https://lcereborn.xyz)
+- Profiles support **Offline** and **LCE Live** accounts. In split screen, each local player chooses a saved profile and keeps their own identity, cosmetics, achievements, and statistics. With **Split screen** disabled, one player can switch between keyboard/mouse and controller during play. [Profiles and local players](docs/pc-launcher.md#accounts-and-local-players)
 - The launcher shows formatted release notes and artwork from LCEReborn Live and upstream LCEReborn. It can receive notifications in the system tray and offers partial updates on Windows and Linux when compatible manifests are available. Supported Linux desktops store the Live session in the keyring. Discord Rich Presence shows your current activity and skin. [Launcher guide](docs/pc-launcher.md) · [Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 
 ### Install on PC
@@ -58,7 +58,18 @@ Enable **Voice Chat** in the audio settings during online play to use the defaul
 
 See the build guides for [Windows and Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md), and [Wii U](docs/building.md). Release build details are in [`docs/live-release.md`](docs/live-release.md). The separate server and website are maintained in [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-The `main` branch also includes fixes made after v1.3.7 for minecart motion on powered loops in multiplayer and split-screen join prompts on PC. [Changes since v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
+#### Game assets and update metadata
+
+Prepared game content is stored in the permanent `game-assets` release rather than tracked in the source tree. GitHub Actions restores it to ignored `assets/` and verifies it against [`resources/game-assets.json`](resources/game-assets.json) before packaging. Player downloads still include game data.
+
+Update manifests live in the separate `update-manifests` release; installers, portable archives, servers, and delta packages remain in versioned releases. [Asset and release pipeline](docs/asset-releases.md)
+
+### Minigame servers
+
+These features are documented for current source and recent nightly builds; check the selected release's notes before downloading.
+
+- **Dedicated minigames:** host fresh Battle, Tumble, Glide, or Build lobbies with `LCERebornServer`. [Server configuration](docs/dedicated-server.md)
+- **Minigames for up to 16 players:** choose **Max players: 8 / 16** in the host's **More Options**, or set `minigame-max-players=16` on a dedicated server. Matching updated clients are required. The HUD shows up to eight player icons, colours repeat after eight, and some maps may share spawn points. [Nightly release notes](docs/releases/v1.3.9-nightly.20261218.9.md)
 
 ## Disclaimers
 
@@ -90,6 +101,7 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 ### Лаунчер и Live
 
 - Вход через браузер. В меню **LCE Live** видны друзья, приглашения, доступные миры и достижения, которыми поделились друзья. Live синхронизирует ваши достижения и поддерживает скины и плащи аккаунта. Ссылка для входа в мир друга с сайта открывает лаунчер. [Сайт Live](https://lcereborn.xyz)
+- Профили поддерживают режимы **Offline** и **LCE Live**. На разделённом экране каждый локальный игрок выбирает сохранённый профиль со своей личностью, косметикой, достижениями и статистикой. При отключённом **Split screen** один игрок может переключаться между клавиатурой с мышью и геймпадом прямо во время игры. [Профили и локальные игроки](docs/pc-launcher.md#accounts-and-local-players)
 - В лаунчере есть новости с иллюстрациями о релизах LCEReborn Live и оригинального LCEReborn, фоновые уведомления в трее и частичные обновления для Windows и Linux при наличии совместимого манифеста. В поддерживаемых средах Linux сессия Live хранится в системной связке ключей. Discord Rich Presence показывает, где вы играете, и отображает ваш скин. [Инструкция по лаунчеру](docs/pc-launcher.md) · [Заметки к релизу](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
 
 ### Установка на ПК
@@ -123,7 +135,18 @@ LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party
 
 Инструкции по сборке есть для [Windows и Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md) и [Wii U](docs/building.md). Сведения о сборке релизов находятся в [`docs/live-release.md`](docs/live-release.md). Сервер и сайт находятся в отдельном репозитории [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-В ветке `main` после v1.3.7 исправлены движение вагонетки на кольце с энергорельсами в мультиплеере и подсказки входа в разделённый экран на ПК. [Изменения после v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
+#### Игровые ассеты и метаданные обновлений
+
+Подготовленные игровые данные хранятся в постоянном релизе `game-assets`, а не в отслеживаемых файлах исходников. Перед упаковкой GitHub Actions восстанавливает их в игнорируемую папку `assets/` и проверяет по [`resources/game-assets.json`](resources/game-assets.json). Сборки для игроков по-прежнему включают игровые данные.
+
+Манифесты обновлений находятся в отдельном релизе `update-manifests`; установщики, портативные архивы, серверы и пакеты частичных обновлений остаются в версионных релизах. [Подготовка ассетов и публикация релизов](docs/asset-releases.md)
+
+### Серверы мини-игр
+
+Эти возможности описаны для текущих исходников и недавних nightly-сборок. Перед скачиванием проверьте заметки выбранного релиза.
+
+- **Выделенные серверы мини-игр:** `LCERebornServer` может запускать новые лобби Battle, Tumble, Glide и Build. [Настройка сервера](docs/dedicated-server.md)
+- **Мини-игры до 16 игроков:** выберите **Max players: 8 / 16** в **More Options** при создании сессии или задайте `minigame-max-players=16` на выделенном сервере. Нужны совместимые обновлённые клиенты. Интерфейс показывает до восьми значков игроков, цвета повторяются после восьмого, а некоторые карты могут использовать общие точки появления. [Заметки к nightly-сборке](docs/releases/v1.3.9-nightly.20261218.9.md)
 
 ### Отдельная благодарность
 
@@ -139,12 +162,6 @@ LCEReborn основан на восстановленном коде Minecraft:
 
 ## Contributors
 
-- [@kkerneldev](https://github.com/kkerneldev)
-# Game assets and update metadata
-
-Prepared game content is downloaded from the permanent `game-assets` release,
-verified against `resources/game-assets.json`, and restored to ignored `assets/`.
-GitHub Actions performs this automatically before packaging. Update manifests live
-in the separate `update-manifests` release; binaries remain versioned.
-See [asset and release pipeline documentation](docs/asset-releases.md).
+| [<img src="https://github.com/kkerneldev.png?size=160" width="80" height="80" alt="kkerneldev" /><br />@kkerneldev](https://github.com/kkerneldev) | [<img src="https://github.com/Snotchy-archbtw.png?size=160" width="80" height="80" alt="Snotchy-archbtw" /><br />@Snotchy-archbtw](https://github.com/Snotchy-archbtw) |
+| :---: | :---: |
 

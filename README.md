@@ -6,7 +6,7 @@
 
 **Legacy Console Edition with friends, online worlds, and mini-games.**
 
-Windows · Linux · Wii U · Nintendo Switch Beta
+Windows · Linux · macOS · Wii U · Nintendo Switch Beta
 
 **[Download](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)** &nbsp; · &nbsp; **[Live website](https://lcereborn.xyz)** &nbsp; · &nbsp; **[Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases)**
 
@@ -36,6 +36,7 @@ Full packages include prepared game data. PC saves stay local.
 | :--- | :--- |
 | <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Installer or portable ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage or portable archive](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/apple.svg" width="20" height="20" alt="" /> &nbsp; **macOS** | [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Full `.wuhb` bundle](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 
@@ -97,6 +98,7 @@ Game assets are restored and verified separately for source builds; full player 
 | :--- | :--- |
 | <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Установщик или портативный ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage или портативный архив](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/apple.svg" width="20" height="20" alt="" /> &nbsp; **macOS** | [Скачать](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Полный пакет `.wuhb`](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
 | <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 

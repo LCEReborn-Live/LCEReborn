@@ -406,6 +406,9 @@ arrayWithLength<int> Textures::anaglyph(arrayWithLength<int> pixels)
 
 void Textures::loadTexture(BufferedImage* image, int texture, bool blur, bool clamp)
 {
+    // -1 binds the renderer's shared white texture; never upload into it on allocation failure.
+    if (texture < 0)
+        return;
     MemSect(0x21);
     GlStateManager::bindTexture(texture);
     GlStateManager::texParameteri(1, 0);
@@ -549,6 +552,13 @@ int Textures::loadTexture(_TEXTURE_NAME textureName, const std::wstring& name)
     }
     setTextureFormat(name);
     texture = MemoryTracker::genTextures();
+    if (texture < 0)
+    {
+        erase(name);
+        sTextureFormat = C4JRender::eTextureFormat_RGBA8;
+        sTextureMipmap = true;
+        return -1;
+    }
     std::wstring tag = L"%blur%";
     bool blur = name.substr(0, tag.length()) == tag;
     if (blur)
@@ -926,6 +936,8 @@ void Textures::loadTexture(BufferedImage* image, int texture)
 int Textures::getTexture(BufferedImage* image, C4JRender::eTextureFormat format, bool mipmap)
 {
     int texture = MemoryTracker::genTextures();
+    if (texture < 0)
+        return -1;
     sTextureFormat = format;
     sTextureMipmap = mipmap;
     loadTexture(image, texture);
@@ -1013,6 +1025,8 @@ void Textures::replaceTextureDirect(arrayWithLength<short> pixels, int width, in
 
 void Textures::releaseTexture(int texture)
 {
+    if (texture < 0)
+        return;
     mTextureImages.erase(texture);
     GlStateManager::deleteTexture(texture);
 }

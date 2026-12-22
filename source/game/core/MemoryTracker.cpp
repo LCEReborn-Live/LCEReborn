@@ -33,7 +33,8 @@ void MemoryTracker::releaseLists(int list)
 int MemoryTracker::genTextures()
 {
     int texture = GlStateManager::genTexture();
-    textureObjects.push_back(texture);
+    if (texture >= 0)
+        textureObjects.push_back(texture);
     return texture;
 }
 

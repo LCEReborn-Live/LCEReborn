@@ -4349,6 +4349,8 @@ int Renderer::TextureCreate()
 
 void Renderer::TextureFree(int texture)
 {
+    if (texture < 0 || texture >= TEXTURE_COUNT || texture == mDefaultTexture)
+        return;
     bool bGlThread = IsGlThread();
 
     if (bGlThread)

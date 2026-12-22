@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstring>
+#include <map>
 #include "game/util/Math.hpp"
 #include "game/ui/FJ_List.hpp"
 #include "game/ui/FJ_ListButton.hpp"
@@ -122,15 +123,40 @@ struct PackButtonLayout
 
 // Draws one image on a pack button: the pack icon, or the normal or the selected button background.
 //
-// Each node owns its own texture (the callback that hands textures out creates a new one per request, and the node
-// releases it when it is destroyed), and a texture is never swapped afterwards. The two backgrounds are shown or hidden
-// instead.
+// Pack nodes share immutable textures. The last node releases the acquired texture.
 //
 // Changing a button's state (focused, unfocused, ...) makes its timeline place its children again. That resets the
 // label's position, can delete extra children and brings the stock button art back. These nodes are pinned to a depth
 // the timeline never uses so they are not replaced. The normal background also runs after the timeline every frame:
 // it puts the stock art out of sight and puts the labels back where they belong, so the look never depends on the
 // button's state.
+struct PackTexture
+{
+    int id;
+    unsigned int width;
+    unsigned int height;
+    unsigned int references;
+    bool borrowed;
+};
+
+std::map<std::wstring, PackTexture> sPackTextures;
+
+void ReleasePackTexture(int texture)
+{
+    for (std::map<std::wstring, PackTexture>::iterator it = sPackTextures.begin(); it != sPackTextures.end(); ++it)
+    {
+        if (it->second.id != texture)
+            continue;
+        if (--it->second.references == 0)
+        {
+            if (!it->second.borrowed)
+                gFui->releaseCustomTexture(texture);
+            sPackTextures.erase(it);
+        }
+        return;
+    }
+}
+
 class PackButtonNode : public fuiRenderNodeCodeGenRect
 {
 public:
@@ -144,10 +170,18 @@ public:
     PackButtonNode(fuiRenderNode* parent, fuiRect* rect, const char* name, unsigned int textureWidth,
                    unsigned int textureHeight, int textureId, bool textureAlpha, Role role,
                    const PackButtonLayout& layout)
-        : fuiRenderNodeCodeGenRect(parent, rect, name, textureWidth, textureHeight, textureId, true, textureAlpha),
+        : fuiRenderNodeCodeGenRect(parent, rect, name, textureWidth, textureHeight, textureId, true, true),
+          m_sharedTexture(textureId),
           m_role(role),
           m_layout(layout)
     {
+        (void)textureAlpha;
+    }
+
+    virtual ~PackButtonNode()
+    {
+        // The base node borrows this texture; release our shared ownership here.
+        ReleasePackTexture(m_sharedTexture);
     }
 
     void pinDepth(unsigned int depth)
@@ -204,6 +238,7 @@ public:
     }
 
 private:
+    int m_sharedTexture;
     Role m_role;
     PackButtonLayout m_layout;
 };
@@ -214,7 +249,22 @@ int AcquireTexture(const std::wstring& name, unsigned int& width, unsigned int& 
     width = 0;
     height = 0;
     hasAlpha = false;
-    return static_cast<int>(gFui->getCustomTexture(name, &width, &height, &hasAlpha));
+    std::map<std::wstring, PackTexture>::iterator found = sPackTextures.find(name);
+    if (found != sPackTextures.end())
+    {
+        ++found->second.references;
+        width = found->second.width;
+        height = found->second.height;
+        hasAlpha = found->second.borrowed;
+        return found->second.id;
+    }
+    int texture = static_cast<int>(gFui->getCustomTexture(name, &width, &height, &hasAlpha));
+    if (texture >= 0)
+    {
+        PackTexture entry = {texture, width, height, 1, hasAlpha};
+        sPackTextures[name] = entry;
+    }
+    return texture;
 }
 } // namespace
 
@@ -262,9 +312,9 @@ void FJ_List_MultiList::addNewItem_ControllerButtonIcon(const std::wstring& labe
         if (normalTexture == -1 || selectedTexture == -1)
         {
             if (normalTexture != -1)
-                gFui->releaseCustomTexture(normalTexture);
+                ReleasePackTexture(normalTexture);
             if (selectedTexture != -1)
-                gFui->releaseCustomTexture(selectedTexture);
+                ReleasePackTexture(selectedTexture);
             hasButtonArt = false;
         }
     }

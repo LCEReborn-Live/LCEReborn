@@ -207,6 +207,8 @@ int ConsoleUIController::TextureSubstitutionCreateCallbackFui(void* context, con
     image.preMultiplyAlpha();
     int texture = Minecraft::GetInstance()->getTextureManager()->getTexture(&image, C4JRender::eTextureFormat_RGBA8,
                                                                             false);
+    if (texture < 0)
+        return -1;
     GlStateManager::bindTexture(texture);
     GlStateManager::texParameteri(0, 1, 1);
     *width = 64;

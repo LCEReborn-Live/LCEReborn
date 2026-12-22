@@ -1,150 +1,176 @@
 <div align="center">
 
-![LCEReborn Live banner](docs/assets/lcereborn-live-banner.png)
+![LCEReborn Live](docs/assets/lcereborn-live-banner.png)
 
+# LCEReborn Live
 
-**Legacy Console Edition with Live accounts and online play on Windows, Linux, Wii U, and Nintendo Switch (Beta).**
+**Legacy Console Edition with friends, online worlds, and mini-games.**
 
-[English](#en) · [Русский](#ru) · [Website](https://lcereborn.xyz) · [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI)
+Windows · Linux · macOS · Wii U · Nintendo Switch Beta
+
+**[Download](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)** &nbsp; · &nbsp; **[Live website](https://lcereborn.xyz)** &nbsp; · &nbsp; **[Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases)**
+
+[English](#en) · [Русский](#ru) · [Team / Команда](#contributors)
 
 </div>
 
 <a id="en"></a>
 
-## English
+## About
 
-**LCEReborn Live** brings Live accounts, friends, online worlds, and mini-games to Legacy Console Edition. It builds on the reconstructed Minecraft: Wii U Edition code for Aquatic Update 1.13 and includes Village & Pillage content adapted from the PS4 Legacy Edition update.
+**LCEReborn Live** is a fork of [LCEReborn](https://github.com/LCEReborn/LCEReborn) with Live accounts, friends, and online play. It builds on the reconstructed Minecraft: Wii U Edition code for the Aquatic Update and includes Village & Pillage content adapted from PS4 Legacy Edition.
 
-### Gameplay
+### In the game
 
-- Play Survival or Creative alone, in local split screen, or online. Join compatible open sessions for Battle, Tumble, Glide, and Build. Leaderboards show global results, friends' scores, and personal records.
-- Village & Pillage adds villages by biome, villager jobs and trading levels, the Wandering Trader, pillager outposts and raids, crossbows, cats, and pandas. Workstations include the cartography table, grindstone, stonecutter, smoker, and blast furnace. [Village & Pillage release notes](docs/releases/v1.3.0.md)
-- The PC version supports keyboard and mouse, controller-specific button hints, and Java-style inventory controls, including dragging stacks, number-key swaps, offhand shortcuts, and Creative hotbar presets. [PC controls](docs/pc-input.md) · [Inventory controls](docs/java-inventory-controls.md)
-- **Old Textures** ships with the PC and Wii U packages. PC players can also use OptiFine and Iris shader packs in single-player view. [PC graphics and packs](docs/pc-platform.md)
+- **Survival and Creative.** Play alone, in local split screen, or online. Each local player can use their own profile, cosmetics, achievements, and statistics.
+- **Battle, Tumble, Glide, and Build.** Join mini-games, compare leaderboard scores, or host a dedicated lobby. Compatible updated builds support sessions for up to 16 players.
+- **Village & Pillage.** Villager professions and trading levels, raids, outposts, crossbows, cats, pandas, and new workstations.
+- **Live.** Browser sign-in, friends, invites, available worlds, account skins and capes, synced achievements, and voice chat.
+- **PC controls and graphics.** Keyboard and mouse, controllers, Java-style inventory controls, and OptiFine/Iris shader packs in single-player view. Old Textures is included on PC and Wii U.
 
-### Launcher and Live
+### Download and play
 
-- Sign in through your browser. The in-game **LCE Live** menu shows friends, invites, available worlds, and achievements your friends share. Live also syncs your achievements and supports account skins and capes. A friend's join link on the Live website opens the launcher. [Live website](https://lcereborn.xyz)
-- The launcher shows formatted release notes and artwork from LCEReborn Live and upstream LCEReborn. It can receive notifications in the system tray and offers partial updates on Windows and Linux when compatible manifests are available. Supported Linux desktops store the Live session in the keyring. Discord Rich Presence shows your current activity and skin. [Launcher guide](docs/pc-launcher.md) · [Release notes](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
+Full packages include prepared game data. PC saves stay local.
 
-### Install on PC
+| Platform | Download |
+| :--- | :--- |
+| <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Installer or portable ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage or portable archive](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/apple.svg" width="20" height="20" alt="" /> &nbsp; **macOS** | [Downloads](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Full `.wuhb` bundle](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 
-Hosting a world? Separate **Windows and Linux dedicated-server packages** are also produced for releases. See [server setup](docs/dedicated-server.md).
+**On PC:** install or extract the package, open the launcher, choose a profile, and select **Play**. Link a Live account in the launcher for online features.
 
-1. Choose the Windows x64 installer or portable ZIP, or the Linux x64/ARM64 AppImage or portable archive. [Latest stable release](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
-2. Start the launcher. All game assets are included; no separate download or import is needed.
-3. Choose a profile and select **Play**. For Live features, sign in from the launcher.
+<details>
+<summary><strong>Wii U and Switch setup</strong></summary>
 
-The PC package includes prepared game data and stores your saves locally. [Bundled game data](docs/game-downloads.md)
+- **Wii U:** copy the `.wuhb` bundle to `wiiu/apps/` on an Aroma SD card. For Cemu, run `python tools/launch_cemu.py "<path to Cemu>" --bundle "<file>.wuhb"`. [Wii U guide](docs/building.md)
+- **Switch:** copy `LCEReborn-Full.nro` to `switch/` on the SD card and launch through Homebrew Menu in application mode. Emulators use their virtual SD card. [Switch guide](docs/switch-building.md)
+- **Sign in:** open **LCE Live** in the main menu, then enter the displayed code at [lcereborn.xyz/authorize](https://lcereborn.xyz/authorize). Your sign-in is saved for the next launch.
 
-### Install on Wii U or Nintendo Switch
+</details>
 
-The full console packages include prepared game data. The stable release includes Wii U alongside the PC builds. The Nintendo Switch Beta has its own download.
+### Play with friends
 
-| Platform | File | How to start |
-| --- | --- | --- |
-| Wii U | Complete `.wuhb` bundle | Copy it to `wiiu/apps/` on an Aroma SD card, or run `python tools/launch_cemu.py "<path to Cemu>" --bundle "<file>.wuhb"`. [Stable release](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [Wii U guide](docs/building.md) |
-| Nintendo Switch (Beta) | `LCEReborn-Full.nro` | Copy it to `switch/` on the SD card and launch from the Homebrew Menu in application mode. An emulator uses its virtual SD card. [Switch Beta download](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) · [Switch guide](docs/switch-building.md) |
+Open a world with online play enabled. Friends can find it in **LCE Live**. Enable **Voice Chat** in the audio settings to use your default microphone with noise suppression and automatic voice detection.
 
-Open **LCE Live** in the game's main menu and enter the displayed code on your phone or PC. Your sign-in is saved for the next launch. Friends can see **Playing on Nintendo Switch** or **Playing on Wii U** when you're in a world or mini-game. [Enter your code](https://lcereborn.xyz/authorize)
+For a dedicated world or mini-game lobby, use the separate **Windows or Linux server package**. Players connect through **Add Server**. [Server setup](docs/dedicated-server.md)
 
-### Live networking
+<details>
+<summary><strong>16-player sessions and networking</strong></summary>
 
-To host for friends, open a world with online play enabled. Available friends' worlds appear in the **LCE Live** menu. On PC, the Live client tries direct TCP, then ICE/STUN peer-to-peer, then the relay. [PC networking](docs/p2p-build.md)
+Choose **Max players: 8 / 16** under **More Options** when creating a mini-game, or set `minigame-max-players=16` on a dedicated server. Use matching updated clients and check the selected release's notes. The HUD shows up to eight player icons; colours repeat after eight, and some maps share spawn points.
 
-Enable **Voice Chat** in the audio settings during online play to use the default microphone with noise suppression and automatic voice detection. Hosts can adjust per-player voice traffic limits with `LCE_VOICE_MAX_PACKETS_PER_SECOND` and `LCE_VOICE_MAX_BYTES_PER_SECOND`. [Dedicated server guide](docs/dedicated-server.md)
+On PC, Live tries direct TCP, then ICE/STUN peer-to-peer, then relay. [Networking guide](docs/p2p-build.md)
 
-### Build from source
+</details>
 
-See the build guides for [Windows and Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md), and [Wii U](docs/building.md). Release build details are in [`docs/live-release.md`](docs/live-release.md). The separate server and website are maintained in [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
+### Guides and development
 
-The `main` branch also includes fixes made after v1.3.7 for minecart motion on powered loops in multiplayer and split-screen join prompts on PC. [Changes since v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
+[Launcher & profiles](docs/pc-launcher.md) · [PC controls](docs/pc-input.md) · [Inventory](docs/java-inventory-controls.md) · [Graphics & packs](docs/pc-platform.md) · [Village & Pillage](docs/releases/v1.3.0.md)
 
-## Disclaimers
+**Build:** [Windows & Linux](docs/pc-platform.md) · [Wii U](docs/building.md) · [Switch](docs/switch-building.md)
 
-LCEReborn is a community reconstruction project and is not affiliated with or endorsed by Mojang Studios, Microsoft, 4J Studios, or Nintendo. Minecraft is a trademark of Mojang Studios and Microsoft; Wii U is a trademark of Nintendo.
+Game assets are restored and verified separately for source builds; full player packages already include them. See [asset packaging](docs/asset-releases.md) and [release builds](docs/live-release.md). The Live backend and website live in [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-## Special thanks
-
-Special thanks to the team and contributors behind **[LCEReborn](https://github.com/LCEReborn/LCEReborn)**. LCEReborn Live is a fork of their project, and their work on the PC port is the foundation for our client and Live integration.
-
-## Credits and license
-
-The LCEReborn Live launcher logo was created by **hedwig**.
-
-LCEReborn code is licensed under the [GNU GPL v3 or later](LICENSE). Third-party components retain their respective licenses.
+---
 
 <a id="ru"></a>
 
-## Русский
+## О проекте
 
-**LCEReborn Live** добавляет в Legacy Console Edition аккаунты Live, друзей, сетевые миры и мини-игры. Игра основана на восстановленном коде Minecraft: Wii U Edition версии Aquatic Update 1.13 и включает контент Village & Pillage из обновления PS4 Legacy Edition.
+**LCEReborn Live** — форк [LCEReborn](https://github.com/LCEReborn/LCEReborn) с аккаунтами Live, друзьями и сетевой игрой. Основан на восстановленном коде Minecraft: Wii U Edition времён Aquatic Update и включает контент Village & Pillage из PS4 Legacy Edition.
 
-### Игровые возможности
+### Что есть в игре
 
-- Выживание и творческий режим в одиночку, на разделённом экране или по сети. Поиск открытых сессий Battle, Tumble, Glide и Build. В таблицах рекордов доступны общие результаты, результаты друзей и личные рекорды.
-- Village & Pillage добавляет деревни по биомам, профессии и уровни торговли жителей, странствующего торговца, аванпосты и рейды разбойников, арбалеты, кошек и панд. Среди новых рабочих блоков — стол картографа, точило, камнерез, коптильня и плавильная печь. [Заметки к Village & Pillage](docs/releases/v1.3.0.md)
-- На ПК есть клавиатура и мышь, подсказки для разных геймпадов и управление инвентарём в стиле Java Edition. Можно распределять стопки перетаскиванием, менять предметы клавишами 1–9, переключать вторую руку и сохранять наборы хотбара в творческом режиме. [Управление на ПК](docs/pc-input.md) · [Управление инвентарём](docs/java-inventory-controls.md)
-- Набор **Old Textures** входит в сборки для ПК и Wii U. На ПК с одним игроком на экране можно использовать шейдерпаки OptiFine и Iris. [Графика и наборы ресурсов на ПК](docs/pc-platform.md)
+- **Выживание и творческий режим.** Играйте в одиночку, на разделённом экране или по сети. У каждого локального игрока могут быть свой профиль, косметика, достижения и статистика.
+- **Battle, Tumble, Glide и Build.** Присоединяйтесь к мини-играм, сравнивайте рекорды или запускайте выделенное лобби. Совместимые обновлённые сборки поддерживают сессии до 16 игроков.
+- **Village & Pillage.** Профессии и уровни торговли жителей, рейды, аванпосты, арбалеты, кошки, панды и новые рабочие блоки.
+- **Live.** Вход через браузер, друзья, приглашения, доступные миры, скины и плащи аккаунта, синхронизация достижений и голосовой чат.
+- **Управление и графика на ПК.** Клавиатура и мышь, геймпады, инвентарь в стиле Java и шейдерпаки OptiFine/Iris с одним игроком на экране. Old Textures входит в сборки для ПК и Wii U.
 
-### Лаунчер и Live
+### Скачать и играть
 
-- Вход через браузер. В меню **LCE Live** видны друзья, приглашения, доступные миры и достижения, которыми поделились друзья. Live синхронизирует ваши достижения и поддерживает скины и плащи аккаунта. Ссылка для входа в мир друга с сайта открывает лаунчер. [Сайт Live](https://lcereborn.xyz)
-- В лаунчере есть новости с иллюстрациями о релизах LCEReborn Live и оригинального LCEReborn, фоновые уведомления в трее и частичные обновления для Windows и Linux при наличии совместимого манифеста. В поддерживаемых средах Linux сессия Live хранится в системной связке ключей. Discord Rich Presence показывает, где вы играете, и отображает ваш скин. [Инструкция по лаунчеру](docs/pc-launcher.md) · [Заметки к релизу](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
+Полные сборки уже содержат игровые данные. Сохранения на ПК хранятся локально.
 
-### Установка на ПК
+| Платформа | Скачать |
+| :--- | :--- |
+| <img src="docs/assets/platforms/windows11.svg" width="20" height="20" alt="" /> &nbsp; **Windows x64** | [Установщик или портативный ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/linux.svg" width="20" height="20" alt="" /> &nbsp; **Linux x64 / ARM64** | [AppImage или портативный архив](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/apple.svg" width="20" height="20" alt="" /> &nbsp; **macOS** | [Скачать](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/wiiu.svg" width="20" height="20" alt="" /> &nbsp; **Wii U** | [Полный пакет `.wuhb`](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) |
+| <img src="docs/assets/platforms/nintendoswitch.svg" width="20" height="20" alt="" /> &nbsp; **Nintendo Switch · Beta** | [`LCEReborn-Full.nro`](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) |
 
-Для хостинга мира также собираются отдельные **dedicated-серверы для Windows и Linux**. Подробнее: [настройка сервера](docs/dedicated-server.md).
+**На ПК:** установите или распакуйте сборку, откройте лаунчер, выберите профиль и нажмите **Play**. Для функций Live привяжите аккаунт в лаунчере.
 
-1. Выберите установщик или портативный ZIP для Windows x64 либо AppImage или портативный архив для Linux x64/ARM64. [Последний стабильный релиз](https://github.com/LCEReborn-Live/LCEReborn/releases/latest)
-2. Запустите лаунчер. Все игровые ассеты уже включены; отдельное скачивание или импорт не нужны.
-3. Выберите профиль и нажмите **Play**. Для функций Live войдите в аккаунт в лаунчере.
+<details>
+<summary><strong>Установка на Wii U и Switch</strong></summary>
 
-Игровые данные уже включены в сборку. Сохранения хранятся локально. [Игровые ассеты](docs/game-downloads.md)
+- **Wii U:** скопируйте пакет `.wuhb` в `wiiu/apps/` на SD-карте для Aroma. Для Cemu выполните `python tools/launch_cemu.py "<путь к Cemu>" --bundle "<файл>.wuhb"`. [Инструкция для Wii U](docs/building.md)
+- **Switch:** скопируйте `LCEReborn-Full.nro` в `switch/` на SD-карте и запустите через Homebrew Menu в режиме приложения. Для эмулятора используйте виртуальную SD-карту. [Инструкция для Switch](docs/switch-building.md)
+- **Вход в аккаунт:** откройте **LCE Live** в главном меню и введите код с экрана на [lcereborn.xyz/authorize](https://lcereborn.xyz/authorize). Вход сохранится после перезапуска.
 
-### Установка на Wii U и Nintendo Switch
+</details>
 
-Полные консольные пакеты включают подготовленные игровые данные. Стабильный релиз включает Wii U и сборки для ПК. Для Nintendo Switch Beta есть отдельная ссылка.
+### Играть с друзьями
 
-| Платформа | Файл | Как запустить |
-| --- | --- | --- |
-| Wii U | Полный пакет `.wuhb` | Скопируйте файл в `wiiu/apps/` на SD-карте для Aroma или выполните `python tools/launch_cemu.py "<путь к Cemu>" --bundle "<файл>.wuhb"`. [Стабильный релиз](https://github.com/LCEReborn-Live/LCEReborn/releases/latest) · [Инструкция для Wii U](docs/building.md) |
-| Nintendo Switch (Beta) | `LCEReborn-Full.nro` | Скопируйте файл в `switch/` на SD-карте и запустите через Homebrew Menu в режиме приложения. Для эмулятора используйте виртуальную SD-карту. [Скачать Switch Beta](https://github.com/LCEReborn-Live/LCEReborn/releases/tag/v1.2.7) · [Инструкция для Switch](docs/switch-building.md) |
+Откройте мир с включённой сетевой игрой. Друзья найдут его в меню **LCE Live**. Включите **Voice Chat** в настройках звука: игра использует микрофон по умолчанию, подавляет шум и автоматически определяет речь.
 
-Откройте **LCE Live** в главном меню игры и введите код с экрана на телефоне или ПК. Вход сохранится после перезапуска. Когда вы в мире или мини-игре, друзья увидят **Playing on Nintendo Switch** или **Playing on Wii U**. [Ввести код](https://lcereborn.xyz/authorize)
+Для отдельного мира или лобби мини-игры есть **серверные сборки Windows и Linux**. Игроки подключаются через **Add Server**. [Настройка сервера](docs/dedicated-server.md)
 
-### Сеть Live
+<details>
+<summary><strong>Сессии на 16 игроков и подключение</strong></summary>
 
-Чтобы друзья могли подключиться, откройте мир с включённой сетевой игрой. Доступные миры друзей появятся в меню **LCE Live**. На ПК клиент пробует прямое TCP-подключение, затем P2P через ICE/STUN и, если нужно, подключение через ретранслятор. [Сеть на ПК](docs/p2p-build.md)
+Выберите **Max players: 8 / 16** в **More Options** при создании мини-игры или задайте `minigame-max-players=16` на выделенном сервере. Нужны совместимые обновлённые клиенты; проверьте заметки выбранного релиза. Интерфейс показывает до восьми значков игроков, цвета повторяются после восьмого, а некоторые карты используют общие точки появления.
 
-Чтобы включить голосовой чат в сетевой игре, выберите **Voice Chat** в настройках звука. Игра использует микрофон по умолчанию, подавляет шум и автоматически определяет речь. Хост может настроить ограничения голосового трафика на игрока через `LCE_VOICE_MAX_PACKETS_PER_SECOND` и `LCE_VOICE_MAX_BYTES_PER_SECOND`. [Инструкция по выделенному серверу](docs/dedicated-server.md)
+На ПК Live пробует прямое TCP-подключение, затем P2P через ICE/STUN и подключение через ретранслятор. [Сеть на ПК](docs/p2p-build.md)
 
-### Сборка из исходников
+</details>
 
-Инструкции по сборке есть для [Windows и Linux](docs/pc-platform.md), [Nintendo Switch](docs/switch-building.md) и [Wii U](docs/building.md). Сведения о сборке релизов находятся в [`docs/live-release.md`](docs/live-release.md). Сервер и сайт находятся в отдельном репозитории [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
+### Инструкции и разработка
 
-В ветке `main` после v1.3.7 исправлены движение вагонетки на кольце с энергорельсами в мультиплеере и подсказки входа в разделённый экран на ПК. [Изменения после v1.3.7](https://github.com/LCEReborn-Live/LCEReborn/compare/v1.3.7...main)
+[Лаунчер и профили](docs/pc-launcher.md) · [Управление на ПК](docs/pc-input.md) · [Инвентарь](docs/java-inventory-controls.md) · [Графика и наборы ресурсов](docs/pc-platform.md) · [Village & Pillage](docs/releases/v1.3.0.md)
 
-### Отдельная благодарность
+**Сборка:** [Windows и Linux](docs/pc-platform.md) · [Wii U](docs/building.md) · [Switch](docs/switch-building.md)
 
-Спасибо команде и участникам **[LCEReborn](https://github.com/LCEReborn/LCEReborn)**. LCEReborn Live — форк этого проекта: их работа над PC-портом стала основой нашего клиента и интеграции Live.
+При сборке из исходников игровые ассеты восстанавливаются и проверяются отдельно; в полные пакеты для игроков они уже включены. Подробнее: [упаковка ассетов](docs/asset-releases.md) и [сборка релизов](docs/live-release.md). Серверная часть Live и сайт находятся в [LiveAPI](https://github.com/LCEReborn-Live/LiveAPI).
 
-### Благодарности и лицензия
+---
 
-Логотип лаунчера LCEReborn Live создал **hedwig**.
+<a id="contributors"></a>
 
-LCEReborn основан на восстановленном коде Minecraft: Wii U Edition и других открытых компонентах. Проект не связан с Mojang Studios, Microsoft, 4J Studios или Nintendo и не одобрен ими. Minecraft — товарный знак Mojang Studios и Microsoft; Wii U — товарный знак Nintendo.
+<h2 align="center">Team · Команда</h2>
 
-Код LCEReborn распространяется по лицензии [GNU GPL v3 или новее](LICENSE). Сторонние компоненты распространяются по своим лицензиям.
+<p align="center">
+  <a href="https://github.com/kkerneldev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/kkerneldev-dark.png" />
+      <img src="docs/assets/contributors/kkerneldev-light.png" width="220" height="200" alt="@kkerneldev — Project owner" />
+    </picture>
+  </a>
+  <a href="https://github.com/Snotchy-archbtw">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/Snotchy-archbtw-dark.png" />
+      <img src="docs/assets/contributors/Snotchy-archbtw-light.png" width="220" height="200" alt="@Snotchy-archbtw — Contributor" />
+    </picture>
+  </a>
+  <a href="https://github.com/Hedwig7s">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/hedwig-dark.png" />
+      <img src="docs/assets/contributors/hedwig-light.png" width="220" height="200" alt="@Hedwig7s — Logo designer" />
+    </picture>
+  </a>
+</p>
 
-## Contributors
+### Credits & license · Благодарности и лицензия
 
-- [@kkerneldev](https://github.com/kkerneldev)
-# Game assets and update metadata
+Thanks to the **[LCEReborn team and contributors](https://github.com/LCEReborn/LCEReborn)** for the PC port that made this fork possible. The launcher logo was created by **[hedwig](https://github.com/Hedwig7s)**.
 
-Prepared game content is downloaded from the permanent `game-assets` release,
-verified against `resources/game-assets.json`, and restored to ignored `assets/`.
-GitHub Actions performs this automatically before packaging. Update manifests live
-in the separate `update-manifests` release; binaries remain versioned.
-See [asset and release pipeline documentation](docs/asset-releases.md).
+Спасибо **[команде и участникам LCEReborn](https://github.com/LCEReborn/LCEReborn)** за PC-порт, ставший основой этого форка. Логотип лаунчера создал **[hedwig](https://github.com/Hedwig7s)**.
 
+Code: **[GNU GPL v3 or later](LICENSE)**. Third-party components keep their own licenses. / Код: **GNU GPL v3 или новее**. Сторонние компоненты сохраняют свои лицензии.
+
+<sub>Unofficial community project. Not affiliated with or endorsed by Mojang Studios, Microsoft, 4J Studios, or Nintendo. Minecraft is a trademark of Mojang Studios and Microsoft; Wii U is a trademark of Nintendo.</sub>
+
+<sub>Неофициальный проект сообщества. Не связан с Mojang Studios, Microsoft, 4J Studios или Nintendo и не одобрен ими. Minecraft — товарный знак Mojang Studios и Microsoft; Wii U — товарный знак Nintendo.</sub>

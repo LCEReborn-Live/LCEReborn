@@ -587,9 +587,7 @@ def packs_text():
 
 
 def readme_text(source, glibc):
-    readme = read(os.path.join(ROOT, "README.md"))
-    disclaimers = block(readme, "## Disclaimers", "\n## ", os.path.join(ROOT, "README.md"))
-    disclaimers = disclaimers[len("## Disclaimers"):-len("\n## ")].strip()
+    disclaimers = read(os.path.join(TOOLS, "package", "disclaimers.txt")).strip()
     build = source["commit"][:12] + (" with uncommitted changes" if source["dirty"] else "")
     title = "LCEReborn for Linux" if LINUX else "LCEReborn for PC"
     folder = ("~/.local/share/LCEReborn. Everything the launcher\n"

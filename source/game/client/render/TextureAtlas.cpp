@@ -1057,7 +1057,8 @@ void TextureAtlas::loadUVs()
         addIcon(true, 37, 0, L"fletching_table_front");
         addIcon(true, 37, 1, L"fletching_table_side");
         addIcon(true, 37, 2, L"fletching_table_top");
-        addIcon(true, 37, 6, L"smooth_stone");
+        // Smooth stone uses the stone slab's top surface, not the grindstone rim.
+        addIcon(true, 0, 6, L"smooth_stone");
         addIcon(true, 37, 4, L"grindstone_axle");
         addIcon(true, 37, 5, L"grindstone_wheel");
         addIcon(true, 37, 6, L"grindstone_rim");

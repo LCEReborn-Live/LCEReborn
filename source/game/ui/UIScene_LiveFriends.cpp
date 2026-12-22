@@ -9,6 +9,9 @@
 #include <algorithm>
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include <chrono>
+#include <fstream>
+#include <iterator>
+#include "platform/pc/PcPaths.hpp"
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/CProfile.hpp"
 #include "platform/wiiu/WiiULiveSocial.hpp"
@@ -291,7 +294,7 @@ bool UIScene_LiveFriends::HandleMouseInput()
         return true;
     }
     const bool clicked = (clicks & (C_4JInput::EPcMenuClick_Primary | C_4JInput::EPcMenuClick_Quick)) != 0;
-    if (clicked && !m_inviteMode)
+    if (clicked)
     {
         const char* titles[eTab_Count] = {"LoadGameTabTitle", "NewGameTabTitle", "JoinGameTabTitle"};
         FJ_FuiNode* root = m_movie->getRootNode()->getFuiNode();
@@ -607,7 +610,7 @@ void UIScene_LiveFriends::SetTabTitles()
         if (title != NULL && title->asFJ_Base() != NULL)
         {
             title->asFJ_Base()->SetLabel(labels[tab]);
-            if (m_inviteMode && tab > 0) title->setVisible(false);
+            if (m_inviteMode && tab == eTab_Invites) title->setVisible(false);
         }
     }
 }
@@ -621,39 +624,16 @@ void UIScene_LiveFriends::ApplyReferenceLayout()
     FJ_FuiNode* root = m_movie->getRootNode()->getFuiNode();
     if (m_inviteMode)
     {
-        // This is a scene-local presentation of the existing Load/Create/Join
-        // movie. The original menu scene never calls this path and stays intact.
-        FJ_FuiNode* load = root->getChildByName("LoadGame");
-        FJ_FuiNode* create = root->getChildByName("NewGame");
+        // Keep native Friends/Requests tabs and their focus handling in-game.
         FJ_FuiNode* join = root->getChildByName("JoinGame");
-        if (load == NULL || load->getNumChildren() == 0) return;
-
-        load->setVisible(true);
-        if (create) create->setVisible(false);
         if (join) join->setVisible(false);
-        const char* hiddenNodes[] = {"TabOff_Load", "TabOff_Create", "TabOff_Join",
-                                     "NewGameTabTitle", "JoinGameTabTitle"};
+        const char* hiddenNodes[] = {"TabOff_Join", "JoinGameTabTitle"};
         for (const char* nodeName : hiddenNodes)
         {
             FJ_FuiNode* node = root->getChildByName(nodeName);
             if (node) node->setVisible(false);
         }
 
-        FJ_FuiNode* title = root->getChildByName("LoadGameTabTitle");
-        FJ_FuiNode* selectedTab = load->getChildByName("TabLeft");
-        FJ_FuiNode* body = load->getChildAt(0);
-        if (title && title->asFJ_Base())
-        {
-            title->asFJ_Base()->SetLabelAlignment(2);
-            // Call the base implementation so the label's text field is laid
-            // out with the new centered alignment instead of the tab default.
-            title->asFJ_Base()->FJ_Base::SetLabel(L"Friends");
-            CenterNodeOnStageX(title, m_movie->getStageWidth());
-        }
-        // Stretch the native selected tab cap across the header. The row list,
-        // bevels, text, selection and controller focus remain native FUI items.
-        if (selectedTab && selectedTab->getNumChildren() > 0)
-            selectedTab->getChildAt(0)->setWidth(body->getWidth());
     }
     if (root->getChildByName("iggy_LiveProfile") != NULL) return;
     FJ_FuiNode* page = root->getChildByName("LoadGame");
@@ -925,10 +905,29 @@ void UIScene_LiveFriends::PopulateLists()
     if (m_movie == NULL) return;
     for (int tab = 0; tab < eTab_Count; ++tab)
     {
-        if (m_inviteMode && tab != eTab_Friends) continue;
+        if (m_inviteMode && tab == eTab_Invites) continue;
         m_lists[tab].clearList();
         if (tab == eTab_Friends && !m_inviteMode)
-            m_lists[tab].AddNewItem(L"+  Add Friend", 0, std::wstring());
+        {
+            std::wstring addIcon;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+            const std::wstring iconName = L"live_add_friend_plus";
+            if (!hasRegisteredSubstitutionTexture(iconName))
+            {
+                std::ifstream file((PcResourceRoot() + "/ui/pixel-plus.png").c_str(), std::ios::binary);
+                const std::vector<char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                if (!bytes.empty())
+                {
+                    unsigned char* data = new unsigned char[bytes.size()];
+                    std::memcpy(data, &bytes[0], bytes.size());
+                    registerSubstitutionTexture(iconName, data, static_cast<unsigned int>(bytes.size()), true);
+                }
+            }
+            if (hasRegisteredSubstitutionTexture(iconName))
+                addIcon = iconName;
+#endif
+            m_lists[tab].AddNewItem(addIcon.empty() ? L"+  Add Friend" : L"Add Friend", 0, addIcon);
+        }
         for (size_t index = 0; index < m_entries[tab].size(); ++index)
         {
             const std::wstring iconName = RegisterFaceIcon(m_entries[tab][index]);
@@ -1024,7 +1023,8 @@ void UIScene_LiveFriends::SelectTab(ETab tab)
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     PcLiveBridge::Scope accountScope(m_playerId);
 #endif
-    if (tab < eTab_Friends || tab >= eTab_Count || tab == m_tab) return;
+    if (tab < eTab_Friends || tab >= eTab_Count || tab == m_tab
+        || (m_inviteMode && tab == eTab_Invites)) return;
     m_tab = tab;
     gConsoleUIController.PlayUISFX(SoundEvents::UI_FOCUS);
     static_cast<FJ_LoadCreateJoinMenu*>(m_movie->getRootNode()->getFuiNode())->SetActiveTab(tab);
@@ -1144,7 +1144,7 @@ void UIScene_LiveFriends::handleTouchInput(unsigned int, int, int, int touchBox,
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     PcLiveBridge::Scope accountScope(m_playerId);
 #endif
-    if (!pressed || m_inviteMode || touchBox < 4 || touchBox >= 4 + eTab_Count)
+    if (!pressed || touchBox < 4 || touchBox >= 4 + eTab_Count)
         return;
     SelectTab(static_cast<ETab>(touchBox - 4));
 }
@@ -1178,12 +1178,14 @@ void UIScene_LiveFriends::handleInput(int playerId, int action, bool repeat, boo
     }
     else if (action == EControllerActions_MenuLeft || action == EControllerActions_MenuLeftScroll)
     {
-        if (!m_inviteMode) SelectTab(static_cast<ETab>((m_tab + eTab_Count - 1) % eTab_Count));
+        const int count = m_inviteMode ? 2 : eTab_Count;
+        SelectTab(static_cast<ETab>((m_tab + count - 1) % count));
         handled = true;
     }
     else if (action == EControllerActions_MenuRight || action == EControllerActions_MenuRightScroll)
     {
-        if (!m_inviteMode) SelectTab(static_cast<ETab>((m_tab + 1) % eTab_Count));
+        const int count = m_inviteMode ? 2 : eTab_Count;
+        SelectTab(static_cast<ETab>((m_tab + 1) % count));
         handled = true;
     }
     else if (action == EControllerActions_MenuStart)

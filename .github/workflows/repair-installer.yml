@@ -1,0 +1,28 @@
+name: Publish repaired Windows installer
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --no-default-features
+        working-directory: installer/src-tauri
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+        working-directory: installer/src-tauri
+      - run: python installer/tools/package.py x86_64-pc-windows-msvc
+      - name: Publish repaired installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = 'v1.4.1-nightly.20261222.1'
+          $name = 'LCEReborn-Live-Installer-1.4.1-nightly.20261222.1.exe'
+          Copy-Item installer/src-tauri/target/x86_64-pc-windows-msvc/release/LCEReborn-Setup.exe $name
+          gh release upload $tag $name installer/dist/LCEReborn-Setup-Windows-x64.zip --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 tools/publish_release_catalog.py

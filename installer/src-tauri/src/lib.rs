@@ -214,7 +214,7 @@ pub fn run(
         ensure!(download.tag == tag && download.size == bytes,
             "The available package changed. Check for updates again to confirm its new size.");
         let (stage, files) = stage_package(root, pkg, &download, job, progress)?;
-        Some(maintenance::apply(&receipt, old, &stage.path().join("payload"), files,
+        Some(maintenance::apply(&receipt, old, stage.path(), files,
             download.tag, job, progress)?)
     } else {
         let nightly = match action {

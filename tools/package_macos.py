@@ -23,7 +23,12 @@ def native_live_files(build):
 
 
 def run(*args):
-    return subprocess.run([str(arg) for arg in args], check=True, capture_output=True, text=True).stdout
+    result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True)
+    if result.returncode:
+        print(result.stdout, file=sys.stderr, end="")
+        print(result.stderr, file=sys.stderr, end="")
+        result.check_returncode()
+    return result.stdout
 
 
 def package(build, output, allow_dirty=False):

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,34 @@ def run(*args):
         print(result.stderr, file=sys.stderr, end="")
         result.check_returncode()
     return result.stdout
+
+
+def flatten_frameworks(app):
+    # copytree has materialized root framework aliases. Keep that shallow
+    # layout only: a real Resources directory alongside Versions is ambiguous.
+    for framework in app.rglob("*.framework"):
+        versions = framework / "Versions"
+        if versions.is_dir():
+            if not (framework / framework.stem).is_file() or not (framework / "Resources" / "Info.plist").is_file():
+                raise RuntimeError("Incomplete framework root: %s" % framework)
+            shutil.rmtree(versions)
+    for path in app.rglob("*"):
+        if not path.is_file():
+            continue
+        with path.open("rb") as handle:
+            magic = handle.read(4)
+        if magic not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+            continue
+        def shallow(name):
+            return re.sub(r"(\.framework)/Versions/[^/]+/", r"\1/", name)
+        for line in run("otool", "-L", path).splitlines()[1:]:
+            name = line.strip().split(" (compatibility version", 1)[0]
+            if shallow(name) != name:
+                run("install_name_tool", "-change", name, shallow(name), path)
+        for name in run("otool", "-D", path).splitlines()[1:]:
+            name = name.strip()
+            if shallow(name) != name:
+                run("install_name_tool", "-id", shallow(name), path)
 
 
 def package(build, output, allow_dirty=False):
@@ -80,6 +109,7 @@ def package(build, output, allow_dirty=False):
         shutil.copytree(app, flat, symlinks=False)
         shutil.rmtree(app)
         flat.rename(app)
+        flatten_frameworks(app)
         sbom_paths = list((qt / "sbom").glob("qtbase-*.spdx.json"))
         if len(sbom_paths) != 1:
             raise RuntimeError("Expected one qtbase SBOM")

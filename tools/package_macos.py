@@ -130,10 +130,19 @@ def package(build, output, allow_dirty=False):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(text, encoding="utf-8")
         shutil.copy2(Path(pc.ROOT) / "LICENSE", root / "LICENSE.txt")
+        # Only executable code belongs in MacOS; seal game data as resources.
+        resources = contents / "Resources"
+        resources.mkdir(exist_ok=True)
+        for path in list(binaries.iterdir()):
+            if path.is_dir():
+                shutil.move(str(path), str(resources / path.name))
         (root / "SOURCE.json").write_text(json.dumps({"commit": source["commit"], "repository": source["repository"],
                                                      "architecture": platform.machine()}, indent=2), encoding="utf-8")
         # Sign nested Mach-O code first, then framework directories and outer bundle.
         for path in sorted(app.rglob("*")):
+            # Signing the main executable signs its bundle; do that last.
+            if path == binaries / "LCERebornLauncher":
+                continue
             if not path.is_file():
                 continue
             with path.open("rb") as handle:

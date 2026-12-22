@@ -20,6 +20,8 @@ def main():
                 path.chmod(0o755 if mode & 0o111 else 0o644)
         app = root / "LCEReborn.app"
         binaries = app / "Contents" / "MacOS"
+        assert (app / "Contents" / "Resources" / "resources" / "ui").is_dir()
+        assert not (binaries / "resources").exists()
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith(("QT_", "DYLD_"))}

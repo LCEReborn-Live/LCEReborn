@@ -121,7 +121,7 @@ void PlayLiveInviteSound(QObject* context)
     const unsigned int generation = ++gLiveInviteSoundGeneration;
     mciSendStringW(L"close LCEInviteSound", nullptr, 0, nullptr);
     const QString soundPath = QDir::toNativeSeparators(
-        QDir(QCoreApplication::applicationDirPath()).filePath("resources/xbox-360-achievement-sound.mp3"));
+        QDir(LauncherPaths::ResourcesDir()).filePath("xbox-360-achievement-sound.mp3"));
     const QString open = QString("open \"%1\" type mpegvideo alias LCEInviteSound").arg(soundPath);
     if (mciSendStringW(reinterpret_cast<LPCWSTR>(open.utf16()), nullptr, 0, nullptr) == 0
         && mciSendStringW(L"play LCEInviteSound", nullptr, 0, nullptr) == 0)
@@ -1361,8 +1361,8 @@ void MainWindow::StartGame()
         }
         liveDirectory = directory->path();
         mLiveDirectory = liveDirectory;
-        QFile::copy(QDir(QCoreApplication::applicationDirPath()).filePath(
-                        "resources/xbox-360-achievement-sound.mp3"),
+        QFile::copy(QDir(LauncherPaths::ResourcesDir()).filePath(
+                        "xbox-360-achievement-sound.mp3"),
                     QDir(liveDirectory).filePath("xbox-360-achievement-sound.mp3"));
         mGameAccountIds.clear(); mRevokedGameAccounts.clear();
         for (const auto& record : mStore.Accounts().Records()) {

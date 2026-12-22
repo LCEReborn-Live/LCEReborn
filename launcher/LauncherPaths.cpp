@@ -30,7 +30,12 @@ QString DataDir()
 
 QString AssetsDir()
 {
-    const QString bundled = InstallDir() + "/assets";
+    const QString bundled =
+#if defined(Q_OS_MACOS)
+        InstallDir() + "/../Resources/assets";
+#else
+        InstallDir() + "/assets";
+#endif
     if (QFileInfo(bundled + "/Common/Media/MediaWiiU.arc").isFile())
         return bundled;
     return DataDir() + "/assets";
@@ -38,7 +43,11 @@ QString AssetsDir()
 
 QString ResourcesDir()
 {
+#if defined(Q_OS_MACOS)
+    return InstallDir() + "/../Resources/resources";
+#else
     return InstallDir() + "/resources";
+#endif
 }
 
 QString GameExecutable()

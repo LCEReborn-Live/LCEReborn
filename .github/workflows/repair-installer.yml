@@ -20,8 +20,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $tag = 'v1.4.1-nightly.20261222.1'
-          $name = 'LCEReborn-Live-Installer-1.4.1-nightly.20261222.1.exe'
+          $tag = 'v1.4.1-nightly.20261222.2'
+          $name = 'LCEReborn-Live-Installer-1.4.1-nightly.20261222.2.exe'
           Copy-Item installer/src-tauri/target/x86_64-pc-windows-msvc/release/LCEReborn-Setup.exe $name
           gh release upload $tag $name installer/dist/LCEReborn-Setup-Windows-x64.zip --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

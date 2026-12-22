@@ -387,11 +387,19 @@ pub(super) fn update_channel(
     let (updates, install) = manifests(shared.as_ref(), &target, platform(pkg)?.2)?;
     progress.send("Reading patch catalog", 0, 0, 0);
     let catalog: Catalog = serde_json::from_slice(&release::metadata(&updates, job)?)?;
-    let local = old
+    let local = match old
         .files
         .iter()
         .find(|e| e.path == LOCAL)
-        .context("The installed version has no update inventory.")?;
+    {
+        Some(local) => local,
+        None => {
+            let full = target.portable(pkg)?;
+            bail!("FULL_PACKAGE_CONFIRM:{}", serde_json::json!({
+                "tag": full.tag, "bytes": full.size,
+            }));
+        }
+    };
     ensure!(
         local.size <= METADATA_LIMIT as u64,
         "Installation inventory is too large."

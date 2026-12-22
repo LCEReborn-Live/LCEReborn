@@ -25,6 +25,30 @@ void UIControl_MultiList::AddNewLabel(const std::wstring& label, int id)
     addElement(type, id);
 }
 
+void UIControl_MultiList::SetSmoothScroll(bool enabled)
+{
+    if (m_fuiRenderNode == NULL)
+        return;
+    static_cast<FJ_List_MultiList*>(m_fuiRenderNode->getFuiNode())->SetSmoothScroll(enabled);
+}
+
+void UIControl_MultiList::TickSmoothScroll(float milliseconds)
+{
+    if (m_fuiRenderNode == NULL)
+        return;
+    static_cast<FJ_List_MultiList*>(m_fuiRenderNode->getFuiNode())->TickSmoothScroll(milliseconds);
+}
+
+void UIControl_MultiList::AddNewControllerButtonIcon(const std::wstring& label, const std::wstring& secondaryLabel,
+                                                     bool html, int id, const std::wstring& textureName,
+                                                     const std::wstring& buttonNormal,
+                                                     const std::wstring& buttonSelected, float buttonAspect)
+{
+    static_cast<FJ_List_MultiList*>(m_fuiRenderNode->getFuiNode())
+        ->addNewItem_ControllerButtonIcon(label, secondaryLabel, html, id, textureName, buttonNormal, buttonSelected, buttonAspect);
+    addElement(UIControl::eUIControlType_Button, id);
+}
+
 void UIControl_MultiList::AddNewIconButton(const std::wstring& html, const std::wstring& textureName, int id)
 {
     FJ_List_MultiList* list = static_cast<FJ_List_MultiList*>(m_fuiRenderNode->getFuiNode());

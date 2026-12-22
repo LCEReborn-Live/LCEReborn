@@ -20,6 +20,9 @@ public:
     void addNewItem_Button(const std::wstring& label, int id, bool useEllipsis);
     void addNewItem_MenuButton(const std::wstring& label, int id);
     void addNewItem_ControllerButton(const std::wstring& label, const std::wstring& secondaryLabel, bool html, int id);
+    void addNewItem_ControllerButtonIcon(const std::wstring& label, const std::wstring& secondaryLabel, bool html, int id,
+                                         const std::wstring& textureName, const std::wstring& buttonNormal,
+                                         const std::wstring& buttonSelected, float buttonAspect);
     void addNewItem_CheckBox(const std::wstring& label, int id, bool checked);
     void addNewItem_IconButton(const std::wstring& html, const std::wstring& textureName, int id);
     void addNewItem_Slider(const std::wstring& label, int id, int minValue, int maxValue, int value, bool repeat,

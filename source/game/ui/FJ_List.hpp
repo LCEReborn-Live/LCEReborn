@@ -66,6 +66,12 @@ public:
     int GetVerticalSpacing();
     void MoveItem(int index, bool down);
 
+    // Smooth scrolling: instead of whole rows appearing and disappearing, the rows slide to their new place and the
+    // rows at the top and bottom edge are cut off at the edge of the list. Off by default, so other menus are
+    // unchanged.
+    void SetSmoothScroll(bool enabled);
+    void TickSmoothScroll(float milliseconds);
+
 protected:
     friend class FJ_GameModeScoreboard;
 
@@ -90,6 +96,14 @@ protected:
     bool m_touchActive;
     bool m_blockTouchTrigger;
     bool m_highlightFromTouch;
+
+    void ApplySmoothLayout();
+
+    bool m_smoothScroll;
+    bool m_smoothSnap;
+    float m_smoothOffset;
+    float m_smoothTarget;
+    std::vector<float> m_smoothShiftX;
 };
 
 #endif

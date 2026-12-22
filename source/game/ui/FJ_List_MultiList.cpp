@@ -1,3 +1,6 @@
+#include <cmath>
+#include <cstring>
+#include "game/util/Math.hpp"
 #include "game/ui/FJ_List.hpp"
 #include "game/ui/FJ_ListButton.hpp"
 #include "game/ui/FJ_MenuButton.hpp"
@@ -11,7 +14,12 @@
 #include "game/ui/FJ_FuiNode.hpp"
 #include "game/ui/FJ_ListButtonController.hpp"
 #include "game/ui/FJ_ListButtonIconLeft.hpp"
+#include "game/ui/FJ_FuiNodeStage.hpp"
+#include "game/ui/fui.hpp"
 #include "game/ui/fuiRenderNode.hpp"
+#include "game/ui/fuiRenderNodeCodeGenRect.hpp"
+#include "game/ui/fuiRenderNodeEditText.hpp"
+#include "game/ui/fuiRenderNodeTimeline.hpp"
 
 
 FJ_List_MultiList::FJ_List_MultiList(fuiRenderNode* renderNode) : FJ_List(renderNode)
@@ -82,6 +90,277 @@ void FJ_List_MultiList::addNewItem_ControllerButton(const std::wstring& label, c
     addNewListItem(item, label, id);
     item->Init(label, id);
     item->SetSecondaryText(secondaryLabel, true, html);
+}
+
+// Placement of the pack icon on a button, in pixels measured on the button itself.
+//   kPackIconOffsetX: 0 is the left edge of the button texture, 2 moves the icon two pixels to the right.
+//   kPackIconOffsetY: 0 is the very top of the button texture, higher values move the icon down.
+//   kPackIconSize: how many pixels tall and wide the (square) icon is. 0 means "as tall as the button".
+// The pack name always starts kPackIconTextGap pixels after the right edge of the icon.
+static const int kPackIconOffsetX = 2;
+static const int kPackIconOffsetY = 2;
+static const int kPackIconSize = 88;
+static const int kPackIconTextGap = 8;
+// Vertical position of the text on the right of a pack button ("Built In"), in pixels. 0 is where it sits by default,
+// higher values move it further down from the top right corner, negative values move it up.
+static const int kPackSecondaryTextOffsetY = -18;
+// Empty space between two pack buttons, in pixels.
+static const int kPackButtonGap = 6;
+
+namespace
+{
+struct PackButtonLayout
+{
+    FJ_ListButtonController* item;
+    bool fixLabelX;
+    float labelX;
+    float labelBaseY;
+    float secondaryBaseY;
+    float labelShiftY;
+    float secondaryOffsetY;
+};
+
+// Draws one image on a pack button: the pack icon, or the normal or the selected button background.
+//
+// Each node owns its own texture (the callback that hands textures out creates a new one per request, and the node
+// releases it when it is destroyed), and a texture is never swapped afterwards. The two backgrounds are shown or hidden
+// instead.
+//
+// Changing a button's state (focused, unfocused, ...) makes its timeline place its children again. That resets the
+// label's position, can delete extra children and brings the stock button art back. These nodes are pinned to a depth
+// the timeline never uses so they are not replaced. The normal background also runs after the timeline every frame:
+// it puts the stock art out of sight and puts the labels back where they belong, so the look never depends on the
+// button's state.
+class PackButtonNode : public fuiRenderNodeCodeGenRect
+{
+public:
+    enum Role
+    {
+        eRole_Icon,
+        eRole_BackgroundNormal,
+        eRole_BackgroundSelected
+    };
+
+    PackButtonNode(fuiRenderNode* parent, fuiRect* rect, const char* name, unsigned int textureWidth,
+                   unsigned int textureHeight, int textureId, bool textureAlpha, Role role,
+                   const PackButtonLayout& layout)
+        : fuiRenderNodeCodeGenRect(parent, rect, name, textureWidth, textureHeight, textureId, true, textureAlpha),
+          m_role(role),
+          m_layout(layout)
+    {
+    }
+
+    void pinDepth(unsigned int depth)
+    {
+        m_symbolIndex = depth;
+    }
+
+    virtual void gather(bool recurse)
+    {
+        fuiRenderNodeCodeGenRect::gather(recurse);
+        if (m_role == eRole_Icon)
+            return;
+
+        const bool selected = m_layout.item->getCurrentState() == 1;
+        if (m_role == eRole_BackgroundSelected)
+        {
+            setVisibility(selected);
+            return;
+        }
+        setVisibility(!selected);
+
+        FJ_FuiNode* label = m_layout.item->getChildByName(std::string("FJ_TextContainer"));
+        if (label != NULL)
+        {
+            if (m_layout.fixLabelX && std::fabs(label->getX() - m_layout.labelX) > 0.01f)
+                label->setX(m_layout.labelX);
+            const float labelY = m_layout.labelBaseY + m_layout.labelShiftY;
+            if (std::fabs(label->getY() - labelY) > 0.01f)
+                label->setY(labelY);
+        }
+        FJ_FuiNode* secondary = m_layout.item->getChildByName(std::string("FJ_TextContainer_2"));
+        if (secondary != NULL)
+        {
+            const float secondaryY = m_layout.secondaryBaseY + m_layout.labelShiftY + m_layout.secondaryOffsetY;
+            if (std::fabs(secondary->getY() - secondaryY) > 0.01f)
+                secondary->setY(secondaryY);
+        }
+
+        // Hide everything else the stock button draws (its background, highlight and outline).
+        fuiRenderNodeTimeline* timeline =
+            m_parent != NULL ? static_cast<fuiRenderNodeTimeline*>(m_parent->asTimeline()) : NULL;
+        if (timeline == NULL)
+            return;
+        for (int index = 0; index < timeline->getNumChildren(); ++index)
+        {
+            fuiRenderNode* child = timeline->getChildAt(index);
+            const char* childName = child->getName();
+            if (child == this || std::strcmp(childName, "FJ_TextContainer") == 0
+                || std::strcmp(childName, "FJ_TextContainer_2") == 0 || std::strncmp(childName, "PackButton", 10) == 0)
+                continue;
+            if (child->getAlpha() != 0.0f)
+                child->setAlpha(0.0f);
+        }
+    }
+
+private:
+    Role m_role;
+    PackButtonLayout m_layout;
+};
+
+// Asks for a texture and returns -1 when there is none.
+int AcquireTexture(const std::wstring& name, unsigned int& width, unsigned int& height, bool& hasAlpha)
+{
+    width = 0;
+    height = 0;
+    hasAlpha = false;
+    return static_cast<int>(gFui->getCustomTexture(name, &width, &height, &hasAlpha));
+}
+} // namespace
+
+// A controller button with an optional square icon on the left (see the kPackIcon* settings above). The label starts
+// kPackIconTextGap pixels after the icon so the two never touch. With buttonNormal/buttonSelected (registered
+// textures) the button is drawn from those images instead of the stock art. buttonAspect is the images' height divided
+// by their width (the texture callback does not report real sizes); the button keeps that proportion at its own width,
+// so the list spacing and the clickable area follow.
+void FJ_List_MultiList::addNewItem_ControllerButtonIcon(const std::wstring& label, const std::wstring& secondaryLabel,
+                                                        bool html, int id, const std::wstring& textureName,
+                                                        const std::wstring& buttonNormal,
+                                                        const std::wstring& buttonSelected, float buttonAspect)
+{
+    FJ_ListButtonController* item = static_cast<FJ_ListButtonController*>(
+        m_checkboxTick
+            ? FJ_Factory::createObject("fourj.Buttons.FJ_ListButtonController_Small", m_pRenderNode, true, NULL)
+            : FJ_Factory::createObject("fourj.Buttons.FJ_ListButtonController_Normal", m_pRenderNode, true, NULL));
+    if (m_labelLists.size() > static_cast<unsigned int>(id) && m_labelLists[static_cast<unsigned int>(id)].size() != 0)
+    {
+        item->CheckLabelWidths(m_labelLists[static_cast<unsigned int>(id)]);
+        m_labelLists[static_cast<unsigned int>(id)].clear();
+    }
+    addNewListItem(item, label, id);
+
+    const float scaleX = item->getScaleX();
+    const float scaleY = item->getScaleY();
+    const float stockHeight = item->getHeight();
+    const fuiRect bounds = item->getRect(item);
+    const float localWidth = bounds.xMax - bounds.xMin;
+
+    unsigned int normalWidth = 0;
+    unsigned int normalHeight = 0;
+    unsigned int selectedWidth = 0;
+    unsigned int selectedHeight = 0;
+    bool normalAlpha = false;
+    bool selectedAlpha = false;
+    int normalTexture = -1;
+    int selectedTexture = -1;
+    bool hasButtonArt = !buttonNormal.empty() && !buttonSelected.empty() && buttonAspect > 0.0f && scaleX > 0.0f
+                        && scaleY > 0.0f && localWidth > 0.0f;
+    if (hasButtonArt)
+    {
+        normalTexture = AcquireTexture(buttonNormal, normalWidth, normalHeight, normalAlpha);
+        selectedTexture = AcquireTexture(buttonSelected, selectedWidth, selectedHeight, selectedAlpha);
+        if (normalTexture == -1 || selectedTexture == -1)
+        {
+            if (normalTexture != -1)
+                gFui->releaseCustomTexture(normalTexture);
+            if (selectedTexture != -1)
+                gFui->releaseCustomTexture(selectedTexture);
+            hasButtonArt = false;
+        }
+    }
+    // The button keeps the images' proportions on screen. The stock button can be scaled differently horizontally and
+    // vertically, so work out the height from the width in pixels.
+    // A whole number of pixels, so every row has the same height and the gaps between rows do not vary by a pixel.
+    const float buttonHeight =
+        hasButtonArt ? static_cast<float>(Math::round(localWidth * scaleX * buttonAspect)) : stockHeight;
+    const float buttonLocalHeight = hasButtonArt ? buttonHeight / scaleY : 0.0f;
+
+    const float iconSize = kPackIconSize > 0 ? static_cast<float>(kPackIconSize) : buttonHeight;
+    const bool hasIcon = !textureName.empty() && scaleX > 0.0f && scaleY > 0.0f && iconSize > 0.0f;
+
+    PackButtonLayout layout;
+    layout.item = item;
+    layout.fixLabelX = false;
+    layout.labelX = 0.0f;
+    layout.labelBaseY = 0.0f;
+    layout.secondaryBaseY = 0.0f;
+    layout.labelShiftY = hasButtonArt && scaleY > 0.0f ? (buttonHeight - stockHeight) * 0.5f / scaleY : 0.0f;
+    layout.secondaryOffsetY = scaleY > 0.0f ? static_cast<float>(kPackSecondaryTextOffsetY) / scaleY : 0.0f;
+
+    // Move the label before Init so the ellipsis check already sees its final position.
+    if (hasIcon)
+    {
+        FJ_FuiNode* container = item->getChildByName(std::string("FJ_TextContainer"));
+        fuiRenderNodeEditText* field = item->GetTextField();
+        if (container != NULL && field != NULL)
+        {
+            const float currentStart = (container->getX() + field->getX()) * scaleX;
+            const float wantedStart =
+                static_cast<float>(kPackIconOffsetX) + iconSize + static_cast<float>(kPackIconTextGap);
+            layout.labelX = container->getX() + (wantedStart - currentStart) / scaleX;
+            container->setX(layout.labelX);
+            layout.fixLabelX = true;
+        }
+    }
+
+    item->Init(label, id);
+    item->SetSecondaryText(secondaryLabel, true, html);
+
+    if (hasButtonArt)
+    {
+        // The list stacks its rows by this height plus its own row spacing, so this is the button plus the gap below it.
+        float rowHeight = buttonHeight + static_cast<float>(kPackButtonGap - m_verticalSpacing);
+        if (rowHeight < buttonHeight)
+            rowHeight = buttonHeight;
+        item->SetListHeight(rowHeight);
+
+        FJ_FuiNode* container = item->getChildByName(std::string("FJ_TextContainer"));
+        FJ_FuiNode* secondary = item->getChildByName(std::string("FJ_TextContainer_2"));
+        layout.labelBaseY = container != NULL ? container->getY() : 0.0f;
+        layout.secondaryBaseY = secondary != NULL ? secondary->getY() : 0.0f;
+
+        fuiRect backgroundRect;
+        backgroundRect.xMin = bounds.xMin;
+        backgroundRect.yMin = bounds.yMin;
+        backgroundRect.xMax = bounds.xMax;
+        backgroundRect.yMax = bounds.yMin + buttonLocalHeight;
+
+        PackButtonNode* selectedNode = new PackButtonNode(
+            item->getStage()->m_pRenderNode, &backgroundRect, "PackButtonBackgroundSelected", selectedWidth,
+            selectedHeight, selectedTexture, selectedAlpha, PackButtonNode::eRole_BackgroundSelected, layout);
+        FJ_FuiNode* selectedFui = new FJ_FuiNode(selectedNode);
+        selectedNode->setFuiNode(selectedFui);
+        item->addChildAt(selectedFui, 0);
+        selectedNode->pinDepth(0);
+
+        PackButtonNode* normalNode = new PackButtonNode(
+            item->getStage()->m_pRenderNode, &backgroundRect, "PackButtonBackground", normalWidth, normalHeight,
+            normalTexture, normalAlpha, PackButtonNode::eRole_BackgroundNormal, layout);
+        FJ_FuiNode* normalFui = new FJ_FuiNode(normalNode);
+        normalNode->setFuiNode(normalFui);
+        item->addChildAt(normalFui, 0);
+        normalNode->pinDepth(0);
+    }
+
+    if (!hasIcon)
+        return;
+    unsigned int width = 0;
+    unsigned int height = 0;
+    bool hasAlpha = false;
+    int texture = AcquireTexture(textureName, width, height, hasAlpha);
+    if (texture == -1)
+        return;
+    fuiRect rect;
+    rect.xMin = static_cast<float>(kPackIconOffsetX) / scaleX;
+    rect.yMin = static_cast<float>(kPackIconOffsetY) / scaleY;
+    rect.xMax = rect.xMin + iconSize / scaleX;
+    rect.yMax = rect.yMin + iconSize / scaleY;
+    PackButtonNode* renderNode = new PackButtonNode(item->getStage()->m_pRenderNode, &rect, "PackButtonIcon", width,
+                                                    height, texture, hasAlpha, PackButtonNode::eRole_Icon, layout);
+    FJ_FuiNode* icon = new FJ_FuiNode(renderNode);
+    renderNode->setFuiNode(icon);
+    item->addChild(icon);
+    renderNode->pinDepth(0x7ffffff0u);
 }
 
 void FJ_List_MultiList::addNewItem_IconButton(const std::wstring& html, const std::wstring& textureName, int id)

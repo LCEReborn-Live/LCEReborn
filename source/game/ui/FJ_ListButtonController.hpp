@@ -12,6 +12,7 @@ public:
     explicit FJ_ListButtonController(fuiRenderNode* renderNode);
     virtual ~FJ_ListButtonController() {}
     float getOriginalHeight();
+    void SetListHeight(float height) { m_originalHeight = height; }
     virtual void Init(const std::wstring& name, int id);
 
 private:

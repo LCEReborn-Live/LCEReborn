@@ -87,7 +87,9 @@ UIScene_CustomMenu::UIScene_CustomMenu(int playerId, void* data, UILayer* layer)
       m_focusId(-1),
       m_descriptionOpen(false),
       m_descriptionAmount(0.0f),
-      m_lastAnimationTime(0)
+      m_lastAnimationTime(0),
+      m_smoothScrolling(false),
+      m_lastSmoothScrollTime(0)
 {
     for (int panel = 0; panel < ePanel_Count; ++panel)
     {
@@ -214,8 +216,24 @@ void UIScene_CustomMenu::PlaceDescriptionBehindList(FJ_FuiNode* menu)
     }
 }
 
+void UIScene_CustomMenu::EnableSmoothScrolling()
+{
+    m_smoothScrolling = true;
+    m_lastSmoothScrollTime = static_cast<int>(System::processTimeInMilliSecs());
+    m_list.SetSmoothScroll(true);
+}
+
 void UIScene_CustomMenu::tick()
 {
+    if (m_smoothScrolling)
+    {
+        const int scrollNow = static_cast<int>(System::processTimeInMilliSecs());
+        float elapsed = static_cast<float>(scrollNow - m_lastSmoothScrollTime);
+        if (elapsed < 0.0f || elapsed > 250.0f)
+            elapsed = 250.0f;
+        m_lastSmoothScrollTime = scrollNow;
+        m_list.TickSmoothScroll(elapsed);
+    }
     if (m_page && m_page->Tick(*this)) return;
     UIScene::tick();
     int now = static_cast<int>(System::processTimeInMilliSecs());
@@ -461,6 +479,28 @@ void UIScene_CustomMenu::AddValue(int id, const std::wstring& label, const std::
     m_list.AddNewControllerButton(label, value, true, id);
     if (!description.empty())
         m_descriptions[id] = description;
+}
+
+void UIScene_CustomMenu::AddValueWithIcon(int id, const std::wstring& label, const std::wstring& value,
+                                          const std::wstring& description, const std::wstring& iconName,
+                                          const std::wstring& buttonNormal, const std::wstring& buttonSelected,
+                                          float buttonAspect)
+{
+    m_list.AddNewControllerButtonIcon(label, value, true, id, iconName, buttonNormal, buttonSelected,
+                                      buttonAspect);
+    if (!description.empty())
+        m_descriptions[id] = description;
+}
+
+bool UIScene_CustomMenu::HasIconTexture(const std::wstring& name)
+{
+    return hasRegisteredSubstitutionTexture(name);
+}
+
+void UIScene_CustomMenu::RegisterIconTexture(const std::wstring& name, unsigned char* data, unsigned int size,
+                                             bool ownsData)
+{
+    registerSubstitutionTexture(name, data, size, ownsData);
 }
 
 void UIScene_CustomMenu::AddLabel(int id, const std::wstring& label)

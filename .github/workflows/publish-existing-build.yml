@@ -10,6 +10,10 @@ on:
         description: Existing nightly tag matching the build commit
         required: true
         type: string
+      skip_macos:
+        description: Allow publication when only macOS setup failed
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: write
@@ -25,6 +29,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SOURCE_RUN: ${{ inputs.source_run }}
       RELEASE_TAG: ${{ inputs.release_tag }}
+      SKIP_MACOS: ${{ inputs.skip_macos }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,7 +45,15 @@ jobs:
           python - <<'PY'
           import json, os, subprocess
           run = json.load(open('/tmp/source-run.json'))
-          assert run['conclusion'] == 'success', 'Source build did not succeed'
+          if os.environ['SKIP_MACOS'] == 'true':
+              pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', f"repos/{os.environ['GH_REPO']}/actions/runs/{os.environ['SOURCE_RUN']}/jobs?per_page=100"], text=True))
+              jobs = [job for page in pages for job in page['jobs']]
+              builds = [job for job in jobs if job['name'] == 'windows' or job['name'].startswith(('linux (', 'setup / desktop ('))]
+              required = [job for job in builds if 'macos' not in job['name'].lower()]
+              assert len(required) == 6, 'Expected Windows/Linux builds and three installers'
+              assert all(job['conclusion'] == 'success' for job in required), 'Required Windows/Linux job did not succeed'
+          else:
+              assert run['conclusion'] == 'success', 'Source build did not succeed'
           assert run['head_sha'] == subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'Build/tag commit mismatch'
           assert run['path'] == '.github/workflows/windows-release.yml', 'Unexpected source workflow'
           PY
@@ -72,9 +85,12 @@ jobs:
           assert assets, 'No release files'
           tag = os.environ['RELEASE_TAG']
           if subprocess.run(['gh', 'release', 'view', tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-              notes = f"Texture allocation and Packs texture-sharing fixes.\n\nExisting binaries from https://github.com/{os.environ['GH_REPO']}/actions/runs/{os.environ['SOURCE_RUN']}. No recompilation.\n\nBinary filenames and embedded versions are retained from the source build."
+               notes = f"Nightly update: icon label spacing, smooth stone texture, Add Friend icon, in-game Requests tab, and installer Repair fix.\n\nWindows and Linux builds. macOS is unavailable for this release.\n\nBinaries reused from https://github.com/{os.environ['GH_REPO']}/actions/runs/{os.environ['SOURCE_RUN']}."
               subprocess.run(['gh', 'release', 'create', tag, '--verify-tag', '--draft', '--prerelease', '--latest=false', '--notes', notes], check=True)
           for asset in assets:
               subprocess.run(['gh', 'release', 'upload', tag, asset, '--clobber'], check=True)
           subprocess.run(['gh', 'release', 'edit', tag, '--draft=false', '--prerelease', '--latest=false'], check=True)
           PY
+      - name: Publish update packages and catalogs
+        if: inputs.skip_macos
+        run: python tools/publish_manifests.py release-assets --tag "$RELEASE_TAG" --repo "$GH_REPO"

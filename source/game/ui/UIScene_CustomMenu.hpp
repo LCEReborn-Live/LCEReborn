@@ -40,6 +40,15 @@ public:
     void AddSlider(int id, const std::wstring& label, int minimum, int maximum, int value,
                    const std::wstring& description);
     void AddValue(int id, const std::wstring& label, const std::wstring& value, const std::wstring& description);
+    // iconName may be empty. buttonNormal/buttonSelected (registered textures) replace the stock button art when set.
+    void AddValueWithIcon(int id, const std::wstring& label, const std::wstring& value,
+                          const std::wstring& description, const std::wstring& iconName,
+                          const std::wstring& buttonNormal = std::wstring(),
+                          const std::wstring& buttonSelected = std::wstring(), float buttonAspect = 0.0f);
+    bool HasIconTexture(const std::wstring& name);
+    void RegisterIconTexture(const std::wstring& name, unsigned char* data, unsigned int size, bool ownsData);
+    // Makes the list scroll smoothly instead of whole rows appearing at once. Call it from Build.
+    void EnableSmoothScrolling();
     void AddLabel(int id, const std::wstring& label);
     void SetItemLabel(int id, const std::wstring& label);
     void SetItemValue(int id, const std::wstring& value);
@@ -84,6 +93,8 @@ private:
     bool m_descriptionOpen;
     float m_descriptionAmount;
     int m_lastAnimationTime;
+    bool m_smoothScrolling;
+    int m_lastSmoothScrollTime;
 };
 
 #endif

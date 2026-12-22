@@ -1,3 +1,4 @@
+#include <cmath>
 #include "game/ui/FJ_List.hpp"
 
 #include <cstdlib>
@@ -34,6 +35,10 @@ FJ_List::FJ_List(fuiRenderNode* renderNode) : FJ_Base(renderNode)
     m_keyUp = false;
     m_highlightFromTouch = false;
     m_touchItem = 0;
+    m_smoothScroll = false;
+    m_smoothSnap = true;
+    m_smoothOffset = 0.0f;
+    m_smoothTarget = 0.0f;
     m_upArrow = static_cast<FJ_ScrollArrow*>(FJ_Factory::createObject("fourj.FJ_ScrollArrow", renderNode, true, 0));
     m_downArrow = static_cast<FJ_ScrollArrow*>(FJ_Factory::createObject("fourj.FJ_ScrollArrow", renderNode, true, 0));
     m_touchSize = static_cast<int>(getHeight() - m_upArrow->getHeight() / 1.3f);
@@ -386,6 +391,12 @@ void FJ_List::ScrollList(bool down, bool page, bool fromTouch)
         FJ_FuiNode* item = m_items[i];
         if (!reachedLimit)
             ++m_maxItemsVisibleUp;
+        if (m_smoothScroll)
+        {
+            // The rows are placed by ApplySmoothLayout, which slides them toward this offset.
+            m_smoothTarget = beforeTop;
+            continue;
+        }
         item->setY(static_cast<float>(Math::round(getY() + beforeItem - item->getRect(item).yMin - beforeTop)));
         if (m_items[i]->isFJ_Base())
         {
@@ -399,8 +410,105 @@ void FJ_List::ScrollList(bool down, bool page, bool fromTouch)
         for (unsigned int j = 0; j < m_items[i]->asFJ_Base()->m_objects.size(); ++j)
             m_items[i]->asFJ_Base()->m_objects[j]->setVisible(m_items[i]->isVisible());
     }
+    if (m_smoothScroll)
+    {
+        if (m_smoothSnap)
+        {
+            m_smoothOffset = m_smoothTarget;
+            m_smoothSnap = false;
+        }
+        ApplySmoothLayout();
+    }
     if (!page)
         HandleScrollListArrows(false);
+}
+
+void FJ_List::SetSmoothScroll(bool enabled)
+{
+    m_smoothScroll = enabled;
+    m_smoothSnap = true;
+}
+
+// Slides the scroll position toward its target and places the rows. Called every frame by the scene.
+void FJ_List::TickSmoothScroll(float milliseconds)
+{
+    if (!m_smoothScroll || m_items.empty())
+        return;
+    static const float kTimeConstantMilliseconds = 70.0f;
+    const float difference = m_smoothTarget - m_smoothOffset;
+    if (std::fabs(difference) < 0.25f)
+        m_smoothOffset = m_smoothTarget;
+    else if (milliseconds > 0.0f)
+        m_smoothOffset += difference * (1.0f - std::exp(-milliseconds / kTimeConstantMilliseconds));
+    // Placed every frame, because the rows' sizes are only known once they have been drawn once.
+    ApplySmoothLayout();
+}
+
+void FJ_List::ApplySmoothLayout()
+{
+    const float viewTop = getY();
+    const float viewBottom = viewTop + static_cast<float>(m_touchSize);
+    if (m_smoothShiftX.size() != m_items.size())
+        m_smoothShiftX.resize(m_items.size(), 0.0f);
+
+    float beforeItem = 0.0f;
+    for (unsigned int i = 0; i < m_items.size(); ++i)
+    {
+        FJ_FuiNode* item = m_items[i];
+        const fuiRect bounds = item->getRect(item);
+        const float scaleX = item->getScaleX() > 0.0f ? item->getScaleX() : 1.0f;
+        const float scaleY = item->getScaleY() > 0.0f ? item->getScaleY() : 1.0f;
+        const float y = static_cast<float>(Math::round(getY() + beforeItem - bounds.yMin - m_smoothOffset));
+        beforeItem += GetListItemHeight(static_cast<int>(i)) + static_cast<float>(m_verticalSpacing);
+
+        const float itemTop = y + bounds.yMin * scaleY;
+        const float itemBottom = y + bounds.yMax * scaleY;
+        const bool cutTop = itemTop < viewTop - 0.5f;
+        const bool cutBottom = itemBottom > viewBottom + 0.5f;
+        const bool onScreen = itemBottom > viewTop + 0.5f && itemTop < viewBottom - 0.5f;
+        // Headings are not cut off, so they only show while they fit completely.
+        const bool canCut = !item->isFJ_Label();
+        const bool visible = canCut ? onScreen : (!cutTop && !cutBottom && onScreen);
+
+        // A scroll rect shows the part of the node inside it at the node's own origin, so a node that is cut off is
+        // moved by the amount that is cut off to stay where it is.
+        fuiRect clip;
+        clip.xMin = clip.xMax = clip.yMin = clip.yMax = 0.0f;
+        float shiftX = 0.0f;
+        float shiftY = 0.0f;
+        if (visible && canCut && (cutTop || cutBottom))
+        {
+            const float leftEdge = bounds.xMin < 0.0f ? bounds.xMin : 0.0f;
+            const float topEdge = cutTop ? (viewTop - y) / scaleY : (bounds.yMin < 0.0f ? bounds.yMin : 0.0f);
+            clip.xMin = leftEdge;
+            clip.xMax = 8192.0f;
+            clip.yMin = topEdge;
+            clip.yMax = cutBottom ? (viewBottom - y) / scaleY : 16384.0f;
+            shiftX = leftEdge * scaleX;
+            shiftY = topEdge * scaleY;
+        }
+        item->setScrollRect(clip);
+
+        const float baseX = item->getX() - m_smoothShiftX[i];
+        m_smoothShiftX[i] = shiftX;
+        if (std::fabs(item->getX() - (baseX + shiftX)) > 0.01f)
+            item->setX(baseX + shiftX);
+        if (std::fabs(item->getY() - (y + shiftY)) > 0.01f)
+            item->setY(y + shiftY);
+        if (item->isVisible() != visible)
+            item->setVisible(visible);
+
+        if (item->isFJ_Base())
+        {
+            FJ_Base* base = item->asFJ_Base();
+            for (unsigned int j = 0; j < base->m_objects.size(); ++j)
+            {
+                base->m_objects[j]->setY(item->getY());
+                if (base->m_objects[j]->isVisible() != visible)
+                    base->m_objects[j]->setVisible(visible);
+            }
+        }
+    }
 }
 
 void FJ_List::ItemFocusInHandler(FJ_Event* event)
@@ -542,6 +650,10 @@ void FJ_List::removeAllItems()
     }
     m_activeItem = 0;
     m_items.clear();
+    m_smoothShiftX.clear();
+    m_smoothSnap = true;
+    m_smoothOffset = 0.0f;
+    m_smoothTarget = 0.0f;
     m_topItem = 0;
     HandleScrollListArrows(false);
     if (hadFocus)

@@ -21,8 +21,8 @@ namespace
 // 9 = RightBumper, 10 = LeftBumper, 11 = RightTrigger, 12 = LeftTrigger,
 // 13 = RightStickPress, 14 = LeftStickPress.
 constexpr unsigned char kNone = 0;
-constexpr unsigned char kA = 1;
-constexpr unsigned char kB = 2;
+constexpr unsigned char kA = 2;
+constexpr unsigned char kB = 1;
 constexpr unsigned char kX = 3;
 constexpr unsigned char kY = 4;
 constexpr unsigned char kDPadRight = 6;

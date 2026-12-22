@@ -1,0 +1,119 @@
+name: Generate updates from published binaries
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published nightly release
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  updates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            arch: x64
+            archive: LCEReborn-Live-Portable-*.zip
+          - platform: linux
+            arch: x64
+            archive: LCEReborn-Live-Linux-Portable-0*.tar.gz
+            image: LCEReborn-Live-Linux-0*.AppImage
+          - platform: linux
+            arch: arm64
+            archive: LCEReborn-Live-Linux-Portable-ARM64-*.tar.gz
+            image: LCEReborn-Live-Linux-ARM64-*.AppImage
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+      ARCHIVE_PATTERN: ${{ matrix.archive }}
+      IMAGE_PATTERN: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Download published binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9.]+$ ]]
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ARCHIVE_PATTERN" --dir binaries
+          if [[ -n "$IMAGE_PATTERN" ]]; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$IMAGE_PATTERN" --dir binaries
+          fi
+      - name: Extract and inventory exact published files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, sys, stat, tarfile, zipfile, subprocess
+          from pathlib import Path
+          sys.path.insert(0, 'tools')
+          import partial_update as update
+          archives = list(Path('binaries').glob(os.environ['ARCHIVE_PATTERN']))
+          assert len(archives) == 1, 'Expected one portable archive'
+          archive = archives[0]
+          destination = Path('extracted')
+          destination.mkdir()
+          if archive.suffix == '.zip':
+              with zipfile.ZipFile(archive) as data:
+                  data.extractall(destination)
+          else:
+              with tarfile.open(archive) as data:
+                  data.extractall(destination, filter='data')
+          executable = 'LCEReborn.exe' if os.environ['PLATFORM'] == 'windows' else 'LCEReborn'
+          roots = [p.parent for p in destination.rglob(executable) if p.is_file()]
+          assert len(roots) == 1, 'Cannot identify distribution root'
+          root = roots[0]
+          files = {}
+          for path in root.rglob('*'):
+              assert not path.is_symlink(), f'Unexpected symlink: {path}'
+              if not path.is_file() or path == root / update.LOCAL_MANIFEST:
+                  continue
+              info = update.fingerprint(path)
+              if os.environ['PLATFORM'] == 'linux':
+                  info['executable'] = bool(path.stat().st_mode & stat.S_IXUSR)
+              files[path.relative_to(root).as_posix()] = info
+          tag = os.environ['RELEASE_TAG']
+          subprocess.run(['git', 'fetch', 'origin', 'refs/tags/' + tag], check=True)
+          build = subprocess.check_output(['git', 'rev-parse', 'FETCH_HEAD^{commit}'], text=True).strip()
+          (root / update.LOCAL_MANIFEST).write_bytes(update.manifest(tag, build, files, os.environ['PLATFORM'], os.environ['ARCH']))
+          prefix = update.release_prefix(os.environ['PLATFORM'], os.environ['ARCH'])
+          catalog = update.make_catalog(root, Path('updates'), update.release_baselines(os.environ['GITHUB_REPOSITORY'], tag, prefix + '-Install.json'))
+          assert catalog['packages'], 'No compatible baseline found; refusing empty update catalog'
+          for image in Path('binaries').glob('*.AppImage'):
+              (Path('updates') / (prefix + '-AppImage.json')).write_bytes(update.image_manifest(image, tag, os.environ['ARCH']))
+          print('Generated', len(catalog['packages']), 'patches for', prefix)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: updates-${{ matrix.platform }}-${{ matrix.arch }}
+          path: updates/*
+          if-no-files-found: error
+  publish:
+    needs: updates
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: update-manifest-publication
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: updates-*
+          path: updates
+      - name: Publish patches and installer catalogs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python tools/publish_manifests.py updates --tag "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"

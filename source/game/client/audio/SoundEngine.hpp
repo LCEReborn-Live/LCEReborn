@@ -117,6 +117,7 @@ private:
     int m_musicID;
     int m_musicDelay;
     bool m_waitingForMusicStartEvent;
+    bool m_isMenuMusic;
     int m_streamState;
     int m_streamType;
     int m_fadeOutTicks;

@@ -156,6 +156,7 @@ SoundEngine::SoundEngine()
     m_streamState = eMusicStreamState_Idle;
     m_musicDelay = 0;
     m_waitingForMusicStartEvent = false;
+    m_isMenuMusic = false;
     m_validListenerCount = 0;
     m_trackPlayed = NULL;
     m_tracks = NULL;
@@ -293,6 +294,7 @@ int SoundEngine::GetNextTrack(int first, int last)
 
 void SoundEngine::SetMusicID(eMusicType type)
 {
+    m_isMenuMusic = type == eMusicType_Menu;
     Minecraft* minecraft = Minecraft::GetInstance();
     bool defaultPack = true;
     if (minecraft != NULL)
@@ -493,6 +495,7 @@ SoundEngine::eMusicType SoundEngine::GetMusicToPlay()
 
 void SoundEngine::SetMusicID(const std::wstring& name)
 {
+    m_isMenuMusic = false;
     int musicID = 0;
     char* soundName = ConvertSoundPathToName(name, true);
 
@@ -890,6 +893,23 @@ void SoundEngine::playMusicUpdate()
         break;
 
     case eMusicStreamState_Playing:
+        // Menu music does not belong in a world. The checks below only react to the Nether and the End, so without this
+        // the menu track would play on after a world has loaded, until it ends by itself. Fade it out and queue the
+        // music for where the player is.
+        if (m_isMenuMusic && !m_waitingForMusicStartEvent)
+        {
+            const eMusicType wanted = GetMusicToPlay();
+            if (wanted != eMusicType_Menu)
+            {
+                m_fadeOutTicks = FADE_OUT_TICKS;
+                m_streamState = eMusicStreamState_Stop;
+                SetMusicID(wanted);
+                SetIsPlayingEndMusic(wanted == eMusicType_End);
+                SetIsPlayingNetherMusic(wanted == eMusicType_Nether);
+                m_musicDelay = m_random->nextInt(3600) + 600;
+                break;
+            }
+        }
         if (GetIsPlayingStreamingGameMusic())
         {
             Minecraft* minecraft = Minecraft::GetInstance();

@@ -32,8 +32,6 @@ ProfilesTab::ProfilesTab(ProfileStore& store, QWidget* parent)
     auto* openButton = new QPushButton("Open game folder", this);
     auto* reimportButton = new QPushButton("Re-import game files", this);
     reimportButton->setVisible(!QFileInfo(LauncherPaths::InstallDir() + "/assets/.bundle-manifest.json").isFile());
-    auto* browserJoins = new QPushButton("Enable browser joins", this);
-    browserJoins->setToolTip("Allow lcereborn.xyz to open this launcher for game invitations and world joins.");
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(8);
     buttons->addWidget(newButton);
@@ -42,7 +40,6 @@ ProfilesTab::ProfilesTab(ProfileStore& store, QWidget* parent)
     buttons->addStretch(1);
     buttons->addWidget(openButton);
     buttons->addWidget(reimportButton);
-    buttons->addWidget(browserJoins);
 
     auto* well = new GameWell(this);
     auto* wellLayout = new QVBoxLayout(well);
@@ -60,14 +57,13 @@ ProfilesTab::ProfilesTab(ProfileStore& store, QWidget* parent)
     connect(mDelete, &QPushButton::clicked, this, &ProfilesTab::DeleteProfile);
     connect(openButton, &QPushButton::clicked, this, &ProfilesTab::OpenGameFolder);
     connect(reimportButton, &QPushButton::clicked, this, &ProfilesTab::ReimportRequested);
-    connect(browserJoins, &QPushButton::clicked, this, &ProfilesTab::BrowserJoinsRequested);
     connect(mList, &QListWidget::itemDoubleClicked, this, &ProfilesTab::EditProfile);
     connect(mList, &QListWidget::itemSelectionChanged, this, [this] {
         if (!mReloading && !CurrentId().isEmpty())
             mStore.Select(CurrentId());
     });
     connect(&mStore, &ProfileStore::Changed, this, &ProfilesTab::Reload);
-    connect(&mStore.Accounts(), &LiveAccounts::Changed, this, &ProfilesTab::Reload);
+    connect(&mStore.Accounts(), &NetworkAccounts::Changed, this, &ProfilesTab::Reload);
     Reload();
 }
 
@@ -82,9 +78,9 @@ void ProfilesTab::Reload()
         item->setData(Qt::DecorationRole, Skins::FaceFor(profile, kSlotIconSize));
         item->setData(GameRowDelegate::kSlotRole, true);
         const QString folder = QDir::toNativeSeparators(ProfileStore::GameDirFor(profile));
-        const auto* account = profile.live ? mStore.Accounts().Find(profile.accountId) : nullptr;
-        item->setData(GameRowDelegate::kSubtitleRole, profile.live
-            ? QString("%1 - LCE Live - %2").arg(account ? account->name : profile.username,
+        const auto* account = profile.online ? mStore.Accounts().Find(profile.accountId) : nullptr;
+        item->setData(GameRowDelegate::kSubtitleRole, profile.online
+            ? QString("%1 - LCE Network - %2").arg(account ? account->name : profile.username,
                 account ? account->status : QString("Sign in required"))
             : QString("%1 - Offline").arg(profile.username));
         item->setToolTip(folder);

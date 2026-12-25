@@ -82,8 +82,8 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
     form->setVerticalSpacing(10);
     form->addRow("Profile name", mName);
     mMode = new QComboBox(this);
-    mMode->addItems({"Offline", "LCE Live"});
-    mMode->setCurrentIndex(profile.live ? 1 : 0);
+    mMode->addItems({"Offline", "LCE Network"});
+    mMode->setCurrentIndex(profile.online ? 1 : 0);
     mAccount = new QComboBox(this);
     mSession = new QLabel(this);
     mSession->setWordWrap(true);
@@ -92,21 +92,19 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
     auto* retry = new QPushButton("Sign in again", this);
     auto* unlink = new QPushButton("Unlink profile", this);
     auto* logout = new QPushButton("Sign out account", this);
-    auto* remove = new QPushButton("Remove account", this);
     accounts->addWidget(link); accounts->addWidget(retry); accounts->addWidget(unlink);
     auto* management = new QHBoxLayout;
-    management->addWidget(logout); management->addWidget(remove);
+    management->addWidget(logout);
     form->addRow("Mode", mMode);
-    form->addRow("Live account", mAccount);
+    form->addRow("LCE Network account", mAccount);
     form->addRow("Session", mSession);
     form->addRow(accounts);
     form->addRow(management);
-    connect(&store.Accounts(), &LiveAccounts::Changed, this, &ProfileDialog::RefreshAccounts);
+    connect(&store.Accounts(), &NetworkAccounts::Changed, this, &ProfileDialog::RefreshAccounts);
     connect(mAccount, &QComboBox::currentIndexChanged, this, [this] {
         mProfile.accountId = mAccount->currentData().toString();
         const auto* record = mStore.Accounts().Find(mProfile.accountId);
-        mSession->setText(record ? record->status + (record->ready && !record->persisted
-            ? " (until the launcher closes)" : "") : "No account linked");
+        mSession->setText(record ? record->status : QString("No account linked"));
     });
     connect(mMode, &QComboBox::currentIndexChanged, this, [this](int mode) {
         mAccount->setEnabled(mode == 1);
@@ -127,18 +125,20 @@ ProfileDialog::ProfileDialog(const ProfileStore& store, const Profile& profile, 
         mProfile.accountId.clear(); RefreshAccounts();
     });
     connect(logout, &QPushButton::clicked, this, [this] {
+        if (mStore.Accounts().Find(mProfile.accountId) == nullptr)
+            return;
+        if (mStore.Accounts().IsLocked())
+        {
+            QMessageBox::information(this, "LCE Network", "Close the game before changing accounts here.");
+            return;
+        }
         if (QMessageBox::question(this, "Sign out account",
             "Sign out this account for every profile that uses it? Other accounts stay signed in.") == QMessageBox::Yes)
             mStore.Accounts().SignOut(mProfile.accountId);
     });
-    connect(remove, &QPushButton::clicked, this, [this] {
-        if (QMessageBox::question(this, "Remove account",
-            "Remove this saved account and its session? Profiles referencing it will require linking again.") == QMessageBox::Yes)
-            mStore.Accounts().Remove(mProfile.accountId);
-    });
     RefreshAccounts();
-    mAccount->setEnabled(profile.live);
-    mUsername->setEnabled(!profile.live);
+    mAccount->setEnabled(profile.online);
+    mUsername->setEnabled(!profile.online);
     form->addRow("Offline username", mUsername);
     form->addRow("Offline identity", mUuid);
     form->addRow("Game folder", gameDirRow);
@@ -194,7 +194,7 @@ void ProfileDialog::accept()
     }
 
     mProfile.name = name;
-    mProfile.live = mMode->currentIndex() == 1;
+    mProfile.online = mMode->currentIndex() == 1;
     mProfile.accountId = mAccount->currentData().toString();
     mProfile.username = username;
     mProfile.gameDir = gameDir;
@@ -228,12 +228,11 @@ void ProfileDialog::RefreshAccounts()
     mAccount->clear();
     mAccount->addItem("Not linked", QString());
     for (const auto& record : mStore.Accounts().Records())
-        mAccount->addItem(record.name + " (" + record.id + ")", record.id);
+        mAccount->addItem(record.name, record.id);
     if (!selected.isEmpty() && mAccount->findData(selected) < 0)
-        mAccount->addItem("Missing account (" + selected + ")", selected);
+        mAccount->addItem("Signed out", selected);
     mAccount->setCurrentIndex(qMax(0, mAccount->findData(selected)));
     mAccount->blockSignals(false);
     const auto* record = mStore.Accounts().Find(selected);
-    mSession->setText(record ? record->status + (record->ready && !record->persisted
-        ? " (until the launcher closes)" : "") : "Sign in or link an account");
+    mSession->setText(record ? record->status : QString("Sign in or link an account"));
 }

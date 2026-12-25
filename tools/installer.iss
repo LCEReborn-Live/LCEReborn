@@ -42,11 +42,6 @@ Type: files; Name: "{app}\packs\1.14 Texture Pack\Data\x16Data.pck"
 [Run]
 Filename: "{app}\LCERebornLauncher.exe"; Description: "Launch LCEReborn Live"; Flags: postinstall nowait skipifsilent
 
-[Registry]
-Root: HKCU; Subkey: "Software\Classes\lcereborn"; ValueType: string; ValueName: ""; ValueData: "URL:LCEReborn Live"
-Root: HKCU; Subkey: "Software\Classes\lcereborn"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\lcereborn\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\LCERebornLauncher.exe"",0"
-Root: HKCU; Subkey: "Software\Classes\lcereborn\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\LCERebornLauncher.exe"" --live-join ""%1"""
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -48,11 +48,20 @@ QString RandomPlayerUuid()
 {
     return QUuid::createUuid().toString(QUuid::Id128);
 }
+
+QString ExistingPlayerUuid(const QString& gameDir)
+{
+    const QStringList files = QDir(gameDir + "/saves/options").entryList({"options_*.dat"}, QDir::Files);
+    if (files.size() != 1)
+        return QString();
+    const QString uuid = files.first().mid(8).chopped(4).toLower();
+    return IsHexUuid(uuid) ? uuid : QString();
+}
 }
 
 ProfileStore::ProfileStore(const QString& path, QObject* parent) : QObject(parent), mPath(path)
 {
-    mAccounts = new LiveAccounts(QFileInfo(path).dir().filePath("launcher_accounts.ini"), this);
+    mAccounts = new NetworkAccounts(LauncherPaths::NetworkUrl(), LauncherPaths::AccountFile(), this);
 }
 
 bool ProfileStore::Load(QString* error)
@@ -84,8 +93,9 @@ bool ProfileStore::Load(QString* error)
             profile.name = object.value("name").toString().trimmed();
             profile.username = object.value("username").toString().trimmed();
             profile.uuid = object.value("uuid").toString().toLower();
-            profile.live = object.value("mode").toString() == "live";
-            profile.accountId = object.value("accountId").toString();
+            profile.online = object.value("mode").toString() == "network";
+            if (profile.online)
+                profile.accountId = object.value("accountId").toString();
             profile.gameDir = object.value("gameDir").toString();
             profile.language = object.value("language").toString();
             profile.afterLaunch = AfterLaunchFromName(object.value("afterLaunch").toString());
@@ -106,6 +116,9 @@ bool ProfileStore::Load(QString* error)
     {
         Profile profile = MakeNew(DefaultUsername());
         profile.name = "Default";
+        const QString existing = ExistingPlayerUuid(GameDirFor(profile));
+        if (!existing.isEmpty())
+            profile.uuid = existing;
         mProfiles.append(profile);
     }
     if (Find(mSelected) == nullptr)
@@ -124,7 +137,7 @@ bool ProfileStore::Save(QString* error) const
         object.insert("name", profile.name);
         object.insert("username", profile.username);
         object.insert("uuid", profile.uuid);
-        object.insert("mode", profile.live ? "live" : "offline");
+        object.insert("mode", profile.online ? "network" : "offline");
         object.insert("accountId", profile.accountId);
         object.insert("gameDir", profile.gameDir);
         object.insert("language", profile.language);

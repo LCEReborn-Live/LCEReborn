@@ -41,7 +41,7 @@ QString GameRunner::CheckGameReady()
     return QString();
 }
 
-QStringList GameRunner::Arguments(const Profile& profile)
+QStringList GameRunner::Arguments(const Profile& profile, const QString& inviteSession)
 {
     const QString gameDir = ProfileStore::GameDirFor(profile);
     QStringList arguments;
@@ -50,7 +50,10 @@ QStringList GameRunner::Arguments(const Profile& profile)
               << gameDir + "/saves" << "--packs-dir" << gameDir + "/packs" << "--log-dir" << gameDir + "/logs"
               << "--split-screen" << (profile.splitScreen ? "on" : "off")
               << "--join-prompt" << (profile.joinPrompt ? "on" : "off") << "--profiles"
-              << LauncherPaths::ProfilesFile();
+              << LauncherPaths::ProfilesFile() << "--relay" << LauncherPaths::NetworkUrl() << "--account-file"
+              << LauncherPaths::AccountFile();
+    if (!inviteSession.isEmpty())
+        arguments << "--join" << "relay:" + inviteSession;
     if (!profile.language.isEmpty())
         arguments << "--language" << profile.language;
     return arguments;
@@ -78,38 +81,17 @@ bool GameRunner::Prepare(const Profile& profile, QString* error)
     return true;
 }
 
-bool GameRunner::Start(const Profile& profile, QString* error, const QString& liveDirectory,
-                       const QString& liveUserId, const QString& liveSkinPath, const QString& liveCapePath)
+bool GameRunner::Start(const Profile& profile, QString* error, const QString& inviteSession)
 {
     if (!Prepare(profile, error))
         return false;
     mOutput = LogParser(LogLevel::Info);
     mErrors = LogParser(LogLevel::Warn);
-    QString executable = LauncherPaths::GameExecutable();
-    // Keep the same executable/firewall identity for LAN and Live launches.
-    if (!QFileInfo(executable).isFile())
-    {
-        *error = QString("The Live game executable is missing: %1").arg(QDir::toNativeSeparators(executable));
-        return false;
-    }
-    mProcess.setProgram(executable);
-    QStringList arguments = Arguments(profile);
-    if (!liveDirectory.isEmpty()) {
-        const int index = arguments.indexOf("--profiles");
-        if (index >= 0) arguments[index + 1] = liveDirectory + "/profiles.json";
-    }
-    mProcess.setArguments(arguments);
+    mProcess.setProgram(LauncherPaths::GameExecutable());
+    mProcess.setArguments(Arguments(profile, inviteSession));
     mProcess.setWorkingDirectory(ProfileStore::GameDirFor(profile));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.remove("LCE_LIVE_DIR");
-    environment.remove("LCE_LIVE_USER_ID");
-    environment.remove("LCE_LIVE_SKIN_PATH");
-    environment.remove("LCE_LIVE_CAPE_PATH");
     environment.insert("LCE_PROFILE_ID", profile.id);
-    if (!liveDirectory.isEmpty()) environment.insert("LCE_LIVE_DIR", liveDirectory);
-    if (!liveUserId.isEmpty()) environment.insert("LCE_LIVE_USER_ID", liveUserId);
-    if (!liveSkinPath.isEmpty()) environment.insert("LCE_LIVE_SKIN_PATH", liveSkinPath);
-    if (!liveCapePath.isEmpty()) environment.insert("LCE_LIVE_CAPE_PATH", liveCapePath);
     mProcess.setProcessEnvironment(environment);
     mProcess.start();
     if (!mProcess.waitForStarted(10000))
@@ -120,17 +102,15 @@ bool GameRunner::Start(const Profile& profile, QString* error, const QString& li
     return true;
 }
 
-bool GameRunner::StartDetached(const Profile& profile, QString* error)
+bool GameRunner::StartDetached(const Profile& profile, QString* error, const QString& inviteSession)
 {
     if (!Prepare(profile, error))
         return false;
     QProcess process;
     process.setProgram(LauncherPaths::GameExecutable());
-    process.setArguments(Arguments(profile));
+    process.setArguments(Arguments(profile, inviteSession));
     process.setWorkingDirectory(ProfileStore::GameDirFor(profile));
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    for (const auto* key : {"LCE_LIVE_DIR", "LCE_LIVE_USER_ID", "LCE_LIVE_SKIN_PATH", "LCE_LIVE_CAPE_PATH"})
-        environment.remove(key);
     environment.insert("LCE_PROFILE_ID", profile.id);
     process.setProcessEnvironment(environment);
     if (!process.startDetached())

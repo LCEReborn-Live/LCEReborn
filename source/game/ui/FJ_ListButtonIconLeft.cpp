@@ -14,7 +14,8 @@ FJ_ListButtonIconLeft::FJ_ListButtonIconLeft(fuiRenderNode* renderNode)
     : FJ_Button(renderNode),
       m_pIconPlaceholder(NULL),
       m_pIconPlaceholder1(NULL),
-      m_pTimer(NULL)
+      m_pTimer(NULL),
+      m_iconWidth(0.0f)
 {
 }
 
@@ -23,16 +24,20 @@ void FJ_ListButtonIconLeft::Init(const std::wstring& name, int id)
     SetLabelAlignment(4);
     m_textOnly = true;
     FJ_Button::Init(name, id);
-    // Align single-icon labels to the icon rather than the template's reserved slot area.
+}
+
+void FJ_ListButtonIconLeft::SetLabel(const std::wstring& label)
+{
+    FJ_Button::SetLabel(label);
     FJ_FuiNode* icon = getChildByName("IconPlaceholder");
     FJ_FuiNode* container = getChildByName("FJ_TextContainer");
     fuiRenderNodeEditText* field = GetTextField();
-    if (icon != NULL && container != NULL && field != NULL
-        && getChildByName("IconPlaceholder1") == NULL && container->getScaleX() > 0.0f)
-    {
-        const float gap = icon->getWidth() * 0.5f;
-        field->setX((icon->getX() + icon->getWidth() + gap - container->getX()) / container->getScaleX());
-    }
+    if (icon == NULL || container == NULL || field == NULL || getChildByName("IconPlaceholder1") != NULL
+        || container->getScaleX() <= 0.0f || getScaleX() <= 0.0f)
+        return;
+    if (m_iconWidth <= 0.0f)
+        m_iconWidth = icon->getWidth();
+    field->setX((icon->getX() + m_iconWidth * 1.5f / getScaleX() - container->getX()) / container->getScaleX());
 }
 
 void FJ_ListButtonIconLeft::UseHtmlText()

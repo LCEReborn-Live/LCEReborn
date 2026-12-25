@@ -54,7 +54,11 @@ NOTICE_TEXTS = os.path.join(TOOLS, "package", "notices")
 # The licenses of the AppImage runtime and the libraries in it (package/notices/AppImageRuntime.txt).
 APPIMAGE_RUNTIME_LICENSES = ("MIT", "LGPL-2.1-only", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0-only")
 TOP = "LCEReborn"
-CONTROLLER_SIGNIN_SKINS = frozenset(("resources/ui/ps3-signin.fui", "resources/ui/switch-signin.fui"))
+CONTROLLER_SIGNIN_SKINS = frozenset((
+    "resources/ui/ps3-signin.fui", "resources/ui/switch-signin.fui",
+    "resources/ui/ConnectMenu720.fui", "resources/ui/ConnectAccountMenu720.fui",
+    "resources/ui/ConnectInviteMenu720.fui",
+))
 LINUX_PACKAGE_NAME = re.compile(r"(^[^.]+$|\.so(\.\d+)*$|\.(png|ico|txt|mp3|js|json|pck)$)", re.I)
 WINDOWS_PACKAGE_NAME = re.compile(r"\.(exe|dll|png|ico|txt|js|json|mp3|pck)$", re.I)
 

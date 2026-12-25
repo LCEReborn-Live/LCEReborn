@@ -1,6 +1,6 @@
 #include "game/core/StatsCounter.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-#include "platform/pc/PcLiveBridge.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #endif
 
 #include "game/core/GenericStats.hpp"
@@ -296,6 +296,15 @@ int StatsCounter::getTotalValue(Stat* stat)
     return 0;
 }
 
+unsigned int StatsCounter::getValue(Stat* stat, unsigned int subtype)
+{
+    boost::unordered_map<Stat*, boost::unordered_map<unsigned int, unsigned int> >::iterator statIt = find(stat);
+    if (statIt == end())
+        return 0;
+    boost::unordered_map<unsigned int, unsigned int>::iterator value = statIt->second.find(subtype);
+    return value == statIt->second.end() ? 0 : value->second;
+}
+
 void StatsCounter::save(int profile, bool force, unsigned char* data)
 {
     unsigned char* buffer;
@@ -391,12 +400,24 @@ void StatsCounter::save(int profile, bool force, unsigned char* data)
 void StatsCounter::writeStats()
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    int player = -1;
-    const auto* instance = Minecraft::GetInstance();
-    if (instance) for (int slot = 0; slot < 4; ++slot)
-        if (instance->mStats[slot] == this) { player = slot; break; }
-    PcLiveBridge::Scope accountScope(player);
-    if (!PcLiveBridge::Enabled()) return;
+    const Minecraft* instance = Minecraft::GetInstance();
+    if (instance == NULL || instance->mStats[0] != this || !PcNetwork::IsSignedIn())
+        return;
+    std::vector<PcNetwork::Score> submitted;
+    for (int board = 0; board < LeaderboardBoards::eBoard_Count; ++board)
+    {
+        for (int difficulty = 0; difficulty < 4; ++difficulty)
+        {
+            PcNetwork::Score score;
+            score.board = board;
+            score.difficulty = difficulty;
+            for (int column = 0; column < LeaderboardBoards::ColumnCount(board); ++column)
+                score.values.push_back(LeaderboardBoards::CounterValue(this, board, column, difficulty));
+            submitted.push_back(score);
+        }
+    }
+    PcNetwork::SubmitScores(submitted);
+    return;
 #endif
 #if LCE_PLATFORM_WIIU
     const Minecraft* minecraft = Minecraft::GetInstance();

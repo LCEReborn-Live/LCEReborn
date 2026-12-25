@@ -206,6 +206,122 @@ const wchar_t* ExtraString(int id)
     case IDS_LCE_DESC_LANTERN:
         return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Освещает пространство. Можно подвесить снизу блока."
                                                        : L"A light source that can hang beneath a block.";
+    case IDS_LCE_NETWORK:
+        return L"LCE Network";
+    case IDS_FRIENDS:
+        return L"Friends";
+    case IDS_FRIEND_REQUESTS:
+        return L"Friend Requests";
+    case IDS_NO_FRIEND_REQUESTS:
+        return L"No Requests";
+    case IDS_ACCOUNT_MANAGEMENT:
+        return L"Account Management";
+    case IDS_WORLD_INVITES:
+        return L"World Invites";
+    case IDS_WORLD_INVITE_TEXT:
+        return L"Has invited you into their world:";
+    case IDS_NO_WORLD_INVITES_TITLE:
+        return L"No Invites";
+    case IDS_NO_WORLD_INVITES_TEXT:
+        return L"You do not have any game invites.";
+    case IDS_ADD_FRIEND:
+        return L"Add Friend";
+    case IDS_ADD_FRIEND_TEXT:
+        return L"Send a friend request to someone using their Online ID.";
+    case IDS_FRIEND_OPTIONS:
+        return L"Friend Options";
+    case IDS_FRIEND_OPTIONS_TEXT:
+        return L"What would you like to do with this friend?";
+    case IDS_REMOVE_FRIEND:
+        return L"Remove Friend";
+    case IDS_REMOVE_FRIEND_TEXT:
+        return L"Are you sure you want to remove this friend from your friends list?";
+    case IDS_JOIN_WORLD:
+        return L"Join World";
+    case IDS_FRIEND_ONLINE:
+        return L"Online";
+    case IDS_FRIEND_OFFLINE:
+        return L"Offline";
+    case IDS_FRIEND_REQUEST:
+        return L"Friend Request";
+    case IDS_FRIEND_REQUEST_TEXT:
+        return L"Wants to be your friend.";
+    case IDS_FRIEND_REQUEST_OPTIONS_TEXT:
+        return L"What would you like to do with this friend request?";
+    case IDS_MUTUAL_FRIENDS:
+        return L"Mutual friends:";
+    case IDS_BUTTON_DENY:
+        return L"Deny";
+    case IDS_TOOLTIPS_DECLINE:
+        return L"Decline";
+    case IDS_FRIEND_REQUEST_SENDING:
+        return L"Sending a friend request to %ls";
+    case IDS_FRIEND_REQUEST_SENT:
+        return L"Friend Request Sent";
+    case IDS_FRIEND_REQUEST_FAILED:
+        return L"Friend Request Failed";
+    case IDS_GAME_INVITE:
+        return L"Game Invite";
+    case IDS_INVITE_SENT:
+        return L"Invite Sent";
+    case IDS_INVITE_FAILED:
+        return L"Invite Failed";
+    case IDS_INVITE_TEXT:
+        return L"Invite them to join your world.";
+    case IDS_INVITE_SENDING_TEXT:
+        return L"Sending an invite.";
+    case IDS_INVITE_SENT_TEXT:
+        return L"Invited to your world.";
+    case IDS_INVITE_FAILED_TEXT:
+        return L"Could not invite them.";
+    case IDS_INVITE_HOST_ONLY:
+        return L"Only the host can invite friends";
+    case IDS_ADD_ACCOUNT:
+        return L"Add Account";
+    case IDS_ADD_ACCOUNT_TEXT:
+        return L"Sign in to another LCE Network account on this computer.";
+    case IDS_ACCOUNT_ACTIVE:
+        return L"Active account";
+    case IDS_ACCOUNT_BANNED:
+        return L"Account banned";
+    case IDS_ACCOUNT_CURRENT_TEXT:
+        return L"You are signed in with this account.";
+    case IDS_ACCOUNT_SWITCH_TEXT:
+        return L"Switch to this account.";
+    case IDS_ACCOUNT_SWITCH_INGAME_TEXT:
+        return L"Leave the game to switch to this account.";
+    case IDS_SIGN_IN_TEXT:
+        return L"Sign in to LCE Network to add friends, send invites and show up on the leaderboards.";
+    case IDS_SIGN_IN_BROWSER:
+        return L"Sign in with Browser";
+    case IDS_SIGN_IN_BROWSER_TEXT:
+        return L"Sign in through LCE Network in your browser.";
+    case IDS_SIGN_IN_ONLINE_ID:
+        return L"Sign in with Online ID";
+    case IDS_SIGN_IN_ONLINE_ID_TEXT:
+        return L"Sign in with your Online ID and password.";
+    case IDS_ONLINE_ID:
+        return L"Online ID";
+    case IDS_PASSWORD:
+        return L"Password";
+    case IDS_SIGNING_IN:
+        return L"Signing in";
+    case IDS_SIGNING_IN_TEXT:
+        return L"Connecting to LCE Network.";
+    case IDS_SIGN_IN_APPROVE_TEXT:
+        return L"Approve the sign in in your browser.";
+    case IDS_SIGN_IN_CODE:
+        return L"Your code is %ls";
+    case IDS_SIGN_IN_FAILED:
+        return L"Could not sign in";
+    case IDS_SIGN_IN_NOT_APPROVED:
+        return L"The sign in was not approved";
+    case IDS_SIGN_OUT:
+        return L"Sign Out";
+    case IDS_CONNECT_UNREACHABLE:
+        return L"Could not reach LCE Network";
+    case IDS_CONNECT_ERROR:
+        return L"Something went wrong";
     case IDS_LCE_BEDROCK_BRIDGING:
         return L"Bedrock Bridging";
     case IDS_LCE_DESC_BEDROCK_BRIDGING:

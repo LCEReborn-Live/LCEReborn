@@ -31,7 +31,8 @@ class BundledAssetsTest(unittest.TestCase):
     def test_final_client_archives_preserve_verified_asset_bytes(self):
         (self.root / 'LICENSE').write_text('license fixture')
         files = bundled_assets.verify(self.assets)
-        for name in ('ps3-signin.fui', 'switch-signin.fui'):
+        for name in ('ps3-signin.fui', 'switch-signin.fui', 'ConnectMenu720.fui',
+                     'ConnectAccountMenu720.fui', 'ConnectInviteMenu720.fui'):
             path = self.root / name
             path.write_bytes(b'\x01IUF\x00\xff')
             files.append((str(path), 'resources/ui/' + name))

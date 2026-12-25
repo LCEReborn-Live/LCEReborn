@@ -289,7 +289,7 @@ function(lce_add_program target main)
   set_target_properties(${target} PROPERTIES CXX_STANDARD 17)
   target_compile_definitions(${target} PRIVATE LCE_DISCORD_APP_ID="${LCE_DISCORD_APP_ID}")
   if(WIN32)
-    target_link_libraries(${target} PRIVATE shell32 ws2_32 dbghelp)
+    target_link_libraries(${target} PRIVATE shell32 ws2_32 dbghelp winhttp crypt32)
     # The executable's icon (tools/pcart/make_icon.py).
     target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/LCEReborn.rc")
   elseif(NOT NINTENDO_SWITCH)

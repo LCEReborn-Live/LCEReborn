@@ -27,6 +27,7 @@
 #include "game/world/generation/MiniGamePlayerSettings.hpp"
 #include "game/network/CGameNetworkManager.hpp"
 #include "game/ui/UILayer.hpp"
+#include "game/ui/UIScene_FriendsMenu.hpp"
 #include "game/ui/fuiFile.hpp"
 #include "game/ui/fuiRenderNode.hpp"
 #include "game/client/render/TexturePackRepository.hpp"
@@ -147,7 +148,7 @@ void UIScene_PauseMenu::Init()
 #if LCE_PLATFORM_SWITCH
     const bool liveAvailable = WiiULiveSignIn::IsSignedIn();
 #else
-    const bool liveAvailable = getenv("LCE_LIVE_DIR") != NULL;
+    const bool liveAvailable = PcNetwork::IsSignedIn();
 #endif
     if (liveAvailable && primaryPlayer && CGameNetworkManager::sInstance.IsHost()
         && !CGameNetworkManager::sInstance.IsLocalGame())
@@ -346,8 +347,12 @@ void UIScene_PauseMenu::handlePress(int, int childId)
         return;
 #if LCE_PLATFORM_PC
     case 10:
+#if LCE_PLATFORM_SWITCH
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_LiveFriends,
             reinterpret_cast<void*>(static_cast<uintptr_t>(1)), EUILayer_Scene, EUIGroup_PlayerDefault);
+#else
+        UIScene_FriendsMenu::Open(m_playerId, UIScene_FriendsMenu::eMode_SendInvites);
+#endif
         return;
 #endif
     case 3:

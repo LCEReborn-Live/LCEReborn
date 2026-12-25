@@ -64,6 +64,7 @@ public:
         return m_handle != kInvalid;
     }
     void Swap(TcpSocket& other);
+    void Attach(intptr_t handle);
 
 private:
     TcpSocket(const TcpSocket&);

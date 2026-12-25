@@ -22,6 +22,9 @@
 #include "game/world/block/Block.hpp"
 #include "game/world/block/Blocks.hpp"
 #include "platform/CProfile.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcNetwork.hpp"
+#endif
 #include "game/core/XLanguage.hpp"
 
 
@@ -42,6 +45,12 @@ UIScene_LeaderboardsMenu::UIScene_LeaderboardsMenu(int type, void* data, UILayer
     m_worldLeaderboard = gApp.GetGameStarted();
     m_leaderboardIndex = 0;
     m_statsType = 0;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    m_online = PcNetwork::IsSignedIn();
+    SetupDescriptors(m_online);
+    SelectDifficulty(GameSettings::GetGameSettings(gProfile->GetPrimaryPad(), eGameSetting_Difficulty));
+    m_tabNavigation.setVisible(m_online);
+#endif
     SetLeaderboardHeader();
     m_readType = m_worldLeaderboard ? LeaderboardManager::eReadType_TopRank : LeaderboardManager::eReadType_Friends;
     m_filterLabel.init(UIString(FilterText()));
@@ -117,7 +126,9 @@ void UIScene_LeaderboardsMenu::CopyLeaderboardEntry(LeaderboardManager::ReadScor
     {
         entry.rank = static_cast<unsigned int>(index);
     }
-    memcpy(entry.gamertag, score->m_wsGamertag.c_str(), score->m_wsGamertag.size() * sizeof(wchar_t));
+    score->m_wsGamertag.copy(entry.gamertag, GAMERTAG_TEXT_LENGTH - 1);
+    entry.complete = m_online && m_readType == LeaderboardManager::eReadType_MyScore
+                     && score->m_wsGamertag == gProfile->GetDisplayName(gProfile->GetPrimaryPad());
     for (unsigned int i = 0; i < score->m_usNumStats; ++i)
     {
         entry.stats[i] = score->m_auiStats[i];
@@ -378,6 +389,9 @@ void UIScene_LeaderboardsMenu::ReadStats(int startRank)
         m_startRank = startRank;
     }
 
+    g_pLeaderboardManager->SetDifficulty(
+        m_online ? static_cast<int>(gLeaderboardDescriptors[m_statsType][m_leaderboardIndex].themeId) : -1);
+
     int readType = m_readType;
     if ((readType == LeaderboardManager::eReadType_MyScore || readType == LeaderboardManager::eReadType_TopRank)
         && startRank != -1)
@@ -413,6 +427,43 @@ void UIScene_LeaderboardsMenu::ReadStats(int startRank)
     }
     m_infoLabel.setLabel(UIString(L10N::GetString(IDS_LEADERBOARD_LOADING)), false, false);
     m_infoLabel.setVisible(true);
+}
+
+void UIScene_LeaderboardsMenu::SelectDifficulty(unsigned int difficulty)
+{
+    const std::vector<LeaderboardDescriptor>& descriptors = gLeaderboardDescriptors[m_statsType];
+    m_leaderboardIndex = 0;
+    for (unsigned int index = 0; index < descriptors.size(); ++index)
+        if (descriptors[index].themeId == difficulty)
+            m_leaderboardIndex = index;
+}
+
+void UIScene_LeaderboardsMenu::SetupDescriptors(bool online)
+{
+    const LeaderboardDescriptor totals[4] = {{4, IDS_LCE_LEADERBOARD_TRAVELLING, 0},
+                                             {7, IDS_LCE_LEADERBOARD_MINING, 0},
+                                             {6, IDS_LCE_LEADERBOARD_FARMING, 0},
+                                             {7, IDS_LCE_LEADERBOARD_KILLS, 0}};
+    const unsigned int names[4][4] = {
+        {IDS_LEADERBOARD_TRAVELLING_PEACEFUL, IDS_LEADERBOARD_TRAVELLING_EASY, IDS_LEADERBOARD_TRAVELLING_NORMAL,
+         IDS_LEADERBOARD_TRAVELLING_HARD},
+        {IDS_LEADERBOARD_MINING_BLOCKS_PEACEFUL, IDS_LEADERBOARD_MINING_BLOCKS_EASY,
+         IDS_LEADERBOARD_MINING_BLOCKS_NORMAL, IDS_LEADERBOARD_MINING_BLOCKS_HARD},
+        {IDS_LEADERBOARD_FARMING_PEACEFUL, IDS_LEADERBOARD_FARMING_EASY, IDS_LEADERBOARD_FARMING_NORMAL,
+         IDS_LEADERBOARD_FARMING_HARD},
+        {0, IDS_LEADERBOARD_KILLS_EASY, IDS_LEADERBOARD_KILLS_NORMAL, IDS_LEADERBOARD_KILLS_HARD}};
+    for (int board = 0; board < 4; ++board)
+    {
+        gLeaderboardDescriptors[board].clear();
+        if (!online)
+            gLeaderboardDescriptors[board].push_back(totals[board]);
+        for (unsigned int difficulty = 0; online && difficulty < 4; ++difficulty)
+        {
+            const LeaderboardDescriptor entry = {totals[board].numStats, names[board][difficulty], difficulty};
+            if (entry.id != 0)
+                gLeaderboardDescriptors[board].push_back(entry);
+        }
+    }
 }
 
 void UIScene_LeaderboardsMenu::staticCtor()
@@ -462,12 +513,7 @@ void UIScene_LeaderboardsMenu::staticCtor()
     iconIds[19] = Block::getId(Blocks::pumpkin);
     memcpy(gLeaderboardIconIds, iconIds, sizeof(iconIds));
 
-    const LeaderboardDescriptor boards[4] = {{4, IDS_LCE_LEADERBOARD_TRAVELLING, 0},
-                                             {7, IDS_LCE_LEADERBOARD_MINING, 0},
-                                             {6, IDS_LCE_LEADERBOARD_FARMING, 0},
-                                             {7, IDS_LCE_LEADERBOARD_KILLS, 0}};
-    for (int board = 0; board < 4; ++board)
-        gLeaderboardDescriptors[board].push_back(boards[board]);
+    SetupDescriptors(false);
 }
 
 unsigned int UIScene_LeaderboardsMenu::mapElementsAndNames()
@@ -690,6 +736,7 @@ void UIScene_LeaderboardsMenu::handleInput(int playerId, int action, bool repeat
             gConsoleUIController.PlayUISFX(SoundEvents::UI_SCROLL);
             m_statsIconsValid = false;
             int newStatsType = m_statsType;
+            const unsigned int difficulty = gLeaderboardDescriptors[m_statsType][m_leaderboardIndex].themeId;
             if (action == EControllerActions_MenuRight)
             {
                 ++newStatsType;
@@ -703,8 +750,7 @@ void UIScene_LeaderboardsMenu::handleInput(int playerId, int action, bool repeat
                 --newStatsType;
             }
             m_statsType = newStatsType;
-            if (m_leaderboardIndex >= gLeaderboardDescriptors[m_statsType].size())
-                m_leaderboardIndex = 0;
+            SelectDifficulty(difficulty);
             SetLeaderboardHeader();
             ReadStats(-1);
             gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);

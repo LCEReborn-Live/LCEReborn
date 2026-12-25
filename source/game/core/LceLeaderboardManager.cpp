@@ -24,7 +24,7 @@
 #include "game/network/ServerboundCustomPayloadPacket.hpp"
 #include "platform/CProfile.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-#include "platform/pc/PcLiveBridge.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/pc/PcJson.hpp"
 #include "platform/wiiu/WiiULiveSignIn.hpp"
@@ -37,58 +37,6 @@ namespace
 const long long kServerTimeoutMs = 5000;
 const long long kLiveTimeoutMs = 15000;
 
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-int LiveBoardIndex(LeaderboardManager::EStatsType type)
-{
-    const int board = static_cast<int>(type);
-    return board >= 0 && board < 4 ? board : -1;
-}
-
-bool WriteLiveFile(const wchar_t* name, const std::string& contents)
-{
-    if (name == NULL || !PcLiveBridge::Enabled())
-        return false;
-    std::wstring temporary(name);
-    temporary += L".tmp";
-    FILE* file = PcLiveBridge::Open(temporary.c_str(), L"wb");
-    if (file == NULL)
-        return false;
-    const bool written = std::fwrite(contents.data(), 1, contents.size(), file) == contents.size();
-    const bool closed = std::fclose(file) == 0;
-    if (!written || !closed)
-    {
-        PcLiveBridge::Remove(temporary.c_str());
-        return false;
-    }
-    PcLiveBridge::Remove(name);
-    if (!PcLiveBridge::Rename(temporary.c_str(), name))
-    {
-        PcLiveBridge::Remove(temporary.c_str());
-        return false;
-    }
-    return true;
-}
-
-std::vector<std::string> SplitTabs(const std::string& line)
-{
-    std::vector<std::string> parts;
-    std::string::size_type start = 0;
-    for (;;)
-    {
-        const std::string::size_type tab = line.find('\t', start);
-        parts.push_back(line.substr(start, tab == std::string::npos ? tab : tab - start));
-        if (tab == std::string::npos)
-            break;
-        start = tab + 1;
-    }
-    return parts;
-}
-
-std::wstring AsciiWide(const std::string& value)
-{
-    return std::wstring(value.begin(), value.end());
-}
-#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 const char* LiveBoardName(int board)
 {
@@ -120,6 +68,7 @@ LceLeaderboardManager::LceLeaderboardManager()
       m_result(eStatsReturn_Failed),
       m_listener(NULL),
       m_board(0),
+      m_difficulty(-1),
       m_pad(0),
       m_totalRows(0),
       m_fallbackToLocal(false),
@@ -175,23 +124,8 @@ void LceLeaderboardManager::DeleteSession()
 bool LceLeaderboardManager::WriteStats(unsigned int count, RegisterScore* scores)
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (!PcLiveBridge::Enabled() || scores == NULL || count == 0)
-        return true;
-    for (unsigned int i = 0; i < count; ++i) {
-        if (!PcLiveBridge::Enabled()) continue;
-        const int board = LiveBoardIndex(scores[i].m_eStatsType);
-        if (board < 0 || scores[i].m_usNumStats == 0 || scores[i].m_usNumStats > MAX_STATS_PER_SCORE) continue;
-        std::ostringstream contents;
-        contents << board;
-        for (unsigned int column = 0; column < scores[i].m_usNumStats; ++column)
-            contents << '\t' << scores[i].m_auiStats[column];
-        contents << '\n';
-        static unsigned int submitId = 0;
-        const std::wstring name = L"leaderboard-submit-" +
-            std::to_wstring(static_cast<unsigned long long>(System::processTimeInMilliSecs())) + L"-" +
-            std::to_wstring(++submitId) + L".tsv";
-        WriteLiveFile(name.c_str(), contents.str());
-    }
+    (void)count;
+    (void)scores;
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (scores != NULL && WiiULiveSignIn::IsSignedIn())
     {
@@ -228,6 +162,11 @@ void LceLeaderboardManager::CancelOperation()
 {
     m_pending = ePending_None;
     m_listener = NULL;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (m_ranks)
+        m_ranks->cancelled = true;
+    m_ranks.reset();
+#endif
 }
 
 bool LceLeaderboardManager::isIdle()
@@ -263,7 +202,7 @@ bool LceLeaderboardManager::AddLocalScore()
     score.m_usNumStats = static_cast<unsigned short>(columns);
     score.m_iMessageStringId = 0;
     for (int column = 0; column < columns; ++column)
-        score.m_auiStats[column] = LeaderboardBoards::CounterValue(counter, m_board, column);
+        score.m_auiStats[column] = LeaderboardBoards::CounterValue(counter, m_board, column, m_difficulty);
     m_rows.push_back(score);
     m_totalRows = 1;
     return true;
@@ -281,15 +220,14 @@ bool LceLeaderboardManager::ReadStats_Friends(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::Scope accountScope(m_pad);
-    if (PcLiveBridge::Enabled())
+    if (m_difficulty >= 0 && PcNetwork::IsSignedIn())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
 #endif
 #if LCE_PLATFORM_PC || LCE_PLATFORM_WIIU
     {
         m_fallbackToLocal = true;
-        RequestFromLive("friends", uiStartRank, uiNumRows);
+        RequestFromLive("friends", uiStartRank, uiNumRows < 50 ? 50 : uiNumRows);
         return true;
     }
 #endif
@@ -307,8 +245,7 @@ bool LceLeaderboardManager::ReadStats_MyScore(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::Scope accountScope(m_pad);
-    if (PcLiveBridge::Enabled())
+    if (m_difficulty >= 0 && PcNetwork::IsSignedIn())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
 #endif
@@ -328,8 +265,7 @@ bool LceLeaderboardManager::ReadStats_TopRank(LeaderboardReadListener* pReadList
 {
     Begin(pReadListener, iUserIndex, eStatsType);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::Scope accountScope(m_pad);
-    if (PcLiveBridge::Enabled())
+    if (m_difficulty >= 0 && PcNetwork::IsSignedIn())
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (m_pad == 0 && WiiULiveSignIn::IsSignedIn())
 #endif
@@ -346,27 +282,17 @@ bool LceLeaderboardManager::ReadStats_TopRank(LeaderboardReadListener* pReadList
 void LceLeaderboardManager::RequestFromLive(const char* filter, unsigned int startRank, unsigned int count)
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::Scope accountScope(m_pad);
-#endif
-
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    const int board = LiveBoardIndex(static_cast<EStatsType>(m_board));
-    if (board < 0 || filter == NULL || count == 0 || count > 50)
+    if (m_board < 0 || m_board >= LeaderboardBoards::eBoard_Count || count == 0)
     {
         Finish(eStatsReturn_Failed);
         return;
     }
-    ++m_requestId;
-    if (m_requestId == 0)
-        ++m_requestId;
-    std::ostringstream request;
-    request << m_requestId << '\t' << board << '\t' << filter << '\t' << startRank << '\t' << count << '\n';
-    PcLiveBridge::Remove(L"leaderboard.response");
-    if (!WriteLiveFile(L"leaderboard.request", request.str()))
-    {
-        Finish(m_fallbackToLocal && AddLocalScore() ? eStatsReturn_Success : eStatsReturn_Failed);
-        return;
-    }
+    PcNetwork::ERankFilter ranks = PcNetwork::eRankFilter_Overall;
+    if (std::strcmp(filter, "friends") == 0)
+        ranks = PcNetwork::eRankFilter_Friends;
+    else if (std::strcmp(filter, "mine") == 0)
+        ranks = PcNetwork::eRankFilter_MyScore;
+    m_ranks = PcNetwork::ReadRanks(m_board, m_difficulty, ranks, startRank, count);
     m_sentAt = System::processTimeInMilliSecs();
     m_pending = ePending_Live;
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
@@ -426,62 +352,34 @@ void LceLeaderboardManager::RequestFromLive(const char* filter, unsigned int sta
 bool LceLeaderboardManager::ReadLiveResponse()
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::Scope accountScope(m_pad);
-#endif
-
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    FILE* file = PcLiveBridge::Open(L"leaderboard.response", L"rb");
-    if (file == NULL)
+    if (!m_ranks || !m_ranks->done)
         return false;
-    std::string contents;
-    char buffer[1024];
-    while (std::fgets(buffer, sizeof(buffer), file) != NULL)
-        contents += buffer;
-    std::fclose(file);
-    PcLiveBridge::Remove(L"leaderboard.response");
-    std::istringstream lines(contents);
-    std::string line;
-    if (!std::getline(lines, line))
-        return false;
-    const std::vector<std::string> header = SplitTabs(line);
-    if (header.size() != 3)
-        return false;
-    const unsigned int id = static_cast<unsigned int>(std::strtoul(header[0].c_str(), NULL, 10));
-    if (id != m_requestId)
-        return false;
-    if (header[1] == "-1")
+    const std::shared_ptr<PcNetwork::RankRequest> request = m_ranks;
+    m_ranks.reset();
+    if (!request->succeeded)
     {
         Finish(m_fallbackToLocal && AddLocalScore() ? eStatsReturn_Success : eStatsReturn_Failed);
         return true;
     }
-    const unsigned int total = static_cast<unsigned int>(std::strtoul(header[1].c_str(), NULL, 10));
-    const unsigned int count = static_cast<unsigned int>(std::strtoul(header[2].c_str(), NULL, 10));
-    if (count > 50)
-    {
-        Finish(eStatsReturn_Failed);
-        return true;
-    }
+    const size_t columns = static_cast<size_t>(LeaderboardBoards::ColumnCount(m_board));
     m_rows.clear();
-    for (unsigned int i = 0; i < count && std::getline(lines, line); ++i)
+    for (const PcNetwork::Rank& rank : request->ranks)
     {
-        const std::vector<std::string> fields = SplitTabs(line);
-        if (fields.size() < 4 || fields.size() > MAX_STATS_PER_SCORE + 3)
+        if (rank.values.size() != columns || columns > MAX_STATS_PER_SCORE)
             continue;
         ReadScore score;
         std::memset(score.m_auiStats, 0, sizeof(score.m_auiStats));
-        score.m_uiRank = static_cast<unsigned int>(std::strtoul(fields[0].c_str(), NULL, 10));
-        score.m_wsGamertag = AsciiWide(fields[1]);
         score.m_uid = PlayerUID(0);
-        score.m_usNumStats = static_cast<unsigned short>(fields.size() - 3);
-        for (unsigned int column = 0; column < score.m_usNumStats; ++column)
-            score.m_auiStats[column] = static_cast<unsigned int>(std::strtoul(fields[column + 3].c_str(), NULL, 10));
+        score.m_uiRank = rank.rank;
+        score.m_wsGamertag = rank.onlineId;
         score.m_uiRating = 0;
+        score.m_usNumStats = static_cast<unsigned short>(columns);
         score.m_iMessageStringId = 0;
+        for (size_t column = 0; column < columns; ++column)
+            score.m_auiStats[column] = rank.values[column];
         m_rows.push_back(score);
     }
-    m_totalRows = total;
-    if (m_rows.empty() && m_fallbackToLocal && AddLocalScore())
-        m_totalRows = 1;
+    m_totalRows = request->total;
     Finish(eStatsReturn_Success);
     return true;
 #else

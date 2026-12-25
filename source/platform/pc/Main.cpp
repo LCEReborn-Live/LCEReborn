@@ -45,6 +45,7 @@
 #include "game/core/XLanguage.hpp"
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcLaunchOptions.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #include "platform/pc/PcFrameCapture.hpp"
 #include "platform/pc/PcStartWorld.hpp"
 #include "platform/pc/PcWindow.hpp"
@@ -221,6 +222,11 @@ int main(int argc, char** argv)
     g_pLeaderboardManager->OpenSession();
     CGameNetworkManager::sInstance.Initialise();
     CGameNetworkManager::sInstance.SetLocalGame(true);
+#if !LCE_PLATFORM_SWITCH
+    PcNetwork::Start(PcGetLaunchOptions().relay, PcGetLaunchOptions().accountFile.empty()
+                                                     ? PcSaveRoot() + "/connect.dat"
+                                                     : PcGetLaunchOptions().accountFile);
+#endif
 #if LCE_PLATFORM_SWITCH
     WiiULiveSignIn::Init();
     WiiULiveSignIn::RestoreSavedSession();
@@ -364,6 +370,8 @@ int main(int argc, char** argv)
 #if LCE_PLATFORM_SWITCH
     WiiULiveRelay::Shutdown();
     WiiULiveSignIn::Shutdown();
+#else
+    PcNetwork::Shutdown();
 #endif
     ShutdownAndExit();
     return 0;

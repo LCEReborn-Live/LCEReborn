@@ -25,7 +25,12 @@
 #include "net/NetworkPlayerLan.hpp"
 #include "net/ServerList.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-#include "platform/pc/PcLiveBridge.hpp"
+#include "game/core/ConsoleUIController.hpp"
+#include "game/core/GameType.hpp"
+#include "game/core/L10N.hpp"
+#include "game/ui/UIScene_FriendsMenu.hpp"
+#include "platform/CStorage.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/wiiu/WiiULiveGames.hpp"
 #include "platform/wiiu/WiiULiveRelay.hpp"
@@ -49,43 +54,20 @@ struct LiveEntry
     unsigned int miniGameId;
     bool matchmaking;
     unsigned int filters[2];
-    LiveEntry() : miniGameId(0), matchmaking(false) { filters[0] = filters[1] = 0; }
+    bool listed;
+    unsigned int hostOptions;
+    unsigned int players;
+    unsigned int maxPlayers;
+    LiveEntry() : miniGameId(0), matchmaking(false), listed(true), hostOptions(0), players(0), maxPlayers(0)
+    {
+        filters[0] = filters[1] = 0;
+    }
 };
 std::vector<LiveEntry> g_liveEntries;
 std::string g_liveSnapshot;
-std::string g_liveWorld;
 int64_t g_liveUpdated = 0;
 unsigned int g_liveRevision = 0;
 unsigned int g_liveReportedRevision = 0;
-
-FILE* LiveFile(const wchar_t* file, const wchar_t* mode)
-{
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::WorldScope world;
-    return PcLiveBridge::Open(file, mode);
-#else
-    (void)file;
-    (void)mode;
-    return 0;
-#endif
-}
-
-std::wstring LiveName(const char* utf8)
-{
-    std::wstring result;
-    const unsigned char* p = reinterpret_cast<const unsigned char*>(utf8);
-    while (*p && result.size() < 31)
-    {
-        unsigned int code = *p++;
-        if (code >= 0xc2 && code <= 0xdf && (p[0] & 0xc0) == 0x80)
-            { code = ((code & 31) << 6) | (p[0] & 63); ++p; }
-        else if (code >= 0xe0 && code <= 0xef && p[0] && p[1] && (p[0] & 0xc0) == 0x80 && (p[1] & 0xc0) == 0x80)
-            { code = ((code & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
-        else if (code >= 0x80) code = '?';
-        result.push_back(static_cast<wchar_t>(code));
-    }
-    return result.empty() ? L"Live world" : result;
-}
 
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 std::string Narrow(const std::wstring& text);
@@ -108,38 +90,26 @@ std::vector<LiveEntry> ReadLiveEntries(std::string& snapshot)
             + '\t' + std::to_string(entry.filters[0]) + '\t' + std::to_string(entry.filters[1]) + '\n';
         entries.push_back(entry);
     }
-#else
-    FILE* file = LiveFile(L"servers.txt", L"rb");
-    if (!file) return entries;
-    char line[512];
-    while (entries.size() < 128 && fgets(line, sizeof(line), file))
+#elif LCE_PLATFORM_PC
+    for (const PcNetwork::Session& session : PcNetwork::GetSessions())
     {
-        snapshot += line;
-        char* separator = strchr(line, '\t');
-        if (!separator) continue;
-        *separator++ = 0;
-        char* end = 0;
-        long port = strtol(line, &end, 10);
-        if (*end || port <= 0 || port > 65535) continue;
-        char* nameEnd = strchr(separator, '\t');
-        if (nameEnd) *nameEnd++ = 0;
-        separator[strcspn(separator, "\r\n")] = 0;
         LiveEntry entry;
-        entry.address = std::string("127.0.0.1:") + line;
-        entry.name = LiveName(separator);
-        if (nameEnd)
-        {
-            entry.miniGameId = (unsigned int)strtoul(nameEnd, &nameEnd, 10);
-            if (*nameEnd == '\t')
-            {
-                entry.matchmaking = strtoul(nameEnd + 1, &nameEnd, 10) == 1;
-                if (*nameEnd == '\t') entry.filters[0] = (unsigned int)strtoul(nameEnd + 1, &nameEnd, 10);
-                if (*nameEnd == '\t') entry.filters[1] = (unsigned int)strtoul(nameEnd + 1, &nameEnd, 10);
-            }
-        }
+        entry.address = PcNetwork::kAddressPrefix + session.id;
+        entry.name = session.host;
+        entry.matchmaking = session.miniGame && session.publicMatch;
+        entry.listed = session.known;
+        entry.miniGameId = session.miniGame ? session.hostSettings : static_cast<unsigned int>(eMiniGameId_Any);
+        entry.hostOptions = session.miniGame ? 0 : session.hostSettings;
+        entry.filters[0] = session.texturePack;
+        entry.filters[1] = session.subTexturePack;
+        entry.players = session.players;
+        entry.maxPlayers = session.maxPlayers;
+        snapshot += session.id + '\t' + std::to_string(entry.miniGameId) + '\t' + std::to_string(entry.matchmaking)
+            + '\t' + std::to_string(entry.listed) + '\t' + std::to_string(entry.filters[0]) + '\t'
+            + std::to_string(entry.filters[1]) + '\t' + std::to_string(entry.hostOptions) + '\t'
+            + std::to_string(entry.players) + '\n';
         entries.push_back(entry);
     }
-    fclose(file);
 #endif
     return entries;
 }
@@ -353,23 +323,49 @@ void CPlatformNetworkManagerLan::DoWork()
     const unsigned int secondFilter = m_matchmakingAttributes[1];
     LeaveCriticalSection(&m_lock);
     WiiULiveRelay::TickHost(relayHost, privateGame, miniGame, firstFilter, secondFilter);
+#elif LCE_PLATFORM_PC
+    EnterCriticalSection(&m_lock);
+    const bool relayHost = m_host && m_listening && !m_localGame && m_internalState == eState_Playing
+        && m_sessionData.m_bGameStarted && !CMinecraftApp::IsDedicatedServer();
+    PcNetwork::HostInfo host;
+    if (relayHost)
+    {
+        host.miniGame = m_sessionData.m_miniGameId != eMiniGameId_Any;
+        host.publicMatch = host.miniGame && m_matchmaking && !m_privateGame;
+        host.inviteOnly = m_privateGame;
+        host.friendsOfFriends = gApp.GetGameHostOption(eGameHostOption_FriendsOfFriends) != 0;
+        host.players = static_cast<unsigned int>(m_roomPlayers.size());
+        host.maxPlayers = CGameNetworkManager::sInstance.GetMaxPlayers();
+        host.joinable = host.players < host.maxPlayers;
+        host.hostSettings = host.miniGame ? static_cast<unsigned int>(m_sessionData.m_miniGameId)
+                                          : gApp.GetGameHostOption(eGameHostOption_All);
+        host.texturePack = host.miniGame ? m_matchmakingAttributes[0] : m_sessionData.m_texturePackParentId;
+        host.subTexturePack = host.miniGame ? m_matchmakingAttributes[1] : m_sessionData.m_subTexturePackId;
+    }
+    LeaveCriticalSection(&m_lock);
+    if (relayHost)
+    {
+        if (host.miniGame)
+        {
+            MiniGameDef* game = MiniGameDef::GetCustomGameModeById(static_cast<EMiniGameId>(host.hostSettings), true);
+            if (game != 0)
+                host.title = L10N::GetString(static_cast<int>(game->GetName()));
+        }
+        else
+        {
+            host.title = static_cast<CStorage*>(gStorage)->GetSaveTitle();
+        }
+        PcNetwork::TickHost(host);
+    }
+    else
+    {
+        PcNetwork::StopHosting();
+    }
 #endif
     const int64_t liveNow = lcenet::NowMs();
     if (liveNow - g_liveUpdated >= 1000)
     {
         g_liveUpdated = liveNow;
-        char state[128] = "0";
-        EnterCriticalSection(&m_lock);
-        if (m_host && m_listening && !m_localGame && m_internalState == eState_Playing && m_sessionData.m_bGameStarted)
-            snprintf(state, sizeof(state), "1\t%u\t%d\t%d\t%d\t%u\t%u",
-                     (unsigned int)m_listenPort, m_privateGame ? 1 : 0, m_matchmaking ? 1 : 0,
-                     (int)m_sessionData.m_miniGameId, m_matchmakingAttributes[0], m_matchmakingAttributes[1]);
-        LeaveCriticalSection(&m_lock);
-        if (g_liveWorld != state)
-        {
-            FILE* file = LiveFile(L"world.txt", L"wb");
-            if (file) { fputs(state, file); fclose(file); g_liveWorld = state; }
-        }
         std::string snapshot;
         std::vector<LiveEntry> entries = ReadLiveEntries(snapshot);
         EnterCriticalSection(&m_lock);
@@ -656,10 +652,13 @@ bool CPlatformNetworkManagerLan::SessionHasMii(int userIndex)
     return found;
 }
 
-void CPlatformNetworkManagerLan::SendInviteGUI(int)
+void CPlatformNetworkManagerLan::SendInviteGUI(int userIndex)
 {
-    FILE* file = LiveFile(L"invite.txt", L"wb");
-    if (file) { fputs("invite", file); fclose(file); }
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    UIScene_FriendsMenu::Open(userIndex, UIScene_FriendsMenu::eMode_SendInvites);
+#else
+    (void)userIndex;
+#endif
 }
 
 bool CPlatformNetworkManagerLan::IsAddingPlayer()
@@ -677,6 +676,9 @@ void CPlatformNetworkManagerLan::HostGame(int userIndexMask, bool onlineGame, bo
     m_matchmakingAttributes[0] = attributes != 0 && worldId > 0 ? attributes[0] : 0;
     m_matchmakingAttributes[1] = attributes != 0 && worldId > 1 ? attributes[1] : 0;
     userIndexMask |= GetLocalPlayerMask(CGameNetworkManager::sInstance.GetPrimaryPad());
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    static_cast<CProfile*>(gProfile)->SetNetworkIdentity(std::string());
+#endif
     _HostGame(userIndexMask, gameMode, miniGameId, worldId, attributes);
 }
 
@@ -716,6 +718,12 @@ int CPlatformNetworkManagerLan::JoinGame(FriendSessionInfo* sessionInfo, int use
         for (const LiveEntry& entry : g_liveEntries)
             if (!known->lan && entry.address == known->addressText)
                 m_joinTimeoutMs = 30000;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        static_cast<CProfile*>(gProfile)->SetNetworkIdentity(
+            !known->lan && known->addressText.compare(0, strlen(PcNetwork::kAddressPrefix), PcNetwork::kAddressPrefix) == 0
+                ? PcNetwork::GetPlayerUuid()
+                : std::string());
+#endif
         m_hostLink = new lcenet::Link(cHostSystemId, this);
         if (known->lan)
         {
@@ -1089,6 +1097,8 @@ std::vector<FriendSessionInfo*>* CPlatformNetworkManagerLan::GetSessionList(int,
     for (unsigned int index = 0; index < g_liveEntries.size(); ++index)
     {
         const LiveEntry& entry = g_liveEntries[index];
+        if (!entry.listed)
+            continue;
         unsigned int id = RememberServer(entry.address);
         FriendSessionInfo* info = new FriendSessionInfo;
         info->m_displayName = new wchar_t[32];
@@ -1099,6 +1109,30 @@ std::vector<FriendSessionInfo*>* CPlatformNetworkManagerLan::GetSessionList(int,
         memset(&info->m_searchResult, 0, sizeof(info->m_searchResult));
         info->m_searchResult.m_sessionId = id;
         KnownSession* known = FindKnownSession(id);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (known != 0)
+        {
+            known->status = FriendSessionInfo::eServerStatus_Online;
+            known->session.hostName = entry.name;
+            known->session.maxPlayers = static_cast<unsigned char>(entry.maxPlayers);
+            GameSessionData& data = known->session.data;
+            data.m_numPlayers = static_cast<unsigned char>(entry.players);
+            if (!known->answered)
+            {
+                const bool miniGame = entry.miniGameId != static_cast<unsigned int>(eMiniGameId_Any);
+                data.m_version = cSessionDataVersion;
+                data.m_bGameStarted = true;
+                data.m_gameHostOptions = entry.hostOptions;
+                data.m_texturePackParentId = miniGame ? 0 : entry.filters[0];
+                data.m_subTexturePackId = static_cast<unsigned char>(miniGame ? 0 : entry.filters[1]);
+                data.m_miniGameId = entry.miniGameId;
+                data.m_gameModeId = miniGame
+                    ? GameType::LOBBY->getId()
+                    : gApp.GetGameHostOption(entry.hostOptions, eGameHostOption_GameType);
+                CopyGamertag(data.m_hostGamertag, entry.name.c_str());
+            }
+        }
+#endif
         if (known) { info->m_serverStatus = known->status; info->m_pingMs = known->pingMs; CopySessionDetails(info, known->session); }
         sessions->push_back(info);
     }
@@ -1221,12 +1255,14 @@ void CPlatformNetworkManagerLan::ProbeSavedServers()
             continue;
         StartSessionQuery(*known, 0, 0, 0);
     }
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     for (unsigned int index = 0; index < g_liveEntries.size(); ++index)
     {
         KnownSession* known = FindKnownSession(RememberServer(g_liveEntries[index].address));
         if (known && !known->probing && (known->lastProbe == 0 || now - known->lastProbe >= cServerProbeIntervalMs))
             StartSessionQuery(*known, 0, 0, 0);
     }
+#endif
     for (unsigned int index = 0; index < found.size(); ++index)
     {
         KnownSession* known = FindKnownSession(RememberLanSession(found[index]));
@@ -1500,7 +1536,13 @@ void CPlatformNetworkManagerLan::ProcessStateChanges()
 
         EnterCriticalSection(&m_lock);
         if (change.newState == eState_Idle)
+        {
             m_inSession = false;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+            if (m_internalState == eState_Idle)
+                static_cast<CProfile*>(gProfile)->SetNetworkIdentity(std::string());
+#endif
+        }
         m_state = change.newState;
         m_stateChanges.pop_front();
         LeaveCriticalSection(&m_lock);
@@ -1885,6 +1927,8 @@ void CPlatformNetworkManagerLan::StopListening()
 {
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     WiiULiveRelay::StopHosting();
+#elif LCE_PLATFORM_PC
+    PcNetwork::StopHosting();
 #endif
     if (!m_listening)
         return;
@@ -1954,6 +1998,15 @@ void CPlatformNetworkManagerLan::AdoptAcceptedSockets()
             break;
         guest.socket = new lcenet::TcpSocket;
         guest.socket->Swap(socket);
+        accepted.push_back(guest);
+    }
+#elif LCE_PLATFORM_PC
+    intptr_t handle = 0;
+    while (PcNetwork::TakeGuest(&handle))
+    {
+        AcceptedSocket guest;
+        guest.socket = new lcenet::TcpSocket;
+        guest.socket->Attach(handle);
         accepted.push_back(guest);
     }
 #endif

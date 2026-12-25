@@ -772,6 +772,12 @@ bool TcpSocket::EnableRelayTls(const std::string& hostname, const std::string& s
 }
 #endif
 
+void TcpSocket::Attach(intptr_t handle)
+{
+    Close();
+    m_handle = handle;
+}
+
 bool TcpSocket::Connect(const Address& address, int timeoutMs, const CancelFlag& cancel, std::string& error)
 {
     Close();

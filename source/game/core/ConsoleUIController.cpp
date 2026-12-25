@@ -581,7 +581,22 @@ arrayWithLength<unsigned char> ConsoleUIController::getMovieData(const std::wstr
     boost::unordered_map<std::wstring, _CachedMovieData>::iterator found = m_movieCache.find(path);
     if (found == m_movieCache.end())
     {
-        arrayWithLength<unsigned char> data = gApp.getArchiveFile(path, false);
+        arrayWithLength<unsigned char> data;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (!gApp.hasArchiveFile(path, false))
+        {
+            std::ifstream file(PcResourceRoot() + "/ui/" + std::string(path.begin(), path.end()),
+                               std::ios::binary | std::ios::ate);
+            const std::streamoff size = file ? static_cast<std::streamoff>(file.tellg()) : 0;
+            if (size > 0 && file.seekg(0))
+            {
+                data = arrayWithLength<unsigned char>(static_cast<unsigned int>(size), false);
+                file.read(reinterpret_cast<char*>(data.data), size);
+            }
+        }
+        else
+#endif
+            data = gApp.getArchiveFile(path, false);
         m_movieCache[path] = _CachedMovieData(data, now + 60000);
         return data;
     }

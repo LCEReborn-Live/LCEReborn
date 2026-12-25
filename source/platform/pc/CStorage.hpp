@@ -69,6 +69,7 @@ public:
     virtual void SetSaveUniqueFilename(char*);
     virtual int GetSaveUniqueFileDir(char*);
     virtual void SetSaveTitle(const wchar_t*);
+    std::wstring GetSaveTitle() const { return m_saveTitle; }
     virtual void* AllocateSaveData(unsigned int);
     virtual void SetSaveDataSize(unsigned int);
     virtual void GetDefaultSaveImage(unsigned char**, unsigned int*);

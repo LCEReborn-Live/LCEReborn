@@ -95,6 +95,8 @@ public:
     void finishUpdatingLeaderboards();
     std::wstring FilterText() const;
     static void staticCtor();
+    static void SetupDescriptors(bool online);
+    void SelectDifficulty(unsigned int difficulty);
 
 private:
     unsigned int m_visibleRowCount;
@@ -121,6 +123,7 @@ private:
     LeaderboardManager::ReadView m_readView;
     bool m_loading;
     bool m_worldLeaderboard;
+    bool m_online = false;
     std::vector<LevelRules::LevelRulesetGroup*> m_levelRuleGroups;
     unsigned int m_result;
 };

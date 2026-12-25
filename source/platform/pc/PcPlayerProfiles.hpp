@@ -19,6 +19,5 @@ const PcPlayerProfile* PcAssignedProfile(int player);
 void PcAssignProfile(int player, const PcPlayerProfile* profile);
 bool PcProfileAvailable(const PcPlayerProfile& profile);
 bool PcProfileSessionReady(const PcPlayerProfile& profile);
-std::string PcLivePlayerUuid(int player);
 
 #endif

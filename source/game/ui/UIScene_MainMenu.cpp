@@ -31,15 +31,17 @@
 #include "game/core/StringUtils.hpp"
 #include "game/client/render/Font.hpp"
 #include "game/client/render/Renderer.hpp"
+#include "game/core/ExtraStrings.hpp"
 #include "game/ui/UILayer.hpp"
 #include "game/ui/UIPacksPage.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "game/ui/UIScene_FriendsMenu.hpp"
+#else
 #include "game/ui/UIScene_LiveFriends.hpp"
+#endif
 #include "game/ui/FJ_Base.hpp"
 #include "game/ui/FJ_Factory.hpp"
 #include "game/ui/FJ_FuiNode.hpp"
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-#include "platform/pc/PcLiveBridge.hpp"
-#endif
 #include "game/ui/ScreenSizeCalculator.hpp"
 #include "game/ui/fuiFile.hpp"
 #include "game/ui/fuiRenderNode.hpp"
@@ -87,7 +89,11 @@ UIScene_MainMenu::UIScene_MainMenu(int sceneType, void*, UILayer* layer)
     m_buttons[4].init(UIString(IDS_HELP_AND_OPTIONS), 4);
     m_buttons[5].init(UIString(L"Packs"), 5);
     m_buttons[6].init(UIString(IDS_EXIT_GAME), 6);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    m_buttons[7].init(UIString(IDS_LCE_NETWORK), 7);
+#else
     m_buttons[7].init(UIString(L"LCE Live"), 7);
+#endif
     handleReload();
     doHorizontalResizeCheck();
     layoutLiveMenuButtons();
@@ -195,18 +201,6 @@ void UIScene_MainMenu::proceedToScene(int, EUIScene scene)
     s_nextScene = scene;
 }
 
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-// The title screen belongs to no player account. UIScene_LiveFriends calls navigateBack() while
-// its per-account PcLiveBridge::Scope is still alive, so Enabled() can report false (blocked
-// account) at the moment this menu regains focus, which hid the LCE Live button. Ask the
-// process-wide question instead.
-static bool LiveMenuAvailable()
-{
-    PcLiveBridge::WorldScope world;
-    return PcLiveBridge::Enabled();
-}
-#endif
-
 void UIScene_MainMenu::handleReload()
 {
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
@@ -214,14 +208,11 @@ void UIScene_MainMenu::handleReload()
     layoutLiveMenuButtons();
 #else
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (LiveMenuAvailable())
-    {
-        m_buttons[7].setLabel(UIString(L"LCE Live"), false, false);
-        layoutLiveMenuButtons();
-        return;
-    }
-#endif
+    m_buttons[7].setLabel(UIString(IDS_LCE_NETWORK), false, false);
+    layoutLiveMenuButtons();
+#else
     removeControl(&m_buttons[7], false);
+#endif
 #endif
 }
 
@@ -237,10 +228,6 @@ static const int kSplitRowGapTexels = 4;       // gap between rows
 void UIScene_MainMenu::layoutLiveMenuButtons()
 {
 #if LCE_PLATFORM_PC || LCE_PLATFORM_WIIU
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (!LiveMenuAvailable())
-        return;
-#endif
     if (m_buttons[5].getFuiRenderNode() == NULL
         || m_buttons[6].getFuiRenderNode() == NULL || m_buttons[7].getFuiRenderNode() == NULL)
         return;
@@ -309,7 +296,12 @@ void UIScene_MainMenu::updateTooltips()
         int tooltip = -1;
         if (!m_loading)
             tooltip = IDS_TOOLTIPS_SELECT;
-        gConsoleUIController.SetTooltips(0, tooltip, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, false,
+        int friends = -1;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (!m_loading)
+            friends = IDS_FRIENDS;
+#endif
+        gConsoleUIController.SetTooltips(0, tooltip, -1, -1, friends, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, false,
                                          false);
     }
 }
@@ -486,6 +478,16 @@ void UIScene_MainMenu::handleInput(int playerId, int action, bool repeat, bool p
     case EControllerActions_MenuRight:
         sendInputToMovie(action, repeat, pressed, released);
         break;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    case EControllerActions_MenuY:
+        if (pressed && !repeat)
+        {
+            gProfile->SetPrimaryPad(playerId);
+            gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+            UIScene_FriendsMenu::Open(gProfile->GetPrimaryPad(), UIScene_FriendsMenu::eMode_Friends);
+        }
+        break;
+#endif
     }
 }
 
@@ -853,12 +855,8 @@ void UIScene_MainMenu::handlePress(int controlId, int)
     case 7:
     {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-        if (LiveMenuAvailable())
-        {
-            gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
-            gConsoleUIController.NavigateToScene(pad, EUIScene_LiveFriends, NULL, EUILayer_Scene,
-                                                 EUIGroup_PlayerDefault);
-        }
+        gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+        UIScene_FriendsMenu::Open(pad, UIScene_FriendsMenu::eMode_Friends);
 #elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
         gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
         if (WiiULiveSignIn::IsSignedIn())
@@ -933,9 +931,7 @@ void UIScene_MainMenu::handleGainFocus(bool hadFocus)
     m_buttons[4].setVisible(true);
     m_buttons[5].setVisible(true);
     m_buttons[6].setVisible(true);
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    m_buttons[7].setVisible(LiveMenuAvailable());
-#elif LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC || LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     m_buttons[7].setVisible(true);
 #else
     m_buttons[7].setVisible(false);

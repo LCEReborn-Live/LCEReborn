@@ -1,3 +1,5 @@
+#include "platform/Platform.hpp"
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "game/ui/UIScene_LiveFriends.hpp"
 #include "game/ui/UIMenuPainter.hpp"
 
@@ -1241,3 +1243,4 @@ void UIScene_LiveFriends::updateComponents()
         m_layer->showComponent(m_playerId, EUIScene_MenuBackground, true);
     m_layer->showComponent(m_playerId, EUIScene_Logo, false);
 }
+#endif

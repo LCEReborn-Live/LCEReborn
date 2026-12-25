@@ -68,7 +68,9 @@ static void PrintUsage(std::FILE* stream, PcProgram program)
                "  --world <folder>            load this save from the saves folder's games folder at start\n"
                "  --join <address>            join the game at this address (host or host:port) at start\n"
                "  --discord-app <id>          show what you are doing in Discord, through this Discord application\n"
-               "  --profiles <file>           the launcher's profiles, offered to split-screen players who join\n",
+               "  --profiles <file>           the launcher's profiles, offered to split-screen players who join\n"
+               "  --relay <url>               LCE Network server (default: https://158.178.145.216)\n"
+               "  --account-file <file>       saved LCE Network sign in (default: connect.dat in the saves folder)\n",
                stream);
 #if LCE_DEBUG_BUILD
     std::fputs("  --position <x,y,z>          move the player here once a world has loaded\n"
@@ -153,6 +155,10 @@ bool PcParseLaunchOptions(int argc, char** argv, int& exitCode, PcProgram progra
             target = &sOptions.discordApp;
         else if (name == "--profiles")
             target = &sOptions.profiles;
+        else if (name == "--relay")
+            target = &sOptions.relay;
+        else if (name == "--account-file")
+            target = &sOptions.accountFile;
 #if LCE_DEBUG_BUILD
         else if (name == "--position")
         {

@@ -346,24 +346,6 @@ void PcDiscordSetPresence(const std::wstring& details)
 
 static std::string PlayerHeadUrl(int player)
 {
-    const auto* profile = PcAssignedProfile(player);
-    const char* directory = std::getenv("LCE_LIVE_DIR");
-    if (profile && profile->live && directory && !profile->accountId.empty() &&
-        profile->accountId.find_first_not_of("0123456789") == std::string::npos)
-    {
-        const auto skin = std::filesystem::u8path(directory) / "accounts" / profile->uuid / "skin.png";
-        std::error_code error;
-        const auto modified = std::filesystem::last_write_time(skin, error);
-        if (!error)
-        {
-            // libc++ can use a 128-bit file clock representation, which has no
-            // std::to_string overload. Milliseconds suffice for this cache key.
-            const auto stamp = std::chrono::duration_cast<
-                std::chrono::duration<long long, std::milli>>(modified.time_since_epoch());
-            return "https://api.lcereborn.xyz/v1/users/" + profile->accountId + "/head?v=" +
-                   std::to_string(stamp.count());
-        }
-    }
     static const char colors[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     std::array<uint32_t, 192> pixels;
     size_t offset = 0;

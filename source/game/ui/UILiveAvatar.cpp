@@ -1,3 +1,5 @@
+#include "platform/Platform.hpp"
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "game/ui/UILiveAvatar.hpp"
 #include "game/ui/UIScene.hpp"
 #include "game/core/BufferedImage.hpp"
@@ -232,3 +234,4 @@ std::wstring RegisterLiveFaceIcon(UIScene& scene, unsigned int id, const std::st
     scene.registerSubstitutionTexture(textureName, textureBytes, static_cast<unsigned int>(output.size), true);
     return textureName;
 }
+#endif

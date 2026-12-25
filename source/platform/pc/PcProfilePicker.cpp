@@ -34,7 +34,7 @@ void PcProfilePickerPage::Build(UIScene_CustomMenu& menu)
         const std::wstring status = PcProfileAvailable(profile) ? L"Available"
             : (!PcProfileSessionReady(profile) ? L"Sign in required" : L"Busy");
         menu.AddButton(static_cast<int>(index), profile.name + L" - " + profile.username,
-            (profile.live ? L"LCE Live - " : L"Offline - ") + status);
+            status);
     }
     menu.AddButton(-1, L"Cancel", L"Return without joining.");
 }

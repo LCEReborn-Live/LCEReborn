@@ -27,6 +27,8 @@ struct PcLaunchOptions
     std::string join;
     std::string discordApp;
     std::string profiles;
+    std::string relay = "https://158.178.145.216";
+    std::string accountFile;
 #if LCE_DEBUG_BUILD
     std::vector<double> position;
     std::vector<double> rotation;

@@ -1762,6 +1762,18 @@ void CInput::SetKeyBinding(int action, int input)
     keyboardMouse.SaveBindings(keyBindingsPath);
 }
 
+void CInput::SwapKeyBindings(int action, int otherAction)
+{
+    const EPcInputContext context = PcKeyboardMouse::ActionContext(action);
+    const EPcInputContext otherContext = PcKeyboardMouse::ActionContext(otherAction);
+    // Copies, because setting one action's bindings can move the vector the other one lives in.
+    const std::vector<int> first = keyboardMouse.GetBindings(context, action);
+    const std::vector<int> second = keyboardMouse.GetBindings(otherContext, otherAction);
+    keyboardMouse.SetBindings(context, action, second);
+    keyboardMouse.SetBindings(otherContext, otherAction, first);
+    keyboardMouse.SaveBindings(keyBindingsPath);
+}
+
 unsigned int CInput::GetPadButtons(int pad, bool pressedOnly)
 {
     if (!RemapIpad(pad) || pad == kKeyboardJoypad || static_cast<unsigned int>(pad) >= JOYPAD_COUNT)

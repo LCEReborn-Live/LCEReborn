@@ -108,6 +108,7 @@ void UIScene_ControlsMenu::Init(int player)
     bool mapped = true;
     std::wstring controlString = L"";
     m_controlsList.AddNewButton(L10N::GetString(IDS_RESET_TO_DEFAULTS), EControl_ResetToDefaults, true);
+    m_controlsList.AddNewButton(L"Swap Sprint and Crouch", EControl_SwapSprintCrouch, true);
 
     m_controlsList.AddNewLabel(L" ", EControl_Label);
     m_controlsList.AddNewLabel(L"Presets", EControl_Label);
@@ -762,6 +763,21 @@ bool UIScene_ControlsMenu::SameMapping(int player, EControl control, EControl ot
            == GameSettings::GetActionMapping(player, GetControlsAction(otherControl) - EControllerActions_Jump);
 }
 
+// Gives crouch the keys and buttons that sprint had and sprint the ones crouch had, for the keyboard and the controller.
+void UIScene_ControlsMenu::SwapSprintAndCrouch(int player)
+{
+#if LCE_PLATFORM_PC
+    g_pInput->SwapKeyBindings(GetControlsAction(EControl_Sneak), GetControlsAction(EControl_Sprint));
+#endif
+    const unsigned char sneak = PadMapping(player, EControl_Sneak);
+    const unsigned char sprint = PadMapping(player, EControl_Sprint);
+    SetPadMapping(player, EControl_Sneak, sprint);
+    SetPadMapping(player, EControl_Sprint, sneak);
+    GameSettings::SetSettingsChanged(player);
+    m_mappingsChanged = true;
+    UpdateControls(player);
+}
+
 void UIScene_ControlsMenu::ClearMapping(int player, EControl control)
 {
 #if LCE_PLATFORM_PC
@@ -1115,6 +1131,11 @@ void UIScene_ControlsMenu::handlePress(int controlId, int childId)
         gConsoleUIController.RequestAlertMessage(IDS_DEFAULTS_CONTROLS_TITLE, IDS_DEFAULTS_CONTROLS_TEXT, parameters, 2,
                                                  m_playerId, ResetDefaultsDialogReturned,
                                                  (void*)static_cast<uintptr_t>(GetCallbackUniqueId()), NULL, true);
+        return;
+    }
+    if (childId == EControl_SwapSprintCrouch)
+    {
+        SwapSprintAndCrouch(m_playerId);
         return;
     }
     if (childId == EControl_LoadCustomPreset)

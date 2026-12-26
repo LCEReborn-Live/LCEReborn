@@ -20,7 +20,8 @@ public:
         eItem_Particles,
         eItem_BiomeBlend,
         eItem_DebugOverlay,
-        eItem_Shaders
+        eItem_Shaders,
+        eItem_ProgrammerArtMiniGames
     };
 
     virtual void Build(UIScene_CustomMenu& menu);

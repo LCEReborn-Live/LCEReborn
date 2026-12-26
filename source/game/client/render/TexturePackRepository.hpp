@@ -39,6 +39,11 @@ public:
     TexturePack* getTexturePackByIndex(unsigned int index);
     unsigned int getTexturePackIndexByPackId(unsigned int packId);
 
+    // The id of the "Old Textures" (programmer art) pack, or 0 when that pack is not installed.
+    unsigned int getProgrammerArtPackId();
+    // For mini-games: the default pack becomes the programmer art pack when that option is on. Any other pack stays.
+    unsigned int resolveMiniGamePackId(unsigned int packId);
+
     void updateList();
     void createWorkingDirecoryUnlessExists();
     void selectWebSkin(const std::wstring& path);

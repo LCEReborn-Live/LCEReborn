@@ -58,6 +58,8 @@ public:
     static void SetHostPort(int port);
     static std::wstring GetHostMessage();
     static void SetHostMessage(const std::wstring& message);
+    static bool GetProgrammerArtMiniGames();
+    static void SetProgrammerArtMiniGames(bool enabled);
     static bool GetHostVisible();
     static void SetHostVisible(bool visible);
 
@@ -78,6 +80,7 @@ private:
     static int sHostPort;
     static std::wstring sHostMessage;
     static bool sHostVisible;
+    static bool sProgrammerArtMiniGames;
     static std::string sPath;
 };
 

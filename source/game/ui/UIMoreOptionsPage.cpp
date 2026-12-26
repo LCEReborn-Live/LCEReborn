@@ -22,6 +22,11 @@ int UIMoreOptionsPage::SettingsPlayer(UIScene_CustomMenu& menu)
 
 void UIMoreOptionsPage::Build(UIScene_CustomMenu& menu)
 {
+    menu.AddCheckbox(eItem_ProgrammerArtMiniGames, L"Programmer Art textures in Minigames",
+                     VideoSettings::GetProgrammerArtMiniGames(),
+                     L"The Minigames lobby and any minigame map that would use the default textures use the Old "
+                     L"Textures (Programmer Art) pack instead. Maps that come with their own texture pack are not "
+                     L"changed. Takes effect the next time a minigame or the lobby loads.");
 #if LCE_PLATFORM_PC
     menu.AddCheckbox(eItem_Fullscreen, L"Fullscreen", PcWindowIsFullscreen(),
                      L"Fills the whole screen with the game. Turn it off to play in a window you can move and resize. "
@@ -95,6 +100,9 @@ void UIMoreOptionsPage::OnToggle(UIScene_CustomMenu&, int id, bool checked)
 #endif
     case eItem_FancyGraphics:
         VideoSettings::SetFancyGraphics(checked);
+        break;
+    case eItem_ProgrammerArtMiniGames:
+        VideoSettings::SetProgrammerArtMiniGames(checked);
         break;
     case eItem_SmoothLighting:
         VideoSettings::SetSmoothLighting(checked);

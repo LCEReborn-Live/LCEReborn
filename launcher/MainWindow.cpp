@@ -434,6 +434,17 @@ void MainWindow::DownloadLauncherUpdate()
     }
     const QString root = QFileInfo(LauncherPaths::InstallDir()).canonicalFilePath();
     const QUrl releasePage(mUpdateReleaseUrl);
+#if defined(Q_OS_LINUX)
+    // Flatpak owns the read-only /app tree. Never start a portable repair here.
+    if (QFileInfo::exists("/.flatpak-info"))
+    {
+        QMessageBox::information(this, "Update LCEReborn Live",
+            "Download the new .flatpak for your architecture and install it with your software manager.");
+        if (releasePage.scheme() == "https")
+            QDesktopServices::openUrl(releasePage);
+        return;
+    }
+#endif
     const auto fullUpdate = [this, root, releasePage](const QString& reason) {
         DownloadFullUpdate(root, releasePage, reason);
     };

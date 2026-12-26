@@ -23,6 +23,7 @@ on:
   pull_request:
     branches:
       - main
+      - network/native-live-client
 
 permissions:
   contents: write
@@ -296,6 +297,21 @@ jobs:
           mv build/LCEReborn-linux-*.tar.gz "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz"
           mv build/LCEReborn-server-linux-*.tar.gz "build/LCEReborn-Live-Server-Linux${{ matrix.suffix }}-$version.tar.gz"
 
+      - name: Package native Linux Flatpak
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak desktop-file-utils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive --no-related flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
+          desktop-file-validate tools/flatpak/xyz.lcereborn.Live.desktop
+          version="${LCE_RELEASE_TAG#v}"
+          version="${version:-0.1.0}"
+          bundle="build/LCEReborn-Live-Linux${{ matrix.suffix }}-$version.flatpak"
+          bash tools/flatpak/build.sh "build/LCEReborn-Live-Linux-Portable${{ matrix.suffix }}-$version.tar.gz" "$bundle"
+          flatpak install --user -y --noninteractive --no-related --bundle "$bundle"
+          flatpak info --user xyz.lcereborn.Live
+
       - name: Generate Linux update manifests and packages
         if: env.LCE_RELEASE_TAG != ''
         env:
@@ -327,6 +343,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: |
             build/LCEReborn-Live-Linux-*.AppImage
+            build/LCEReborn-Live-Linux-*.flatpak
             build/LCEReborn-Live-Linux-Portable-*.tar.gz
             build/LCEReborn-Live-Server-Linux-*.tar.gz
             build/partial-linux/*

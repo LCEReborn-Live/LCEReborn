@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LCEReborn Live
+Exec=lcereborn-live %u
+Icon=xyz.lcereborn.Live
+Categories=Game;
+MimeType=x-scheme-handler/lcereborn;
+Terminal=false

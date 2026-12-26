@@ -1,8 +1,8 @@
 # LCEReborn Live releases
 
 The `Windows and Linux build and release` workflow builds both clients from the
-tagged source commit and packages the Live bridge with its checksum-verified
-Node.js runtime. Linux gets an AppImage and a portable `.tar.gz`; Windows gets a
+tagged source commit and packages the native Live transport. Linux gets an
+AppImage, a portable `.tar.gz` and a Flatpak for each architecture. Windows gets a
 per-user installer and portable ZIP. Pushes to `main` and `live-integration`
 and pull requests to `main` build both platforms and publish workflow artifacts
 without creating a GitHub Release.
@@ -38,7 +38,7 @@ folder requires registering again. Windows portable users can use the same
 button.
 
 Join links contain only a positive account ID. The launcher checks the world
-directory using its own saved session, then the existing bridge obtains the
+directory using its own saved session, then the client obtains the
 usual direct/relay join ticket. A website sign-in does not transfer credentials
 to the launcher or grant access to private worlds. Existing running launcher
 instances receive the request through a local socket restricted to the user;
@@ -55,9 +55,38 @@ launcher copied into an isolated test folder with its Qt dependencies; do not
 point it at an in-use player installation. In headless runs set
 `QT_QPA_PLATFORM=offscreen` and include Qt's offscreen platform plugin.
 
-On Linux, the Live bridge reads and writes the same session files through the
-POSIX file bridge. The release packages include the Node.js 22 runtime and its
-license, so players do not need a separate Node installation.
+## Linux Flatpak
+
+Choose the release bundle matching your CPU. The ARM64 filename includes
+`-ARM64`. With Flatpak and the Flathub remote configured, run these commands
+from the download directory, adjusting the version and architecture as needed.
+
+```sh
+flatpak install --user --bundle ./LCEReborn-Live-Linux-1.5.0.flatpak
+flatpak run xyz.lcereborn.Live
+```
+
+Use the same install command with the newer bundle to update. The launcher
+opens the release page instead of modifying the read-only installation.
+Profiles and imported files live under `~/.var/app/xyz.lcereborn.Live/data/LCEReborn/`.
+Place game dumps in Downloads for read-only import. The desktop entry handles
+`lcereborn://` links. Select LCEReborn Live when the desktop asks.
+For controllers on Flatpak 1.16 or newer, grant input access if needed with
+`flatpak override --user --device=input xyz.lcereborn.Live`.
+
+To build locally, use the matching native portable archive produced by
+`python tools/build_linux.py`. Run from the repository root on the target CPU.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
+bash tools/flatpak/build.sh build/LCEReborn-linux-*.tar.gz build/LCEReborn.flatpak
+```
+
+The packager requires libdatachannel and rejects legacy Node.js builds.
+The release workflow installs the resulting bundle on each native runner.
+
+## Portable and AppImage updates
 
 On Linux x64 and ARM64, **Update** uses the manifests published with stable
 releases. A portable installation downloads a patch containing the changed

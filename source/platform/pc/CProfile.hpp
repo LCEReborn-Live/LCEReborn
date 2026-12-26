@@ -1,6 +1,7 @@
 #ifndef PLATFORM_PC_CPROFILE_HPP
 #define PLATFORM_PC_CPROFILE_HPP
 
+#include <atomic>
 #include <deque>
 #include <set>
 #include <string>
@@ -96,6 +97,9 @@ public:
     virtual void SetPrimaryPlayerChanged(bool);
     virtual int QuerySigninStatus();
     virtual void GetXUID(int, PlayerUID*, bool);
+    PlayerUID QuadrantOfflineXUID(int);
+    PlayerUID QuadrantOnlineXUID(int);
+    void SetNetworkIdentity(const std::string& uuid);
     virtual int AreXUIDSEqual(PlayerUID, PlayerUID);
     virtual bool AllowedToPlayMultiplayer(int);
     virtual void AllowedPlayerCreatedContent(int, bool, int*, int*);
@@ -155,8 +159,6 @@ public:
     virtual bool IsHasAchievementsFile(int);
 
     void SetSignInChange(bool);
-    PlayerUID QuadrantOfflineXUID(int);
-    PlayerUID QuadrantOnlineXUID(int);
     bool GetChatAndContentRestrictions(int, bool*, bool*, int*);
     void CheckForSignInChange();
     bool GetSignInChange();
@@ -200,7 +202,11 @@ public:
 private:
     int mFatalTrophyErrorId;
     EProfileProcessState mProfileProcessState;
+    void RefreshNetworkName();
     std::wstring mPlayerName;
+    std::atomic<bool> mNetworkIdentity;
+    ACTUuid mNetworkUuid;
+    wchar_t mNetworkName[21];
     PROFILE_DETAILS mProfiles[4];
     bool mSignInChange;
     bool mPrimaryPlayerChanged;

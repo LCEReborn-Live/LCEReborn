@@ -161,6 +161,16 @@ void FJ_ToolTips::UpdateLayout()
         bottom = 2;
     int left = getISafeZoneLeft();
     FJ_FuiNode** first = &m_toolTipNodes[0];
+#if LCE_PLATFORM_PC
+    for (int i = 0; i < 16; ++i)
+    {
+        if (m_toolTipNodes[i]->isVisible())
+        {
+            first = &m_toolTipNodes[i];
+            break;
+        }
+    }
+#endif
     fuiRect firstRect = (*first)->getRect(*first);
     int y = static_cast<int>(getStage()->getStageHeight() - (*first)->getHeight() - bottom - firstRect.yMin);
     if (left == 0)

@@ -22,8 +22,11 @@
 #include "game/client/render/Textures.hpp"
 #include "game/core/BufferedImage.hpp"
 #include "game/core/CAchievements.hpp"
+#include "game/core/CConsoleMinecraftApp.hpp"
+#include "game/core/CMinecraftApp.hpp"
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/Minecraft.hpp"
+#include "game/network/CGameNetworkManager.hpp"
 #include "platform/C4JStorage.hpp"
 #include "platform/CInput.hpp"
 #include "platform/pc/C4JThreadImpl.hpp"
@@ -33,6 +36,7 @@
 #include "platform/pc/PcPlayerProfiles.hpp"
 #include "platform/pc/PcProfilePicker.hpp"
 #include "platform/pc/PcLaunchOptions.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #include "platform/pc/PcPaths.hpp"
 
 PlayerUID getPlayerUID(int, bool);
@@ -47,7 +51,8 @@ PlayerUID getPlayerUID(int quadrant, bool includeOffline)
 {
     PlayerUID uid(0);
     if (gProfileInstance->IsValidPlayer(quadrant))
-        gProfileInstance->GetXUID(quadrant, &uid, includeOffline);
+        uid = includeOffline ? gProfileInstance->QuadrantOnlineXUID(quadrant)
+                             : gProfileInstance->QuadrantOfflineXUID(quadrant);
     return uid;
 }
 
@@ -246,6 +251,8 @@ CProfile::CProfile()
     mPlayerListTitleId = 0;
     mServiceId = NULL;
     mMinimumAge = 99;
+    mNetworkIdentity = false;
+    std::memset(mNetworkName, 0, sizeof(mNetworkName));
     mNetworkAvailable = false;
     mNetworkStatus = false;
     mFriendPresenceOnline = false;
@@ -604,6 +611,33 @@ PlayerUID CProfile::QuadrantOnlineXUID(int quadrant)
 void CProfile::GetXUID(int quadrant, PlayerUID* uid, bool online)
 {
     *uid = online ? QuadrantOnlineXUID(quadrant) : QuadrantOfflineXUID(quadrant);
+    if (mNetworkIdentity && *uid != PlayerUID(0))
+    {
+        uid->uuid = mNetworkUuid;
+        uid->uuid.data[15] ^= static_cast<unsigned char>(quadrant);
+    }
+}
+
+void CProfile::SetNetworkIdentity(const std::string& uuid)
+{
+    mNetworkIdentity = false;
+    if (uuid.size() != 32)
+        return;
+    mNetworkUuid = UuidFromHex(uuid);
+    mNetworkIdentity = true;
+}
+
+void CProfile::RefreshNetworkName()
+{
+#if !LCE_PLATFORM_SWITCH
+    if (gApp.GetGameStarted() || CGameNetworkManager::sInstance.IsInSession())
+        return;
+    const std::wstring name = PcNetwork::GetOnlineId();
+    if (name == mNetworkName)
+        return;
+    std::memset(mNetworkName, 0, sizeof(mNetworkName));
+    std::wcsncpy(mNetworkName, name.c_str(), sizeof(mNetworkName) / sizeof(mNetworkName[0]) - 1);
+#endif
 }
 
 int CProfile::AreXUIDSEqual(PlayerUID first, PlayerUID second)
@@ -688,6 +722,8 @@ void CProfile::SetFatalTrophyErrorID(int stringId)
 wchar_t* CProfile::GetMiiName(int quadrant)
 {
     static wchar_t empty[] = L"";
+    if (quadrant == 0 && IsSignedIn(quadrant) && mNetworkName[0] != L'\0')
+        return mNetworkName;
     return IsSignedIn(quadrant) ? mProfiles[quadrant].name : empty;
 }
 
@@ -779,6 +815,7 @@ void CProfile::SetProfileProcessState(EProfileProcessState state)
 
 void CProfile::Tick()
 {
+    RefreshNetworkName();
     TickRichPresence();
     CheckForSignInChange();
     AwardManagerTick();
@@ -1016,6 +1053,7 @@ void CProfile::SetPresenceString(int presence)
     {
         DebugPrintf("Rich presence - %ls\n", text.c_str());
         mCurrentPresenceString = text;
+        PcNetwork::SetPresence(text);
         if (!text.empty())
             PcDiscordSetPresence(text);
     }

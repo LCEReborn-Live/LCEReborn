@@ -11,7 +11,6 @@
 
 #include "BuildVersion.hpp"
 #include "LauncherPaths.hpp"
-#include "LiveJoin.hpp"
 #include "MainWindow.hpp"
 #include "Profiles.hpp"
 #include "Theme.hpp"
@@ -39,20 +38,7 @@ int main(int argc, char** argv)
                                   .arg(QDir::toNativeSeparators(LauncherPaths::DataDir())));
         return 1;
     }
-    const QStringList arguments = application.arguments();
-    QString joinLink;
-    if (arguments.size() > 1)
-    {
-        if (arguments.size() == 3 && arguments[1] == "--live-join") joinLink = arguments[2];
-        else if (arguments.size() == 2) joinLink = arguments[1];
-        if (LiveJoin::OwnerIdFromUrl(joinLink) == 0)
-        {
-            QMessageBox::warning(nullptr, "LCE Live", "This Live join link is invalid.");
-            return 2;
-        }
-    }
-
-    const QString serverName = "lcereborn-live-" + QString::fromLatin1(QCryptographicHash::hash(
+    const QString serverName = "lcereborn-" + QString::fromLatin1(QCryptographicHash::hash(
         LauncherPaths::DataDir().toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
     QLockFile instanceLock(LauncherPaths::DataDir() + "/launcher-instance.lock");
 #ifdef Q_OS_WIN
@@ -66,13 +52,13 @@ int main(int argc, char** argv)
             existing.connectToServer(serverName);
             if (existing.waitForConnected(500))
             {
-                const QByteArray message = (joinLink.isEmpty() ? QByteArray("activate") : joinLink.toUtf8()) + '\n';
+                const QByteArray message = QByteArray("activate\n");
                 existing.write(message);
                 if (existing.bytesToWrite() == 0 || existing.waitForBytesWritten(2000)) return 0;
             }
             QThread::msleep(100);
         }
-        QMessageBox::information(nullptr, "LCE Live", "The launcher is already opening. Try the join link again in a moment.");
+        QMessageBox::information(nullptr, "LCEReborn Launcher", "The launcher is already opening.");
         return 1;
     }
 
@@ -81,7 +67,7 @@ int main(int argc, char** argv)
     if (QFileInfo::exists(QDir(root).filePath(PartialUpdate::JournalName)))
     {
         if (!PartialUpdate::StartHelper(root, {"--recover", root, QString::number(application.applicationPid())}))
-            QMessageBox::critical(nullptr, "LCEReborn Live update",
+            QMessageBox::critical(nullptr, "LCEReborn update",
                                   "An update was interrupted and recovery could not start. Use the full package to recover.");
         return 1;
     }
@@ -97,7 +83,7 @@ int main(int argc, char** argv)
         }
         catch (const std::exception& failure)
         {
-            QMessageBox::critical(nullptr, "LCEReborn Live update", QString::fromUtf8(failure.what()));
+            QMessageBox::critical(nullptr, "LCEReborn update", QString::fromUtf8(failure.what()));
             return 1;
         }
     }
@@ -107,7 +93,7 @@ int main(int argc, char** argv)
     QLocalServer::removeServer(serverName); // Only the process holding the per-user lock may remove a stale socket.
     if (!server.listen(serverName))
     {
-        QMessageBox::warning(nullptr, "LCE Live", "Could not start the launcher's local join-link listener.");
+        QMessageBox::warning(nullptr, "LCEReborn Launcher", "The launcher could not start its local listener.");
         return 1;
     }
 
@@ -132,13 +118,11 @@ int main(int argc, char** argv)
                 if (socket->property("handled").toBool()) return;
                 if (!socket->canReadLine()) { if (socket->bytesAvailable() > 128) socket->disconnectFromServer(); return; }
                 socket->setProperty("handled", true);
-                const QByteArray message = socket->readLine(129);
-                const QString link = QString::fromUtf8(message.left(message.size() - 1));
-                const qint64 ownerId = LiveJoin::OwnerIdFromUrl(link);
-                if (message.endsWith('\n') && (ownerId > 0 || link == "activate"))
+                if (socket->readLine(129) == "activate\n")
                 {
-                    window.showNormal(); window.raise(); window.activateWindow();
-                    if (ownerId > 0) window.JoinLiveWorld(ownerId);
+                    window.showNormal();
+                    window.raise();
+                    window.activateWindow();
                 }
                 socket->disconnectFromServer();
             };
@@ -147,8 +131,5 @@ int main(int argc, char** argv)
         }
     });
     window.show();
-    if (!joinLink.isEmpty()) QTimer::singleShot(0, &window, [&window, joinLink] {
-        window.JoinLiveWorld(LiveJoin::OwnerIdFromUrl(joinLink));
-    });
     return application.exec();
 }

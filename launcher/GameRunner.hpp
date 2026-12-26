@@ -17,12 +17,10 @@ public:
     ~GameRunner() override;
 
     static QString CheckGameReady();
-    static QStringList Arguments(const Profile& profile);
+    static QStringList Arguments(const Profile& profile, const QString& inviteSession = QString());
 
-    bool Start(const Profile& profile, QString* error, const QString& liveDirectory = QString(),
-               const QString& liveUserId = QString(), const QString& liveSkinPath = QString(),
-               const QString& liveCapePath = QString());
-    bool StartDetached(const Profile& profile, QString* error);
+    bool Start(const Profile& profile, QString* error, const QString& inviteSession = QString());
+    bool StartDetached(const Profile& profile, QString* error, const QString& inviteSession = QString());
     bool IsRunning() const { return mProcess.state() != QProcess::NotRunning; }
     void Stop();
 

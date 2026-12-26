@@ -4,12 +4,10 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <cstdlib>
 
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcJson.hpp"
 #include "platform/pc/PcLaunchOptions.hpp"
-#include "platform/pc/PcLiveBridge.hpp"
 
 namespace
 {
@@ -114,16 +112,6 @@ const PcPlayerProfile* PcAssignedProfile(int player)
 void PcAssignProfile(int player, const PcPlayerProfile* profile)
 {
     if (player >= 0 && player < 4) assigned[player] = profile ? *profile : PcPlayerProfile();
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    PcLiveBridge::WorldScope world;
-    FILE* file = PcLiveBridge::Open(L"active-players.tmp", L"wb");
-    if (file) {
-        for (const auto& active : assigned)
-            if (active.live && !active.uuid.empty()) std::fprintf(file, "%s\n", active.uuid.c_str());
-        std::fclose(file);
-        PcLiveBridge::Rename(L"active-players.tmp", L"active-players.txt");
-    }
-#endif
 }
 bool PcProfileAvailable(const PcPlayerProfile& profile)
 {
@@ -140,18 +128,5 @@ bool PcProfileAvailable(const PcPlayerProfile& profile)
 }
 bool PcProfileSessionReady(const PcPlayerProfile& profile)
 {
-    if (!profile.available) return false;
-    if (profile.live) {
-        const char* root = std::getenv("LCE_LIVE_DIR");
-        if (!root) return false;
-        std::ifstream auth(std::filesystem::u8path(root) / "accounts" / profile.uuid / "auth.state");
-        std::string status; auth >> status;
-        if (status != "ready") return false;
-    }
-    return true;
-}
-std::string PcLivePlayerUuid(int player)
-{
-    const auto* profile = PcAssignedProfile(player);
-    return profile && profile->live ? profile->uuid : std::string();
+    return profile.available && !profile.live;
 }

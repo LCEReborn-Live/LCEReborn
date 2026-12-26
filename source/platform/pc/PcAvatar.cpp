@@ -16,9 +16,7 @@
 #include <vector>
 
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-#include "platform/pc/PcLiveBridge.hpp"
 #include <memory>
-#include <png.h>
 #endif
 namespace
 {
@@ -550,75 +548,3 @@ BufferedImage* PcRenderAvatarHead(int quadrant, int size, HeadView angle)
 {
     return RenderSkinHead(GameSettings::GetPlayerSkinId(quadrant), quadrant + 1, size, angle);
 }
-
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-static bool WriteFrontalAvatar(FILE* file, unsigned char* rgba, int size)
-{
-    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
-    if (!png) return false;
-    png_infop info = png_create_info_struct(png);
-    if (!info || setjmp(png_jmpbuf(png)))
-    {
-        png_destroy_write_struct(&png, &info);
-        return false;
-    }
-    png_init_io(png, file);
-    png_set_IHDR(png, info, size, size, 8, PNG_COLOR_TYPE_RGBA, PNG_INTERLACE_NONE,
-                 PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
-    char key[] = "LCE Avatar";
-    char value[] = "Front";
-    png_text marker = {};
-    marker.compression = PNG_TEXT_COMPRESSION_NONE;
-    marker.key = key;
-    marker.text = value;
-    png_set_text(png, info, &marker, 1);
-    png_write_info(png, info);
-    for (int row = 0; row < size; ++row)
-        png_write_row(png, rgba + row * size * 4);
-    png_write_end(png, info);
-    png_destroy_write_struct(&png, &info);
-    return true;
-}
-
-void PcWriteLivePackAvatar(int player, unsigned int skinId)
-{
-    const std::string uuid = PcLivePlayerUuid(player);
-    if (uuid.empty()) return;
-    PcLiveBridge::WorldScope bridgeScope;
-    if (!PcLiveBridge::Enabled()) return;
-
-    // A failed or unavailable pack clears the previous selection for this account.
-    constexpr int size = 32;
-    std::unique_ptr<BufferedImage> avatar;
-    if ((skinId & 0x80000000u) != 0)
-    {
-        const std::wstring path = CMinecraftApp::getSkinPathFromId(skinId);
-        if (gApp.mDLCManager.getSkinFile(path) && gApp.IsFileInMemoryTextures(path))
-            avatar.reset(RenderSkinHead(skinId, 1, size, HeadView::Front));
-    }
-    const std::wstring prefix = L"accounts/" + std::wstring(uuid.begin(), uuid.end()) + L"/local-avatar";
-    const std::wstring temporary = prefix + L".tmp";
-    FILE* file = PcLiveBridge::Open(temporary.c_str(), L"wb");
-    if (!file) return;
-    bool written = true;
-    if (avatar && avatar->getData())
-    {
-        unsigned char rgba[size * size * 4];
-        const int* pixels = avatar->getData();
-        for (int i = 0; i < size * size; ++i)
-        {
-            const unsigned int pixel = static_cast<unsigned int>(pixels[i]);
-            rgba[i * 4] = static_cast<unsigned char>(pixel >> 16);
-            rgba[i * 4 + 1] = static_cast<unsigned char>(pixel >> 8);
-            rgba[i * 4 + 2] = static_cast<unsigned char>(pixel);
-            rgba[i * 4 + 3] = static_cast<unsigned char>(pixel >> 24);
-        }
-        written = WriteFrontalAvatar(file, rgba, size);
-    }
-    const bool closed = std::fclose(file) == 0;
-    if (written && closed)
-        PcLiveBridge::Rename(temporary.c_str(), (prefix + L".png").c_str());
-    else
-        PcLiveBridge::Remove(temporary.c_str());
-}
-#endif

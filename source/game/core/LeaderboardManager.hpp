@@ -88,6 +88,7 @@ public:
     virtual void FlushStats() = 0;
     virtual void CancelOperation() = 0;
     virtual bool isIdle() = 0;
+    virtual void SetDifficulty(int) {}
 
     static void DeleteInstance();
     static void printStats(ReadView& readView);

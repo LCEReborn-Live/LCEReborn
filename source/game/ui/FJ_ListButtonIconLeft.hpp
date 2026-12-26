@@ -15,6 +15,7 @@ public:
     virtual ~FJ_ListButtonIconLeft() {}
 
     void Init(const std::wstring& name, int id);
+    virtual void SetLabel(const std::wstring& label);
     void UseHtmlText();
     void SetSlotID(int slotId, bool hasSlot);
     void SetTextureName(const std::wstring& textureName, const std::wstring& textureName1);
@@ -24,6 +25,7 @@ private:
     FJ_FuiNode* m_pIconPlaceholder;
     FJ_FuiNode* m_pIconPlaceholder1;
     FJ_FuiNode* m_pTimer;
+    float m_iconWidth;
 };
 
 #endif

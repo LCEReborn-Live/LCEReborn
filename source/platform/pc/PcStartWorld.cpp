@@ -19,6 +19,7 @@
 #include "game/network/CGameNetworkManager.hpp"
 #include "game/ui/UIGroup.hpp"
 #include "game/ui/UILayer.hpp"
+#include "game/ui/UIScene_FriendsMenu.hpp"
 #include "game/ui/UIScene_FullscreenProgress.hpp"
 #include "game/world/generation/MultiplayerLocalPlayer.hpp"
 #include "game/world/generation/Player.hpp"
@@ -28,7 +29,7 @@
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcApplication.hpp"
 #include "platform/pc/PcLaunchOptions.hpp"
-#include "platform/pc/PcLiveBridge.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #include "platform/pc/PcPaths.hpp"
 #include "vendor/DiskSaveBuffer.hpp"
 #include "vendor/_LoadingInputParams.hpp"
@@ -48,27 +49,13 @@ enum StartWorldState
 
 const int kMenuSettleFrames = 60;
 const double kTimeoutSeconds = 300.0;
+const double kInviteTimeoutSeconds = 15.0;
 
 const Logger sLog("StartWorld");
 StartWorldState sState = StartWorldState_Idle;
 int sMenuFrames = 0;
 double sStateStart = 0.0;
-std::string sLiveInvite;
-
-std::string ReadLiveInvite()
-{
-    FILE* file = PcLiveBridge::Open(L"join.txt", L"rb");
-    if (!file) return std::string();
-    char text[16] = {};
-    const bool read = fgets(text, sizeof(text), file) != NULL;
-    fclose(file);
-    PcLiveBridge::Remove(L"join.txt");
-    if (!read) return std::string();
-    char* end = NULL;
-    long port = strtol(text, &end, 10);
-    if (*end != '\0' || port < 1 || port > 65535) return std::string();
-    return std::string("127.0.0.1:") + text;
-}
+double sInviteStart = 0.0;
 
 double NowSeconds()
 {
@@ -84,9 +71,21 @@ void Enter(StartWorldState state)
 void Fail(const char* message, const std::string& detail)
 {
     LOG_ERROR(sLog, "%s: %s", message, detail.c_str());
-    if (sLiveInvite.empty()) PcRequestExit();
+    PcRequestExit();
     Enter(StartWorldState_Done);
 }
+
+#if !LCE_PLATFORM_SWITCH
+bool InviteReady(const std::string& sessionId)
+{
+    for (const PcNetwork::Session& session : PcNetwork::GetSessions())
+        if (session.id == sessionId)
+            return true;
+    if (sInviteStart == 0.0)
+        sInviteStart = NowSeconds();
+    return NowSeconds() - sInviteStart > kInviteTimeoutSeconds;
+}
+#endif
 
 bool LoadWorld(const std::string& folder, std::string& error)
 {
@@ -218,16 +217,10 @@ bool PcInWorld()
 void PcStartWorldTick()
 {
     const PcLaunchOptions& options = PcGetLaunchOptions();
-    if ((sState == StartWorldState_Idle || sState == StartWorldState_Done) && !PcInWorld()
-        && gConsoleUIController.IsSceneInStack(gProfile->GetPrimaryPad(), EUIScene_MainMenu))
-    {
-        const std::string invite = ReadLiveInvite();
-        if (!invite.empty()) { sLiveInvite = invite; sMenuFrames = 0; Enter(StartWorldState_Idle); }
-    }
-    if (sLiveInvite.empty() && options.world.empty() && options.join.empty())
+    if (options.world.empty() && options.join.empty())
         return;
-    const bool joining = !sLiveInvite.empty() || options.world.empty();
-    const std::string& target = !sLiveInvite.empty() ? sLiveInvite : (joining ? options.join : options.world);
+    const bool joining = options.world.empty();
+    const std::string& target = joining ? options.join : options.world;
 
     switch (sState)
     {
@@ -249,6 +242,18 @@ void PcStartWorldTick()
                 Fail("The main menu never appeared", target);
             break;
         }
+#if !LCE_PLATFORM_SWITCH
+        if (joining && target.compare(0, std::strlen(PcNetwork::kAddressPrefix), PcNetwork::kAddressPrefix) == 0)
+        {
+            const std::string sessionId = target.substr(std::strlen(PcNetwork::kAddressPrefix));
+            if (!InviteReady(sessionId))
+                break;
+            gProfile->SetPrimaryPad(g_pInput->LastInputPad());
+            UIScene_FriendsMenu::OpenInvite(gProfile->GetPrimaryPad(), sessionId);
+            Enter(StartWorldState_Done);
+            break;
+        }
+#endif
         gProfile->SetPrimaryPad(g_pInput->LastInputPad());
         {
             std::string error;

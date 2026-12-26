@@ -16,6 +16,7 @@
 #include "game/world/generation/PlayerUID.hpp"
 #include "platform/BuiltInPacks.hpp"
 #include "platform/C4JProfile.hpp"
+#include "platform/pc/CProfile.hpp"
 #include "platform/pc/FileApi.hpp"
 #include "platform/pc/PcPaths.hpp"
 
@@ -230,8 +231,7 @@ static fs::path SaveFolder(const char* uniqueName)
 
 static std::string PlayerFolderName(int pad)
 {
-    PlayerUID player(0);
-    gProfile->GetXUID(pad, &player, false);
+    const PlayerUID player = static_cast<CProfile*>(gProfile)->QuadrantOfflineXUID(pad);
     std::wstring identifier = player.toString();
     return EscapeFileName(WideToUtf8(identifier.c_str(), identifier.size()));
 }

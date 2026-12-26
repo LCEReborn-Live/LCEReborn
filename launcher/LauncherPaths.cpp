@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QSettings>
 #include <QStandardPaths>
 #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
 #include "PartialUpdate.hpp"
@@ -58,6 +59,20 @@ QString ProfilesFile()
 QString SettingsFile()
 {
     return DataDir() + "/launcher.ini";
+}
+
+QString NetworkUrl()
+{
+    QString url = QSettings(SettingsFile(), QSettings::IniFormat)
+                      .value("network/url", "https://158.178.145.216").toString();
+    while (url.endsWith('/'))
+        url.chop(1);
+    return url;
+}
+
+QString AccountFile()
+{
+    return DataDir() + "/saves/connect.dat";
 }
 
 QString NewsCacheFile()

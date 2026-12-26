@@ -31,7 +31,7 @@ int main(int argc, char** argv)
     ExitTestWindow window(store);
     QAction* exitAction = nullptr;
     for (auto* action : window.findChildren<QAction*>())
-        if (action->text() == "Exit LCEReborn Live") exitAction = action;
+        if (action->text() == "Exit LCEReborn") exitAction = action;
     if (!exitAction) return 3;
     const QString mode = argc > 1 ? argv[1] : "hidden";
     bool requested = false, timedOut = false;

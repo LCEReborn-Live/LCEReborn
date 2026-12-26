@@ -33,7 +33,7 @@ private:
     void RequestImage(const QUrl& url);
     void OnImageReply(QNetworkReply* reply, const QUrl& url);
     void RenderReleases();
-    bool ParseReleases(const QByteArray& data, QJsonArray* releases, bool liveFeed) const;
+    bool ParseReleases(const QByteArray& data, QJsonArray* releases) const;
     void ShowOffline(const QString& note);
     void ShowSelected();
 
@@ -43,8 +43,7 @@ private:
     QLabel* mDate;
     QTextBrowser* mBody;
     QLabel* mNote;
-    QJsonArray mLiveReleases;
-    QJsonArray mUpstreamReleases;
+    QJsonArray mReleaseList;
     QStringList mWarnings;
     QCache<QUrl, QImage> mImages{48 * 1024};
     QSet<QUrl> mPendingImages;

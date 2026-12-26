@@ -3,10 +3,7 @@
 
 #include <QMainWindow>
 #include <QPointer>
-#include <QHash>
 #include <QSet>
-#include <QPixmap>
-#include <functional>
 
 #include "GameLog.hpp"
 
@@ -14,9 +11,7 @@ class GameButton;
 class GameLogTab;
 class GameRunner;
 class NewsTab;
-class QNetworkAccessManager;
-class QProcess;
-class QLabel;
+class QJsonObject;
 class Panorama;
 class PlayButton;
 class ProfileStore;
@@ -33,7 +28,6 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(ProfileStore& store, QWidget* parent = nullptr);
-    void JoinLiveWorld(qint64 ownerId);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -50,17 +44,13 @@ private:
     void DownloadFullUpdate(const QString& root, const QUrl& releasePage, const QString& reason);
 #endif
     void StartGame();
-    void RefreshLiveCosmetics(std::function<void()> completion = std::function<void()>());
-    void LiveAccount();
-    void RestoreLiveSession();
-    void PollLiveInvites();
-    void ShowLiveInvite(qint64 ownerId, const QString& owner, const QString& world, bool friendRequest = false);
-    void PollLiveFriendRequests();
-    void AcceptLiveInvite(const QString& owner);
-    void WaitForLiveJoin(const QString& owner, int attempt = 0, quint64 generation = 0);
-    void ContinueLiveJoin();
-    void LoadLivePlayerFace(qint64 userId, QLabel* target);
-    void SendLivePresence();
+    void OpenAccount();
+    void AdoptGameAccount();
+    void PollInbox();
+    void ReadInbox(const QJsonObject& inbox);
+    void ShowNotice(const QString& onlineId, const QString& avatar, const QString& world, const QString& inviteId,
+                    const QString& sessionId);
+    void AcceptInvite(const QString& sessionId);
     void OnGameStarted();
     void OnGameFinished(int exitCode, bool crashed);
     void OnImported();
@@ -70,7 +60,6 @@ private:
 
     ProfileStore& mStore;
     GameRunner* mRunner;
-    QNetworkAccessManager* mLiveNetwork;
     QPointer<GameButton> mUpdateButton;
     QString mUpdateName;
     QString mUpdateInstallerUrl;
@@ -78,30 +67,16 @@ private:
 #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     bool mPartialUpdateBusy = false;
 #endif
-    GameButton* mLiveButton;
-    QString mLiveName;
-    QString mLiveToken;
-    qint64 mLiveUserId = 0;
-    bool mCosmeticsRefreshPending = false;
-    std::function<void()> mCosmeticsReadyCallback;
-    QString mLiveDirectory;
+    GameButton* mNetworkButton;
+    QString mAccountToken;
+    QString mAccountName;
+    QString mGameProfileId;
+    QString mPendingInvite;
     QSet<QString> mSeenInvites;
-    QSet<qint64> mSeenFriendRequests;
-    QPointer<QWidget> mInvitePopup;
-    bool mInvitePollPending = false;
-    bool mFriendRequestsPollPending = false;
-    qint64 mPendingLiveJoinId = 0;
-    QString mPendingLiveJoinOwner;
-    bool mLiveSessionRestoring = false;
-    bool mLiveJoinRequestPending = false;
-    bool mGameLaunchPending = false;
-    quint64 mLiveJoinGeneration = 0;
-    QSet<qint64> mPlayerFacesPending;
-    QHash<qint64, QPixmap> mPlayerFaceCache;
-    QHash<qint64, qint64> mPlayerFaceFetchedAt;
-    QProcess* mLiveBridge = nullptr;
-    QSet<QString> mGameAccountIds;
-    QSet<QString> mRevokedGameAccounts;
+    QSet<QString> mSeenFriendRequests;
+    QPointer<QWidget> mNotice;
+    bool mInboxPending = false;
+    bool mInboxAvailable = true;
     Panorama* mPanorama;
     QStackedWidget* mRoot;
     QBoxLayout* mShellLayout;

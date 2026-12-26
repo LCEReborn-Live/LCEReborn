@@ -5,18 +5,16 @@
 #include <cwchar>
 #include <cstdio>
 #include <cstdlib>
-#include <sstream>
+#include <cstring>
 #include "game/core/System.hpp"
 #include "game/client/audio/SoundEvents.hpp"
-#include "platform/pc/PcLiveBridge.hpp"
-#include "game/ui/UILiveAvatar.hpp"
 #include <string>
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/wiiu/WiiULiveSocial.hpp"
 #endif
-#if LCE_PLATFORM_PC && defined(_WIN32)
-extern "C" unsigned int __stdcall mciSendStringW(const wchar_t*, wchar_t*, unsigned int, void*);
-#pragma comment(lib, "winmm.lib")
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "game/ui/UIScene_FriendsMenu.hpp"
+#include "platform/pc/PcNetwork.hpp"
 #endif
 
 #include "game/core/CMinecraftApp.hpp"
@@ -24,6 +22,7 @@ extern "C" unsigned int __stdcall mciSendStringW(const wchar_t*, wchar_t*, unsig
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/GameSettings.hpp"
 #include "game/core/L10N.hpp"
+#include "game/core/StatsCounter.hpp"
 #include "game/core/Minecraft.hpp"
 #include "game/ui/FJ_PressStartToPlay.hpp"
 #include "game/ui/UILayer.hpp"
@@ -39,20 +38,6 @@ extern "C" unsigned int __stdcall mciSendStringW(const wchar_t*, wchar_t*, unsig
 
 namespace
 {
-#if LCE_PLATFORM_PC && defined(_WIN32)
-void PlayLiveToastSound()
-{
-    const wchar_t* liveDir = _wgetenv(L"LCE_LIVE_DIR");
-    if (!liveDir || !*liveDir) return;
-    std::wstring path(liveDir);
-    if (path.back() != L'\\' && path.back() != L'/') path += L'\\';
-    path += L"xbox-360-achievement-sound.mp3";
-    mciSendStringW(L"close LCEGameToastSound", NULL, 0, NULL);
-    const std::wstring open = L"open \"" + path + L"\" type mpegvideo alias LCEGameToastSound";
-    if (mciSendStringW(open.c_str(), NULL, 0, NULL) == 0)
-        mciSendStringW(L"play LCEGameToastSound", NULL, 0, NULL);
-}
-#endif
 struct AvatarRequest
 {
     AvatarRequest(UIComponent_PressStartToPlay* scene, int player, int achievement)
@@ -242,9 +227,6 @@ void UIComponent_PressStartToPlay::registerTexture(int achievement)
 
 void UIComponent_PressStartToPlay::ShowAchievementToast(const Toast& toast)
 {
-#if LCE_PLATFORM_PC && defined(_WIN32)
-    PlayLiveToastSound();
-#endif
     addTimer(1, 4000);
     m_achievementToastShowing = true;
     m_socialToastShowing = toast.social;
@@ -488,104 +470,56 @@ bool UIComponent_PressStartToPlay::hidesLowerScenes()
 void UIComponent_PressStartToPlay::PollLiveSocial()
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    if (!PcLiveBridge::Enabled()) return;
+    PcNetwork::Notification notification;
+    while (PcNetwork::PopNotification(&notification))
+    {
+        UIScene_FriendsMenu::ShowNotification(notification);
+        Toast toast;
+        toast.social = true;
+        UIScene_FriendsMenu::GetNotificationText(notification, &toast.title, &toast.description);
+        std::string image;
+        if (PcNetwork::GetAvatar(notification.onlineId, &image) && !image.empty())
+        {
+            toast.achievementIcon = L"SocialHead_" + notification.onlineId;
+            unsigned char* data = new unsigned char[image.size()];
+            std::memcpy(data, image.data(), image.size());
+            registerSubstitutionTexture(toast.achievementIcon, data, static_cast<unsigned int>(image.size()), true);
+        }
+        else
+        {
+            registerTexture(1);
+            toast.achievementIcon = UIScene_AchievementsMenu::GetInfo(1)->icon;
+        }
+        m_socialToasts.push_back(toast);
+    }
+
     const long long now = System::processTimeInMilliSecs();
     if (now >= m_nextLivePoll)
     {
         m_nextLivePoll = now + 1000;
+        const std::wstring onlineId = PcNetwork::IsSignedIn() ? PcNetwork::GetOnlineId() : std::wstring();
+        if (!onlineId.empty() && gProfile->IsSignedIn(0))
         {
-        PcLiveBridge::Scope notificationScope(0);
-        FILE* events = PcLiveBridge::Open(L"social-events.tsv", L"rb");
-        if (events)
-        {
-            char line[512];
-            for (int row = 0; row < 32 && std::fgets(line, sizeof(line), events); ++row)
+            std::vector<int> unlocked;
+            for (int index = 0; index < UIScene_AchievementsMenu::DISPLAY_COUNT; ++index)
             {
-                std::istringstream input(line);
-                std::string sequence, kind, id, username, revision;
-                if (!std::getline(input, sequence, '\t') || !std::getline(input, kind, '\t')
-                    || !std::getline(input, id, '\t') || !std::getline(input, username, '\t')
-                    || !std::getline(input, revision)) continue;
-                const unsigned long long serial = std::strtoull(sequence.c_str(), NULL, 10);
-                if (serial <= m_lastLiveNotification) continue;
-                m_lastLiveNotification = serial;
-                if ((kind != "R" && kind != "I") || username.empty() || username.size() > 20
-                    || username.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos
-                    || m_socialToasts.size() >= 8) continue;
-                revision.erase(revision.find_last_not_of("\r\n") + 1);
-                const std::wstring avatar = RegisterLiveFaceIcon(*this, static_cast<unsigned int>(std::strtoul(id.c_str(), NULL, 10)), revision);
-                Toast toast;
-                toast.social = true;
-                toast.title = kind == "I" ? L"Game invitation" : L"Friend request";
-                toast.description = std::wstring(username.begin(), username.end())
-                    + (kind == "I" ? L" invited you to play" : L" wants to add you");
-                toast.achievementIcon = avatar;
-                if (avatar.empty()) { registerTexture(1); toast.achievementIcon = UIScene_AchievementsMenu::GetInfo(1)->icon; }
-                m_socialToasts.push_back(toast);
+                const int id = UIScene_AchievementsMenu::sDisplayList[index];
+                if (gProfile->IsAwardsFlagSet(0, id))
+                    unlocked.push_back(id);
             }
-            std::fclose(events);
+            PcNetwork::SetAchievements(unlocked);
         }
-        }
-        for (int player = 0; player < 4; ++player) {
-            const std::string accountUuid = PcLivePlayerUuid(player);
-            if (accountUuid.empty()) continue;
-            PcLiveBridge::Scope accountScope(player);
-        FILE* cloudAchievements = PcLiveBridge::Open(L"achievements-cloud.txt", L"rb");
-        if (cloudAchievements)
+        StatsCounter* stats = Minecraft::GetInstance()->mStats[0];
+        if (onlineId != m_scoresOnlineId && stats != NULL)
         {
-            char text[1024];
-            const size_t size = std::fread(text, 1, sizeof(text) - 1, cloudAchievements);
-            std::fclose(cloudAchievements);
-            text[size] = '\0';
-            std::string snapshot(text);
-            snapshot.erase(snapshot.find_last_not_of(" \t\r\n") + 1);
-            if (snapshot != m_cloudByAccount[accountUuid])
-            {
-                m_cloudByAccount[accountUuid] = snapshot;
-                if (!snapshot.empty())
-                {
-                    std::istringstream input(snapshot);
-                    std::string value;
-                    while (std::getline(input, value, ','))
-                    {
-                        char* end = NULL;
-                        const long id = std::strtol(value.c_str(), &end, 10);
-                        if (value.empty() || end == value.c_str() || *end != '\0' || id < 0 || id > 96)
-                            continue;
-                        if (!gProfile->IsAwardsFlagSet(player, static_cast<int>(id)))
-                            gProfile->Award(player, static_cast<int>(id), false);
-                    }
-                }
-            }
-        }
-        // Each identity has its own snapshots and authenticated bridge context.
-        std::string achievements;
-        for (int index = 0; index < UIScene_AchievementsMenu::DISPLAY_COUNT; ++index)
-        {
-            const int id = UIScene_AchievementsMenu::sDisplayList[index];
-            if (gProfile->IsAwardsFlagSet(player, id))
-            {
-                if (!achievements.empty()) achievements += ',';
-                achievements += std::to_string(id);
-            }
-        }
-        achievements += '\n';
-        if (achievements != m_achievementsByAccount[accountUuid])
-        {
-            FILE* file = PcLiveBridge::Open(L"achievements.tmp", L"wb");
-            if (file)
-            {
-                const bool written = std::fwrite(achievements.data(), 1, achievements.size(), file) == achievements.size();
-                std::fclose(file);
-                if (written && PcLiveBridge::Rename(L"achievements.tmp", L"achievements.txt")) m_achievementsByAccount[accountUuid] = achievements;
-            }
-        }
+            m_scoresOnlineId = onlineId;
+            if (!onlineId.empty())
+                stats->writeStats();
         }
     }
-    // Existing achievement notifications always drain first. Social messages
-    // use the same native animation without enabling the achievement shortcut.
     if (!m_achievementToastShowing && !m_holdToShowAchievements && m_achievementToasts.empty() && !m_socialToasts.empty())
     {
+        gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
         ShowAchievementToast(m_socialToasts.front());
         m_socialToasts.erase(m_socialToasts.begin());
     }

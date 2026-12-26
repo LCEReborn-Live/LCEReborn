@@ -35,9 +35,8 @@ qt_add_executable(LCERebornLauncher WIN32 MACOSX_BUNDLE
   LauncherFrame.cpp
   LauncherFrame.hpp
   LauncherPaths.cpp
-  LiveAccounts.cpp
-  LiveCosmeticPack.cpp
   MainWindow.cpp
+  NetworkAccounts.cpp
   NewsTab.cpp
   ProfileDialog.cpp
   ProfilePopup.cpp
@@ -70,17 +69,8 @@ add_custom_target(lce_launcher_build_info
 add_dependencies(LCERebornLauncher lce_launcher_build_info)
 target_include_directories(LCERebornLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/source")
 target_link_libraries(LCERebornLauncher PRIVATE Qt6::Widgets Qt6::Network)
-option(LCE_BUILD_LIVE_JOIN_TESTS "Build standalone Live join URL and local IPC checks" OFF)
-if(LCE_BUILD_LIVE_JOIN_TESTS)
-  add_executable(LCERebornLiveJoinUrlTest "${CMAKE_SOURCE_DIR}/tools/tests/live_join_test.cpp")
-  target_link_libraries(LCERebornLiveJoinUrlTest PRIVATE Qt6::Core)
-  add_executable(LCERebornLiveJoinIpcTest "${CMAKE_SOURCE_DIR}/tools/tests/live_join_ipc_test.cpp")
-  target_link_libraries(LCERebornLiveJoinIpcTest PRIVATE Qt6::Core Qt6::Network)
-  set_target_properties(LCERebornLiveJoinUrlTest LCERebornLiveJoinIpcTest PROPERTIES
-    CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-endif()
 option(LCE_BUILD_GAME_DOWNLOAD_TESTS "Build the isolated game download/import integration check" OFF)
-option(LCE_BUILD_LIVE_UI_TESTS "Build isolated Live profile card rendering checks" OFF)
+option(LCE_BUILD_PROFILE_CARD_TESTS "Build isolated profile card rendering checks" OFF)
 option(LCE_BUILD_PROFILE_TESTS "Build launcher profile/account regression checks" OFF)
 option(LCE_BUILD_RELEASE_NOTES_TESTS "Build launcher release notes rendering checks" OFF)
 if(LCE_BUILD_RELEASE_NOTES_TESTS)
@@ -91,7 +81,7 @@ if(LCE_BUILD_RELEASE_NOTES_TESTS)
 endif()
 if(LCE_BUILD_PROFILE_TESTS)
   add_executable(LCERebornProfileAccountsTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_accounts_test.cpp"
-    Profiles.cpp LiveAccounts.cpp ProfileDialog.cpp Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)
+    Profiles.cpp NetworkAccounts.cpp ProfileDialog.cpp Widgets.cpp Theme.cpp GameArt.cpp LauncherPaths.cpp)
   target_link_libraries(LCERebornProfileAccountsTest PRIVATE Qt6::Widgets Qt6::Network)
   if(WIN32)
     target_link_libraries(LCERebornProfileAccountsTest PRIVATE crypt32)
@@ -99,9 +89,9 @@ if(LCE_BUILD_PROFILE_TESTS)
   set_target_properties(LCERebornProfileAccountsTest PROPERTIES
     CXX_STANDARD 17 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 endif()
-if(LCE_BUILD_LIVE_UI_TESTS)
+if(LCE_BUILD_PROFILE_CARD_TESTS)
   add_executable(LCERebornProfileAvatarTest "${CMAKE_SOURCE_DIR}/tools/tests/profile_avatar_test.cpp"
-    Skins.cpp Profiles.cpp LiveAccounts.cpp LiveCosmeticPack.cpp LauncherPaths.cpp)
+    Skins.cpp Profiles.cpp NetworkAccounts.cpp LauncherPaths.cpp)
   target_link_libraries(LCERebornProfileAvatarTest PRIVATE Qt6::Widgets Qt6::Network)
   if(WIN32)
     target_link_libraries(LCERebornProfileAvatarTest PRIVATE crypt32)
@@ -163,7 +153,7 @@ if(WIN32)
     VERBATIM)
   qt_add_resources(LCERebornLauncher update_helper
     PREFIX /updater BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES "${embedded_helper}")
-  target_link_libraries(LCERebornLauncher PRIVATE winmm shell32)
+  target_link_libraries(LCERebornLauncher PRIVATE winmm shell32 crypt32)
   set(LCE_LAUNCHER_ICON "${CMAKE_SOURCE_DIR}/resources/launcher/icon.ico")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/LCERebornLauncher.rc" "1 ICON \"${LCE_LAUNCHER_ICON}\"\n")
   target_sources(LCERebornLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/LCERebornLauncher.rc")

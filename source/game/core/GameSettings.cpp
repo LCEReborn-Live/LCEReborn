@@ -48,36 +48,6 @@ unsigned char gDefaultActionMappings[3][25];
 unsigned char gSecondaryActionMappings[3][25];
 extern CInput* g_pInput;
 
-#if LCE_PLATFORM_PC
-namespace
-{
-uint32_t LiveCosmeticId(int player)
-{
-    const auto* profile = PcAssignedProfile(player);
-    if (!profile || !profile->live) return 0;
-    const unsigned long long userId = std::strtoull(profile->accountId.c_str(), nullptr, 10);
-    if (!userId) return 0;
-    const uint32_t id = static_cast<uint32_t>((userId * 2654435761ULL) & 0x7fffffffULL);
-    return 0x80000000u | (id == 0 ? 1u : id);
-}
-
-void LoadLiveTexture(const std::string& path, const std::wstring& textureName)
-{
-    if (path.empty() || gApp.IsFileInMemoryTextures(textureName))
-        return;
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
-        return;
-    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    if (bytes.empty() || bytes.size() > 512 * 1024)
-        return;
-    unsigned char* owned = new unsigned char[bytes.size()];
-    std::copy(bytes.begin(), bytes.end(), owned);
-    gApp.AddMemoryTextureFile(textureName, owned, static_cast<unsigned int>(bytes.size()));
-}
-}
-#endif
-
 void DefineActions()
 {
     GameSettings::SetDefaultActionMapping(0, 0, 2);
@@ -1136,8 +1106,6 @@ void GameSettings::ClearGameSettingsChangedFlag(int profile)
 void GameSettings::ApplyGameSettingsChanged(int profile)
 {
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-    const uint32_t skinId = gGameSettings[profile]->mSkinId;
-    PcWriteLivePackAvatar(profile, skinId == LiveCosmeticId(profile) ? 0 : skinId);
     PcDiscordUpdateHead(profile);
 #endif
     ActionGameSettings(profile, eGameSetting_MusicVolume);
@@ -1222,18 +1190,6 @@ std::wstring GameSettings::GetPlayerCapeName(int profile)
 uint32_t GameSettings::IsAllowedSkin(int profile)
 {
     GameSettings* settings = gGameSettings[profile];
-#if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId(profile);
-    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
-    const auto* assignment = PcAssignedProfile(profile);
-    if (liveId && liveRoot && assignment) {
-        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
-        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
-        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
-    }
-    if (liveId != 0 && gApp.IsFileInMemoryTextures(CMinecraftApp::getSkinPathFromId(liveId)))
-        return 1;
-#endif
     if (static_cast<int32_t>(settings->mSkinId) >= 0)
         return 1;
 
@@ -1258,18 +1214,6 @@ uint32_t GameSettings::GetPlayerCapeId(int profile)
     if (profile == 0 && WiiULiveCosmetics::PlayerCapeId() != 0)
         return WiiULiveCosmetics::PlayerCapeId();
 #endif
-#if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId(profile);
-    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
-    const auto* assignment = PcAssignedProfile(profile);
-    if (liveId && liveRoot && assignment) {
-        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
-        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
-        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
-    }
-    if (liveId != 0 && gApp.IsFileInMemoryTextures(Player::getCapePathFromId(liveId)))
-        return liveId;
-#endif
     unsigned int id = 0;
     if (IsAllowedSkin(profile))
         id = gGameSettings[profile]->mCapeId;
@@ -1286,7 +1230,6 @@ void GameSettings::SetPlayerSkin(int profile, unsigned int id, bool changed)
         current->mChanged = 1;
         telemetryManagerInstance->RecordSkinChanged(profile, id);
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
-        PcWriteLivePackAvatar(profile, id == LiveCosmeticId(profile) ? 0 : id);
         PcDiscordUpdateHead(profile);
 #endif
     }
@@ -1305,18 +1248,6 @@ std::wstring GameSettings::GetPlayerSkinName(int profile)
 }
 uint32_t GameSettings::GetPlayerSkinId(int profile)
 {
-#if LCE_PLATFORM_PC
-    const uint32_t liveId = LiveCosmeticId(profile);
-    const char* liveRoot = std::getenv("LCE_LIVE_DIR");
-    const auto* assignment = PcAssignedProfile(profile);
-    if (liveId && liveRoot && assignment) {
-        const std::string directory = std::string(liveRoot) + "/accounts/" + assignment->uuid;
-        LoadLiveTexture(directory + "/skin.png", CMinecraftApp::getSkinPathFromId(liveId));
-        LoadLiveTexture(directory + "/cape.png", Player::getCapePathFromId(liveId));
-    }
-    if (liveId != 0 && gApp.IsFileInMemoryTextures(CMinecraftApp::getSkinPathFromId(liveId)))
-        return liveId;
-#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     if (profile == 0 && WiiULiveCosmetics::PlayerSkinId() != 0)
         return WiiULiveCosmetics::PlayerSkinId();

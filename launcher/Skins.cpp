@@ -57,9 +57,7 @@ struct PackItem
 
 quint32 SelectedSkinId(const Profile& profile)
 {
-    const QString uuid = profile.live && !profile.accountId.isEmpty()
-        ? LiveAccounts::PlayerUuid(profile.accountId) : profile.uuid;
-    QFile file(ProfileStore::GameDirFor(profile) + "/saves/options/options_" + uuid + ".dat");
+    QFile file(ProfileStore::GameDirFor(profile) + "/saves/options/options_" + profile.uuid + ".dat");
     if (!file.open(QIODevice::ReadOnly) || file.size() < kSkinIdOffset + 4)
         return 0;
     const QByteArray data = file.read(kSkinIdOffset + 4);
@@ -587,24 +585,12 @@ namespace Skins
 {
 QImage FaceFor(const Profile& profile, int size)
 {
-    bool validAccount = false;
-    const qint64 accountId = profile.accountId.toLongLong(&validAccount);
-    const bool liveProfile = profile.live && validAccount && accountId > 0;
     const quint32 skinId = SelectedSkinId(profile);
-    const quint32 liveSkinId = liveProfile ? LiveAccounts::CosmeticSkinId(accountId) : 0;
-    if ((skinId & kDlcSkinBit) != 0 && skinId != liveSkinId)
+    if ((skinId & kDlcSkinBit) != 0)
     {
         const QImage packFace = FrontView(DlcSkin(skinId, ProfileStore::GameDirFor(profile) + "/packs"), size);
         if (!packFace.isNull())
             return packFace;
-    }
-    if (liveProfile)
-    {
-        Skin live;
-        live.texture = QImage(LauncherPaths::DataDir() + "/live/cosmetics/" +
-                              QString::number(accountId) + "/skin.png", "PNG");
-        if (live.texture.width() == 64 && (live.texture.height() == 64 || live.texture.height() == 32))
-            return FrontView(live, size);
     }
     const quint32 index = (skinId & (kDlcSkinBit | kUgcSkinMask)) == 0 ? (skinId & kDefaultSkinMask) : 0;
     Skin classic;

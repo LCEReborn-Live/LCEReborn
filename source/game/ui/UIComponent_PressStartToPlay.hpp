@@ -1,4 +1,3 @@
-#include <map>
 #ifndef GAME_UI_UICOMPONENT_PRESSSTARTTOPLAY_HPP
 #define GAME_UI_UICOMPONENT_PRESSSTARTTOPLAY_HPP
 
@@ -65,11 +64,8 @@ private:
     int m_joinPad = -1;
     void PollLiveSocial();
     long long m_nextLivePoll = 0;
-    unsigned long long m_lastLiveNotification = 0;
     bool m_socialToastShowing = false;
-    std::map<std::string, std::string> m_cloudByAccount, m_achievementsByAccount;
-    std::string m_lastAchievementSnapshot;
-    std::string m_lastCloudAchievementSnapshot;
+    std::wstring m_scoresOnlineId;
     std::vector<Toast> m_socialToasts;
     bool m_showSaveIcon;
     bool m_showAutosaveTimer;

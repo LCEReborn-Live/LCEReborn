@@ -92,7 +92,7 @@ bool LeaderboardBoards::FindColumn(Stat* stat, int* board, int* column)
     return false;
 }
 
-unsigned int LeaderboardBoards::CounterValue(StatsCounter* counter, int board, int column)
+unsigned int LeaderboardBoards::CounterValue(StatsCounter* counter, int board, int column, int difficulty)
 {
     if (counter == NULL || column < 0 || column >= ColumnCount(board))
         return 0;
@@ -101,7 +101,8 @@ unsigned int LeaderboardBoards::CounterValue(StatsCounter* counter, int board, i
     {
         Stat* stat = gColumns[board][column].stats[s];
         if (stat != NULL)
-            total += static_cast<unsigned int>(counter->getTotalValue(stat));
+            total += difficulty < 0 ? static_cast<unsigned int>(counter->getTotalValue(stat))
+                                    : counter->getValue(stat, static_cast<unsigned int>(difficulty));
     }
     return total > 0xffffffffULL ? 0xffffffffU : static_cast<unsigned int>(total);
 }

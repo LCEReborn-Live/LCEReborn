@@ -3,11 +3,15 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <utility>
 
 #include "game/core/System.hpp"
 #include "platform/C4JEventImpl.hpp"
 #include "platform/C4JThreadImpl.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcNetwork.hpp"
+#endif
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include "platform/C4JThread.hpp"
 #include "platform/pc/PcJson.hpp"
@@ -446,7 +450,12 @@ void Link::ReadLoop()
                 return;
         }
 #endif
-        if (!m_targetText.empty())
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        const bool relayed = m_targetText.compare(0, std::strlen(PcNetwork::kAddressPrefix), PcNetwork::kAddressPrefix) == 0;
+#else
+        const bool relayed = false;
+#endif
+        if (!m_targetText.empty() && !relayed)
         {
             Address resolved;
             if (!Resolve(m_targetText, resolved, error))
@@ -460,7 +469,20 @@ void Link::ReadLoop()
             LeaveCriticalSection(&m_lock);
         }
         TcpSocket socket;
-        if (!socket.Connect(m_target, kConnectTimeoutMs, *this, error))
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (relayed)
+        {
+            intptr_t handle = 0;
+            if (!PcNetwork::ConnectSession(m_targetText.substr(std::strlen(PcNetwork::kAddressPrefix)),
+                                           [this] { return Cancelled(); }, &handle))
+            {
+                Fail("The game could not be reached.");
+                return;
+            }
+            socket.Attach(handle);
+        }
+#endif
+        if (!relayed && !socket.Connect(m_target, kConnectTimeoutMs, *this, error))
         {
             Fail(error);
             return;

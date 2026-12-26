@@ -1,8 +1,13 @@
 #ifndef GAME_CORE_LCELEADERBOARDMANAGER_HPP
 #define GAME_CORE_LCELEADERBOARDMANAGER_HPP
 
+#include <memory>
 #include <vector>
 
+#include "platform/Platform.hpp"
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#include "platform/pc/PcNetwork.hpp"
+#endif
 #include "game/core/LeaderboardManager.hpp"
 #include "game/world/biome/arrayWithLength.hpp"
 
@@ -26,6 +31,7 @@ public:
     virtual void FlushStats();
     virtual void CancelOperation();
     virtual bool isIdle();
+    virtual void SetDifficulty(int difficulty) { m_difficulty = difficulty; }
 
     void OnServerRows(arrayWithLength<unsigned char> data);
 
@@ -49,6 +55,10 @@ private:
     eStatsReturn m_result;
     LeaderboardReadListener* m_listener;
     int m_board;
+    int m_difficulty;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    std::shared_ptr<PcNetwork::RankRequest> m_ranks;
+#endif
     int m_pad;
     unsigned int m_totalRows;
     bool m_fallbackToLocal;

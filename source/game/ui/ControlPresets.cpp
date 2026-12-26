@@ -4,12 +4,10 @@
 #include "game/core/Input.hpp"
 #include "platform/CInput.hpp"
 
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <cstring>
 
 #if LCE_PLATFORM_PC
+#include <fstream>
 #include "platform/pc/PcPaths.hpp"
 #endif
 
@@ -94,6 +92,7 @@ unsigned char PackMappings(unsigned char primary, unsigned char secondary)
     return static_cast<unsigned char>((primary & 0x0f) | ((secondary & 0x0f) << 4));
 }
 
+#if LCE_PLATFORM_PC
 // Human-readable names for the 25 mapped controller actions (offset from Jump).
 const char* kActionNames[25] = {
     "Jump",
@@ -157,11 +156,7 @@ int ActionOffsetFromName(const std::string& name)
 
 std::string UserPresetPath()
 {
-#if LCE_PLATFORM_PC
     return PcSaveRoot() + "/userpreset.txt";
-#else
-    return "userpreset.txt";
-#endif
 }
 
 std::string Trim(const std::string& s)
@@ -174,6 +169,7 @@ std::string Trim(const std::string& s)
         --end;
     return s.substr(start, end - start);
 }
+#endif // LCE_PLATFORM_PC
 } // namespace
 
 namespace ControlPresets
@@ -225,6 +221,22 @@ bool ApplyBedrockEditionControls(int playerId)
     return ApplyPreset(playerId, EPresetId::BedrockEdition);
 }
 
+#if !LCE_PLATFORM_PC
+bool UserPresetExists()
+{
+    return false;
+}
+
+bool SaveUserPreset(int)
+{
+    return false;
+}
+
+bool LoadUserPreset(int)
+{
+    return false;
+}
+#else
 bool UserPresetExists()
 {
     std::ifstream file(UserPresetPath().c_str());
@@ -351,4 +363,5 @@ bool LoadUserPreset(int playerId)
     GameSettings::ActionGameSettings(playerId, eGameSetting_ControlMappings);
     return true;
 }
+#endif // LCE_PLATFORM_PC
 } // namespace ControlPresets

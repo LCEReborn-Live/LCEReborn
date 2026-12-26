@@ -112,11 +112,13 @@ void UIScene_ControlsMenu::Init(int player)
 
     m_controlsList.AddNewLabel(L" ", EControl_Label);
     m_controlsList.AddNewLabel(L"Presets", EControl_Label);
+#if LCE_PLATFORM_PC
     m_controlsList.AddNewButton(L"Load custom Preset", EControl_LoadCustomPreset, true);
     m_controlsList.AddNewButton(L"Save controls as Preset", EControl_SaveCustomPreset, true);
-    m_controlsList.AddNewButton(L"Bedrock Edition Controls", EControl_PresetBedrock, true);
     if (!ControlPresets::UserPresetExists())
         m_controlsList.EnableItem(EControl_LoadCustomPreset, false, true);
+#endif
+    m_controlsList.AddNewButton(L"Bedrock Edition Controls", EControl_PresetBedrock, true);
 
     m_controlsList.AddNewLabel(L" ", EControl_Label);
     m_controlsList.AddNewLabel(L10N::GetString(IDS_CONTROLS_SECTION_MOVEMENT), EControl_Label);
@@ -1138,6 +1140,7 @@ void UIScene_ControlsMenu::handlePress(int controlId, int childId)
         SwapSprintAndCrouch(m_playerId);
         return;
     }
+#if LCE_PLATFORM_PC
     if (childId == EControl_LoadCustomPreset)
     {
         if (ControlPresets::LoadUserPreset(m_playerId))
@@ -1153,6 +1156,7 @@ void UIScene_ControlsMenu::handlePress(int controlId, int childId)
             m_controlsList.EnableItem(EControl_LoadCustomPreset, true, true);
         return;
     }
+#endif
     if (childId == EControl_PresetBedrock)
     {
         if (ControlPresets::ApplyBedrockEditionControls(m_playerId))

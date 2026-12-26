@@ -28,7 +28,8 @@ anyhow = "1"
 dirs = "6"
 tempfile = "3"
 sha2 = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots", "json"] }
+# Bundle Mozilla roots as a fallback for systems with missing or stale root certificates.
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots", "rustls-tls-webpki-roots", "json"] }
 tokio = { version = "1", features = ["rt", "time", "net"] }
 zip = { version = "4", default-features = false, features = ["deflate"] }
 flate2 = "1"

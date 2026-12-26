@@ -641,7 +641,14 @@ void IUIScene_StartGame::HostGame(unsigned int playerMask)
     initData->m_texturePackId = m_launchData.mTexturePackId;
     initData->m_saveData = 0;
     initData->m_gameType = m_gameTypeId;
-    Minecraft::GetInstance()->mTexturePackRepository->selectTexturePackById(m_launchData.mTexturePackId, false);
+    {
+        // Mini-games and their lobby can use the programmer art textures instead of the default pack.
+        TexturePackRepository* texturePacks = Minecraft::GetInstance()->mTexturePackRepository;
+        texturePacks->selectTexturePackById(m_launchData.mHostMiniGame
+                                                ? texturePacks->resolveMiniGamePackId(m_launchData.mTexturePackId)
+                                                : m_launchData.mTexturePackId,
+                                            false);
+    }
     gApp.SetGameHostOption(eGameHostOption_Difficulty, m_difficulty);
     gApp.SetGameHostOption(eGameHostOption_FriendsOfFriends, m_launchData.mAllowFriendsOfFriends);
     gApp.SetGameHostOption(eGameHostOption_Gamertags,

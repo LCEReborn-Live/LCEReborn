@@ -21,6 +21,7 @@ std::atomic<int> VideoSettings::sRenderDistance{VideoSettings::RENDER_DISTANCE_D
 int VideoSettings::sSimulationDistance = VideoSettings::SIMULATION_DISTANCE_DEFAULT;
 bool VideoSettings::sFancyGraphics = true;
 bool VideoSettings::sSmoothLighting = true;
+bool VideoSettings::sProgrammerArtMiniGames = true;
 int VideoSettings::sParticles = VideoSettings::EParticles_All;
 int VideoSettings::sBiomeBlend = VideoSettings::BIOME_BLEND_DEFAULT;
 int VideoSettings::sHostPort = VideoSettings::HOST_PORT_DEFAULT;
@@ -164,6 +165,17 @@ void VideoSettings::SetSmoothLighting(bool smooth)
     RebuildWorld();
 }
 
+bool VideoSettings::GetProgrammerArtMiniGames()
+{
+    return sProgrammerArtMiniGames;
+}
+
+void VideoSettings::SetProgrammerArtMiniGames(bool enabled)
+{
+    sProgrammerArtMiniGames = enabled;
+    Save();
+}
+
 int VideoSettings::GetParticles()
 {
     return sParticles;
@@ -263,6 +275,8 @@ void VideoSettings::Load(const std::string& path)
             sFancyGraphics = value != 0;
         else if (std::strcmp(key, "SmoothLighting") == 0)
             sSmoothLighting = value != 0;
+        else if (std::strcmp(key, "ProgrammerArtMiniGames") == 0)
+            sProgrammerArtMiniGames = value != 0;
         else if (std::strcmp(key, "Particles") == 0)
             sParticles = Clamp(value, EParticles_All, EParticles_Count - 1);
         else if (std::strcmp(key, "BiomeBlend") == 0)
@@ -281,12 +295,14 @@ void VideoSettings::Save()
 {
     if (sPath.empty())
         return;
-    char contents[512];
+    char contents[640];
     const int length = std::snprintf(contents, sizeof(contents),
         "Fov = %d\nRenderDistance = %d\nSimulationDistance = %d\nFancyGraphics = %d\n"
-        "SmoothLighting = %d\nParticles = %d\nBiomeBlend = %d\nHostPort = %d\nHostVisible = %d\nHostMessage = %s\n",
+        "SmoothLighting = %d\nParticles = %d\nBiomeBlend = %d\nHostPort = %d\nHostVisible = %d\n"
+        "ProgrammerArtMiniGames = %d\nHostMessage = %s\n",
         sFov, GetRenderDistance(), sSimulationDistance, sFancyGraphics ? 1 : 0, sSmoothLighting ? 1 : 0,
-        sParticles, sBiomeBlend, sHostPort, sHostVisible ? 1 : 0, EncodeUtf8(sHostMessage).c_str());
+        sParticles, sBiomeBlend, sHostPort, sHostVisible ? 1 : 0, sProgrammerArtMiniGames ? 1 : 0,
+        EncodeUtf8(sHostMessage).c_str());
     if (length < 0 || static_cast<size_t>(length) >= sizeof(contents))
         return;
 #if LCE_PLATFORM_WIIU

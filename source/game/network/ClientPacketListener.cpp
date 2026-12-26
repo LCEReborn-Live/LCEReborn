@@ -2588,7 +2588,10 @@ void ClientPacketListener::handlePreLogin(boost::shared_ptr<ClientboundPreLoginP
         if (IsPrimaryPlayer())
         {
             Minecraft* minecraft = Minecraft::GetInstance();
-            minecraft->mTexturePackRepository->selectTexturePackById(packet->mGameType, false);
+            unsigned int texturePackId = static_cast<unsigned int>(packet->mGameType);
+            if (gApp.GetGameHostOption(eGameHostOption_MiniGame) != 0)
+                texturePackId = minecraft->mTexturePackRepository->resolveMiniGamePackId(texturePackId);
+            minecraft->mTexturePackRepository->selectTexturePackById(texturePackId, false);
         }
         if (!CGameNetworkManager::sInstance.IsHost())
             m_minecraft->mProgressRenderer->progressStagePercentage(25);

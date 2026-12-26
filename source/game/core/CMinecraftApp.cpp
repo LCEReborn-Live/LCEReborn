@@ -15,6 +15,7 @@
 #include "game/core/ConsoleUIController.hpp"
 #include "game/core/GameSettings.hpp"
 #include "game/core/Minecraft.hpp"
+#include "game/core/VideoSettings.hpp"
 #include "game/client/render/EntityRenderDispatcher.hpp"
 #include "game/client/render/ProgressRenderer.hpp"
 #include "game/client/render/PlayerRenderer.hpp"
@@ -1396,6 +1397,10 @@ void CMinecraftApp::SetupMiniGameMusic()
 {
     Minecraft* minecraft = Minecraft::GetInstance();
     unsigned int packId = minecraft->mTexturePackRepository->getSelectedId();
+    // The programmer art swap must not change which music a mini-game plays.
+    if (packId != 0U && packId == minecraft->mTexturePackRepository->getProgrammerArtPackId()
+        && VideoSettings::GetProgrammerArtMiniGames())
+        packId = 0U;
     ClientMasterGameMode* masterGameMode = minecraft->GetClientMasterGameMode();
     const unsigned int themeId = masterGameMode->GetCurrentThemeId();
     const bool waitingForMusicStart = masterGameMode->IsWaitingForMusicStartEvent();
@@ -1548,7 +1553,9 @@ play_streaming:
 int CMinecraftApp::GameModeTransitionThreadProc(void* context)
 {
     GameModeTransitionParams* params = static_cast<GameModeTransitionParams*>(context);
-    const unsigned int texturePackId = params->mTexturePackId;
+    // Every transition is into or out of a mini-game, so the programmer art option applies here.
+    const unsigned int texturePackId = Minecraft::GetInstance()->mTexturePackRepository->resolveMiniGamePackId(
+        static_cast<unsigned int>(params->mTexturePackId));
     const bool waitForRoundStart = params->mWaitForRoundStart;
     delete params;
 

@@ -11,6 +11,7 @@
 #include "game/core/Minecraft.hpp"
 #include "game/client/render/DLCTexturePack.hpp"
 #include "game/client/render/LegacyTexturePack.hpp"
+#include "game/core/VideoSettings.hpp"
 #include "game/client/render/MapRenderer.hpp"
 
 TexturePack* TexturePackRepository::defaultTexturePack = NULL;
@@ -131,6 +132,24 @@ bool TexturePackRepository::selectTexturePackById(unsigned int packId, bool forc
         }
     }
     return result;
+}
+
+unsigned int TexturePackRepository::getProgrammerArtPackId()
+{
+    for (std::vector<TexturePack*>::iterator it = m_allTexturePacks->begin(); it != m_allTexturePacks->end(); ++it)
+    {
+        if ((*it)->getName() == L"Old Textures")
+            return (*it)->getId();
+    }
+    return 0;
+}
+
+unsigned int TexturePackRepository::resolveMiniGamePackId(unsigned int packId)
+{
+    if (packId != 0 || !VideoSettings::GetProgrammerArtMiniGames())
+        return packId;
+    const unsigned int programmerArt = getProgrammerArtPackId();
+    return programmerArt != 0 ? programmerArt : packId;
 }
 
 TexturePack* TexturePackRepository::getTexturePackById(unsigned int packId)

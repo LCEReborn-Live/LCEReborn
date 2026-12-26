@@ -58,7 +58,8 @@ public:
         EControl_HoldToSneak,
         EControl_LoadCustomPreset,
         EControl_SaveCustomPreset,
-        EControl_PresetBedrock
+        EControl_PresetBedrock,
+        EControl_SwapSprintCrouch
     };
 
     UIScene_ControlsMenu(int player, void* data, UILayer* layer);
@@ -94,6 +95,7 @@ public:
     int InventoryControl(EControl control);
     unsigned char PadMapping(int player, EControl control);
     void SetPadMapping(int player, EControl control, unsigned char mapping);
+    void SwapSprintAndCrouch(int player);
     void AddControlRow(int player, EControl control, const std::wstring& label);
     void HandleButtonEdit(int player, int action, bool repeat, bool pressed, bool released);
     unsigned int CheckControlsOnExit(int player);

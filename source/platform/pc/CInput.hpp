@@ -106,6 +106,7 @@ public:
     virtual bool HasKeyBinding(int action);
     virtual bool SameKeyBinding(int action, int otherAction);
     virtual void SetKeyBinding(int action, int input);
+    virtual void SwapKeyBindings(int action, int otherAction);
     virtual void ResetKeyBindings();
     virtual unsigned int GetPadButtons(int pad, bool pressedOnly);
     virtual bool ShowsJoinPromptOnLoad();

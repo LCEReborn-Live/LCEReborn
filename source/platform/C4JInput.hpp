@@ -166,6 +166,10 @@ public:
     virtual bool HasKeyBinding(int action) = 0;
     virtual bool SameKeyBinding(int action, int otherAction) = 0;
     virtual void SetKeyBinding(int action, int input) = 0;
+    // Gives each of the two actions the keys the other one had. Platforms without rebindable keys do nothing.
+    virtual void SwapKeyBindings(int action, int otherAction)
+    {
+    }
     virtual void ResetKeyBindings() = 0;
     virtual unsigned int GetPadButtons(int pad, bool pressedOnly) = 0;
     virtual bool ShowsJoinPromptOnLoad() = 0;

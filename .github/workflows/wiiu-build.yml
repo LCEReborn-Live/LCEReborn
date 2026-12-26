@@ -3,6 +3,9 @@ name: Wii U build
 on:
   workflow_dispatch:
     inputs:
+      source_ref:
+        description: Source branch, tag or commit to build (defaults to release tag or workflow ref)
+        type: string
       release_tag:
         description: Existing release tag to receive the experimental Wii U builds (optional)
         type: string
@@ -28,7 +31,7 @@ jobs:
       - name: Check out source and FFL
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
+          ref: ${{ inputs.source_ref || (inputs.release_tag && format('refs/tags/{0}', inputs.release_tag)) || '' }}
           submodules: recursive
           persist-credentials: false
 
@@ -159,7 +162,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9][a-zA-Z0-9._-]*$ ]]; then
+          if [[ "$RELEASE_TAG" != update-manifests && ! "$RELEASE_TAG" =~ ^v[0-9][a-zA-Z0-9._-]*$ ]]; then
             echo '::error::Expected an existing version tag such as v1.2.6.'
             exit 1
           fi
@@ -203,6 +206,7 @@ jobs:
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
 
   release-banner:
+    if: inputs.release_tag != 'update-manifests'
     needs: publish
     permissions:
       contents: write

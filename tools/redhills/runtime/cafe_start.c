@@ -19,6 +19,8 @@ extern cafe_init_function __init_array_start[];
 extern cafe_init_function __init_array_end[];
 extern cafe_init_function __fini_array_start[];
 extern cafe_init_function __fini_array_end[];
+extern void OSReport(const char *format, ...);
+extern char *gHeapTop;
 
 static void run_init_functions(cafe_init_function *first, cafe_init_function *last)
 {
@@ -28,6 +30,7 @@ static void run_init_functions(cafe_init_function *first, cafe_init_function *la
 
 void _main(void)
 {
+    OSReport("LCEReborn: entered Cafe startup, heap=%p\n", (void *)gHeapTop);
     run_init_functions(__preinit_array_start, __preinit_array_end);
     run_init_functions(__init_array_start, __init_array_end);
 }

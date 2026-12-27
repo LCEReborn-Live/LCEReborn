@@ -420,8 +420,7 @@ int main()
     }
 }
 
-static const int kHeapArenaAlignment = 4;
-static const uintptr_t kHeapPageSize = 4096;
+static const int kHeapArenaAlignment = 4096;
 static const int kCacheLineAlignment = 64;
 
 OSDynLoad_Error CoreUser_DynLoad_DefaultAlloc(int size, int alignment, void** result)
@@ -462,9 +461,19 @@ void* sMEMAllocFromDefaultHeap(unsigned int size)
 
 void* sMEMAllocFromDefaultHeapEx(unsigned int size, int alignment)
 {
+    // Cafe uses a negative alignment to request allocation from the end of
+    // its heap. dlmalloc only accepts the alignment magnitude.
+    if (alignment == INT32_MIN)
+        return nullptr;
+    if (alignment < 0)
+        alignment = -alignment;
     unsigned int allocSize = size;
     if (alignment == kCacheLineAlignment)
+    {
+        if (size > UINT32_MAX - (kCacheLineAlignment - 1))
+            return nullptr;
         allocSize = (size + (kCacheLineAlignment - 1)) & ~(kCacheLineAlignment - 1);
+    }
     return memalign(alignment, allocSize);
 }
 
@@ -475,15 +484,20 @@ void sMEMFreeToDefaultHeap(void* block)
 
 extern "C" void __preinit_user(MEMHeapHandle* mem1, MEMHeapHandle* foreground, MEMHeapHandle* mem2)
 {
-    OSReport("Replace coreinit.rpl's default heap in the RPX.\n");
+    // Cafe can call this before initialized RPX data is available.
+    if (!mem2 || !*mem2)
+        return;
     unsigned int size = MEMGetAllocatableSizeForExpHeapEx(*mem2, kHeapArenaAlignment);
-    char* arena = static_cast<char*>(MEMAllocFromDefaultHeapEx(size, kHeapArenaAlignment));
+    if (size == 0)
+        return;
+    char* arena = static_cast<char*>(MEMAllocFromExpHeapEx(*mem2, size, kHeapArenaAlignment));
+    if (!arena)
+        return;
+    gHeapStart = arena;
+    gHeapEnd = arena + size;
+    gHeapTop = arena;
     MEMAllocFromDefaultHeap = sMEMAllocFromDefaultHeap;
     MEMAllocFromDefaultHeapEx = sMEMAllocFromDefaultHeapEx;
     MEMFreeToDefaultHeap = sMEMFreeToDefaultHeap;
-    gHeapStart = arena;
-    gHeapEnd = arena + size;
-    gHeapTop = reinterpret_cast<char*>((reinterpret_cast<uintptr_t>(arena) + (kHeapPageSize - 1))
-                                       & ~(kHeapPageSize - 1));
     OSDynLoad_SetAllocator(CoreUser_DynLoad_DefaultAlloc, CoreUser_DynLoad_DefaultFree);
 }

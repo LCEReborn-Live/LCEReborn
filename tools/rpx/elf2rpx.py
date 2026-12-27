@@ -100,14 +100,15 @@ def build_exports(symbols, strtab, names):
             if row[5] and string_at(strtab, row[0]) == wanted:
                 found.append((wanted, row[1], index))
                 break
-    head = struct.pack('>II', len(found), zlib.crc32(b''.join(name.encode() for name, _, _ in found)))
     entries, strings, relocs = bytearray(), bytearray(), []
     base = 8 + 8 * len(found)
     for position, (name, value, index) in enumerate(found):
         entries += struct.pack('>II', value, base + len(strings))
         strings += name.encode() + b'\0'
         relocs.append((8 + 8 * position, index, value))
-    return head + bytes(entries) + bytes(strings), relocs
+    # wut's RPX export signature includes the NUL terminator, but no padding.
+    head = struct.pack('>II', len(found), zlib.crc32(strings))
+    return head + entries + strings.ljust(align(len(strings), 4), b'\0'), relocs
 
 
 def convert(elf_path, rpx_path, keep_local_branches=False, filename='Minecraft.Client.rpx', renames=None):

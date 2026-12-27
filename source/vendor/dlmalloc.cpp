@@ -9,6 +9,8 @@
 #define LACKS_SYS_PARAM_H
 #define LACKS_UNISTD_H
 
+extern char* gHeapStart;
+extern char* gHeapEnd;
 extern char* gHeapTop;
 
 #ifdef __cplusplus
@@ -19,6 +21,8 @@ extern "C"
 void* sbrk_4J(ptrdiff_t increment)
 {
     char* previous = gHeapTop;
+    if (!previous || increment < gHeapStart - previous || increment > gHeapEnd - previous)
+        return (void*)-1;
     gHeapTop = previous + increment;
     return previous;
 }

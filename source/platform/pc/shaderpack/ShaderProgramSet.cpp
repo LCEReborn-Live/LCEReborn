@@ -436,6 +436,8 @@ bool ShaderProgramSet::LoadProgram(const ShaderPack& pack, const ShaderPackOptio
             return false;
         }
         ScanDirectives(text, program, static_cast<ShaderStage>(stage));
+        program.mayUseCenterDepth |= text.find("centerDepthSmooth") != std::string::npos
+                                     || text.find("##") != std::string::npos;
     }
 
     const GlslUsage& vertex = program.translator[ShaderStage_Vertex].Usage();
@@ -846,9 +848,32 @@ const ShaderLinkedProgram* ShaderProgramSet::Link(ShaderProgramSource& program, 
         std::string text = translator.Emit(emitVersion, header, footer, program.linkedUsage);
         if (emitVersion != version)
             text.insert(text.find('\n') + 1, kVersion400Extensions);
-
         std::string log;
-        GLuint shader = CompileShader(kStageTypes[stage], text, log);
+        GLuint shader = 0;
+#if !LCE_PLATFORM_SWITCH
+        static const bool multidraw = []() {
+            const char* value = std::getenv("LCE_CHUNK_MULTIDRAW");
+            return value == nullptr || std::strcmp(value, "0") != 0;
+        }();
+        if (multidraw && adapter == ShaderAdapter_Terrain && stage == ShaderStage_Vertex
+            && Gl::MultiDrawElementsBaseVertex != nullptr
+            && Gl::Uniform2fv != nullptr)
+        {
+            std::string batchText = text;
+            batchText.insert(batchText.find('\n') + 1, "#ifdef GL_ARB_shader_draw_parameters\n"
+                             "#extension GL_ARB_shader_draw_parameters : enable\n"
+                             "#define LCE_TERRAIN_BATCH_SIZE " + std::to_string(ShaderLinkedProgram::TerrainBatchSize)
+                             + "\n#endif\n");
+            shader = CompileShader(kStageTypes[stage], batchText, log);
+            if (shader != 0)
+                text.swap(batchText);
+            else
+                log.clear();
+        }
+#endif
+
+        if (shader == 0)
+            shader = CompileShader(kStageTypes[stage], text, log);
         if (stage == ShaderStage_Vertex)
             vertexText = text;
         if (shader == 0 && stage == ShaderStage_Fragment && !vertexText.empty())
@@ -896,6 +921,11 @@ const ShaderLinkedProgram* ShaderProgramSet::Link(ShaderProgramSource& program, 
         return nullptr;
 
     linked.name = name;
+    if (adapter == ShaderAdapter_Terrain)
+    {
+        linked.terrainBatch = Gl::GetUniformLocation(name, "lce_TerrainBatch");
+        linked.terrainOffsets = Gl::GetUniformLocation(name, "lce_TerrainOffsets[0]");
+    }
     BindProgram(linked, program, IsComposite(program));
     return &linked;
 }

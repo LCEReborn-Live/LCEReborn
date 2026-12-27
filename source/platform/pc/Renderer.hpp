@@ -63,6 +63,7 @@ public:
     virtual int CBuffSize(int id);
     virtual void CBuffEnd();
     virtual bool CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask);
+    bool CBuffCallTerrain(const int* ids, size_t count, bool applyMatrix);
     virtual void CBuffTick();
     virtual void CBuffDeferredModeStart();
     virtual void CBuffDeferredModeEnd();
@@ -197,6 +198,10 @@ private:
     bool GetDynamicVertexMemory(eVertexType vertexType, int numVertices);
     void DrawVertexSetup(eVertexType vertexType, ePixelShaderType pixelShaderType, ePrimitiveType primitiveType);
     void DeleteInternalBuffer(int slot);
+    bool CBuffCallLocked(int id, bool bApplyMatrix, unsigned char layerMask);
+#if !LCE_PLATFORM_SWITCH
+    size_t CBuffCallTerrainBatch(const int* ids, size_t count);
+#endif
     void NoteCommandBufferUse();
     static void WriteCommandBufferReport(std::string& out);
     void SetVertexUniformReg(unsigned int offset, unsigned int count, const float* values);

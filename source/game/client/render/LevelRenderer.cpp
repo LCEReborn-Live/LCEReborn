@@ -742,6 +742,9 @@ int LevelRenderer::activePlayers()
 void LevelRenderer::nonStackDirtyChunksAdded()
 {
     mDirtyChunkStack.Push((int*)1);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    GameRenderer::NotifyChunkUpdateWork();
+#endif
 }
 
 void LevelRenderer::resortChunks(int x, int y, int z, int dimension)
@@ -1629,8 +1632,13 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
                 && clippedByCameraInsideAreas(chunk) == 0)
             {
                 int globalIndex = chunk->mGlobalIndex;
+#if LCE_PLATFORM_PC
+                // The PC command buffer draws all face buckets.
+                visibleChunks.push_back(globalIndex * 3 + layer + mDisplayList);
+#else
                 int bucket = getBucketMask(camX, camY, camZ, chunk);
                 visibleChunks.push_back(globalIndex | bucket << 24);
+#endif
                 if (sortThisLayer)
                 {
                     double dx = (chunk->mMinX + chunk->mMaxX) * 0.5 - camX;
@@ -1648,14 +1656,25 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
             StableSortByBand(visibleChunks, distanceBands, 16);
         }
 
-        unsigned int visibleSize = visibleChunks.size();
-
-        for (unsigned int index = 0; index < visibleSize; ++index)
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (layer == 0)
         {
-            unsigned int packed = visibleChunks[index];
-            if (gRenderer->CBuffCall((packed & 0xffffff) * 3 + layer + mDisplayList, running, packed >> 24))
+            gRenderer->CBuffCallTerrain(visibleChunks.data(), visibleChunks.size(), running);
+        }
+        else
+#endif
+        {
+            for (int command : visibleChunks)
             {
-                running = false;
+#if LCE_PLATFORM_PC
+                if (gRenderer->CBuffCall(command, running, 0x7f))
+#else
+                unsigned int packed = command;
+                if (gRenderer->CBuffCall((packed & 0xffffff) * 3 + layer + mDisplayList, running, packed >> 24))
+#endif
+                {
+                    running = false;
+                }
             }
         }
     }
@@ -1749,6 +1768,10 @@ int LevelRenderer::renderShadowChunks(int layer, double partialTick, float dista
     int drawn = 0;
     ClipChunk* chunk = mClipChunks[userIndex].data;
     unsigned int chunkCount = mClipChunks[userIndex].length;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    int pendingIds[16];
+    size_t pendingCount = 0;
+#endif
 
     for (unsigned int index = 0; index < chunkCount; ++index, ++chunk)
     {
@@ -1769,13 +1792,28 @@ int LevelRenderer::renderShadowChunks(int layer, double partialTick, float dista
             continue;
         }
 
+        ++drawn;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        if (layer == 0)
+        {
+            pendingIds[pendingCount++] = chunk->mGlobalIndex * 3 + layer + mDisplayList;
+            if (pendingCount == sizeof(pendingIds) / sizeof(pendingIds[0]))
+            {
+                running = gRenderer->CBuffCallTerrain(pendingIds, pendingCount, running);
+                pendingCount = 0;
+            }
+            continue;
+        }
+#endif
         if (gRenderer->CBuffCall(chunk->mGlobalIndex * 3 + layer + mDisplayList, running, 0x7f))
         {
             running = false;
         }
-
-        ++drawn;
     }
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (pendingCount != 0)
+        gRenderer->CBuffCallTerrain(pendingIds, pendingCount, running);
+#endif
 
     GlStateManager::popMatrix();
     mMinecraft->mGameRenderer->turnOffLightLayer(partialTick);
@@ -3439,6 +3477,9 @@ void LevelRenderer::setDirty(int minX, int minY, int minZ, int maxX, int maxY, i
     int chunkMaxY = Mth::intFloorDiv(maxY, 16);
     int chunkMaxZ = Mth::intFloorDiv(maxZ, 16);
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    bool queued = false;
+#endif
     for (int chunkX = chunkMinX; chunkX <= chunkMaxX; ++chunkX)
     {
         for (int chunkY = chunkMinY; chunkY <= chunkMaxY; ++chunkY)
@@ -3450,11 +3491,18 @@ void LevelRenderer::setDirty(int minX, int minY, int minZ, int maxX, int maxY, i
                 if (index >= 0)
                 {
                     mDirtyChunkStack.Push((int*)(intptr_t)(index + 2));
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+                    queued = true;
+#endif
                     PIXSetMarkerDeprecated(0.0f, "Setting chunk %d %d %d dirty", chunkX * 16, chunkY * 16, chunkZ * 16);
                 }
             }
         }
     }
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    if (queued)
+        GameRenderer::NotifyChunkUpdateWork();
+#endif
 }
 
 void LevelRenderer::blockChanged(Level* level, const BlockPos& pos, const BlockState* oldState,

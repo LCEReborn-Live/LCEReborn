@@ -130,12 +130,16 @@
 
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
 namespace
 {
 C4JEventArrayImpl* sRenderUpdateEvents = NULL;
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+C4JEventArrayImpl* sRenderUpdateWork = NULL;
+#endif
 C4JThreadImpl* sRenderUpdateThread = NULL;
 C4JCriticalSection sDeleteMutex;
 bool sRenderUpdateThreadActive = false;
@@ -285,6 +289,11 @@ GameRenderer::GameRenderer(Minecraft* minecraft, ResourceManager* resourceManage
         mLightPixels[playerIndex] = arrayWithLength<int>(256, true);
 
     sRenderUpdateEvents = new C4JEventArrayImpl(2, C4JEventArray::Mode0);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    const char* idleSetting = std::getenv("LCE_CHUNK_IDLE_WAIT");
+    if (idleSetting == NULL || std::strcmp(idleSetting, "0") != 0)
+        sRenderUpdateWork = new C4JEventArrayImpl(1, C4JEventArray::Mode0);
+#endif
     sRenderUpdateEvents->Set(1);
     InitializeCriticalSection(&sDeleteMutex);
     sRenderUpdateThread = new C4JThreadImpl(runUpdate, NULL, "Chunk update", 0);
@@ -467,8 +476,17 @@ int GameRenderer::runUpdate(void*)
 
     ShutdownManager::HasStarted(ShutdownManager::eThreadId_RenderUpdate, sRenderUpdateEvents);
 
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+    bool idle = false;
+#endif
     while (ShutdownManager::ShouldRun(ShutdownManager::eThreadId_RenderUpdate))
     {
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        // ponytail: bounded retry for deferred cleanup and work without a dirty notification.
+        // Remove the timeout once those producers also signal work.
+        if (sRenderUpdateWork != NULL && idle)
+            sRenderUpdateWork->WaitForSingle(0, 16);
+#endif
         sRenderUpdateEvents->WaitForAll(0xffffffff);
         if (!ShutdownManager::ShouldRun(ShutdownManager::eThreadId_RenderUpdate))
             break;
@@ -479,9 +497,10 @@ int GameRenderer::runUpdate(void*)
         const auto batchStart = System::processTimeInNanoSecs();
 #endif
         int passCount = 0;
+        int updated;
         do
         {
-            const int updated = minecraft->mLevelRenderer->updateDirtyChunks(dirtyChunkBuffer);
+            updated = minecraft->mLevelRenderer->updateDirtyChunks(dirtyChunkBuffer);
             LevelRenderer::sChunkUpdates += static_cast<unsigned int>(updated);
             ++passCount;
             if (updated == 0)
@@ -545,11 +564,22 @@ int GameRenderer::runUpdate(void*)
         IntCache::Reset();
 
         sRenderUpdateEvents->Set(1);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        idle = updated == 0;
+#endif
     }
 
     ShutdownManager::HasFinished(ShutdownManager::eThreadId_RenderUpdate);
     return 0;
 }
+
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+void GameRenderer::NotifyChunkUpdateWork()
+{
+    if (sRenderUpdateWork != NULL)
+        sRenderUpdateWork->Set(0);
+}
+#endif
 
 int GameRenderer::getTickCount()
 {
@@ -3628,6 +3658,9 @@ void GameRenderer::EnableUpdateThread(int reason)
         sRenderUpdateThreadActive = true;
         sRenderUpdateEvents->Set(0);
         sRenderUpdateEvents->Set(1);
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+        NotifyChunkUpdateWork();
+#endif
     }
 
     LeaveCriticalSection(&mUpdateThreadMutex);

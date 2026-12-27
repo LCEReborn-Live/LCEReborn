@@ -81,6 +81,9 @@ enum ShaderTextureSource
 
 struct ShaderLinkedProgram
 {
+    static constexpr int TerrainBatchSize = 16;
+    GLint terrainBatch = -1;
+    GLint terrainOffsets = -1;
     struct Uniform
     {
         int id;
@@ -156,6 +159,7 @@ struct ShaderProgramSource
     std::string name;
     bool present = false;
     bool enabled = true;
+    bool mayUseCenterDepth = false;
     std::string path[ShaderStage_Count];
     std::vector<std::string> files[ShaderStage_Count];
     GlslTranslator translator[ShaderStage_Count];

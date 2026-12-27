@@ -1,5 +1,6 @@
 #include "platform/pc/shaderpack/ShaderProfiler.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -55,6 +56,7 @@ void ShaderProfiler::BeginFrame()
 {
     if (!mEnabled)
         return;
+    const double now = NowMs();
     mSupported = Gl::GenQueries != nullptr && Gl::DeleteQueries != nullptr && Gl::BeginQuery != nullptr
                  && Gl::EndQuery != nullptr && Gl::GetQueryObjectuiv != nullptr && Gl::GetQueryObjectui64v != nullptr;
     if (!mSupported)
@@ -68,13 +70,16 @@ void ShaderProfiler::BeginFrame()
         // The previous frame's last segment ("ui+present") is still open; it ends here. A long gap means the
         // world was not being rendered (menu, loading screen), which must not pollute the averages.
         const std::vector<Segment>& segments = mFrames[mCurrent].segments;
-        FinishFrame(mSegmentOpen && !segments.empty() && NowMs() - segments.back().cpuStart < 200.0);
+        FinishFrame(mSegmentOpen && !segments.empty() && now - segments.back().cpuStart < 200.0, now - mFrameStart);
     }
     mCurrent = (mCurrent + 1) % 4;
     Frame& frame = mFrames[mCurrent];
     if (frame.pending)
         Retire(frame, false);  // the GPU is more than 3 frames behind: drop that sample
     frame.segments.clear();
+    frame.terrainCalls = 0;
+    frame.terrainRanges = 0;
+    mFrameStart = now;
     mInFrame = true;
     mSegmentOpen = false;
 }
@@ -103,13 +108,18 @@ void ShaderProfiler::Mark(const char* stage)
     mSegmentOpen = true;
 }
 
-void ShaderProfiler::FinishFrame(bool keep)
+void ShaderProfiler::FinishFrame(bool keep, double elapsed)
 {
     CloseSegment();
     mInFrame = false;
     Frame& frame = mFrames[mCurrent];
     if (keep)
     {
+        mFrameTimes.push_back(elapsed);
+        mTerrainCalls += frame.terrainCalls;
+        mTerrainRanges += frame.terrainRanges;
+        if (mFrameTimes.size() == kReportFrames)
+            ReportFrameStats();
         frame.pending = true;
         Collect();
     }
@@ -126,6 +136,15 @@ void ShaderProfiler::EndFrame()
     // Do not close the frame yet: everything until the next BeginFrame (HUD, swap, waiting for the GPU) is
     // timed as "ui+present".
     Mark("ui+present");
+}
+
+void ShaderProfiler::CountTerrainDraw(unsigned int ranges)
+{
+    if (mInFrame)
+    {
+        ++mFrames[mCurrent].terrainCalls;
+        mFrames[mCurrent].terrainRanges += ranges;
+    }
 }
 
 void ShaderProfiler::Accumulate(const std::string& name, double gpuMs, double cpuMs)
@@ -202,9 +221,28 @@ void ShaderProfiler::Report()
         line += part;
     }
     LOG_INFO(sLog, "avg over %d frames (ms): TOTAL gpu %.2f cpu %.2f%s", mFramesAccumulated, gpuTotal / frames,
-             cpuTotal / frames, line.c_str());
+              cpuTotal / frames, line.c_str());
     mTotals.clear();
     mFramesAccumulated = 0;
+}
+
+void ShaderProfiler::ReportFrameStats()
+{
+    std::sort(mFrameTimes.rbegin(), mFrameTimes.rend());
+    const size_t slowFrames = (mFrameTimes.size() + 99) / 100;
+    double slowTime = 0.0;
+    for (size_t i = 0; i < slowFrames; ++i)
+        slowTime += mFrameTimes[i];
+    double totalTime = 0.0;
+    for (double elapsed : mFrameTimes)
+        totalTime += elapsed;
+    const double frames = static_cast<double>(mFrameTimes.size());
+    LOG_INFO(sLog, "world FPS %.2f, 1%% low %.2f, terrain GL calls/frame %.1f, ranges/frame %.1f",
+             1000.0 * frames / totalTime, 1000.0 * slowFrames / slowTime,
+             mTerrainCalls / frames, mTerrainRanges / frames);
+    mFrameTimes.clear();
+    mTerrainCalls = 0;
+    mTerrainRanges = 0;
 }
 
 void ShaderProfiler::Release()
@@ -226,5 +264,8 @@ void ShaderProfiler::Release()
     for (GLuint query : mFreeQueries)
         Gl::DeleteQueries(1, &query);
     mFreeQueries.clear();
+    mFrameTimes.clear();
+    mTerrainCalls = 0;
+    mTerrainRanges = 0;
     mInFrame = false;
 }

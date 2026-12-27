@@ -194,6 +194,10 @@ uniform isamplerBuffer lce_TerrainVertices;
 uniform usamplerBuffer lce_QuadData;
 uniform isamplerBuffer lce_BlockMap;
 uniform int lce_QuadDataMode;
+#ifdef LCE_TERRAIN_BATCH_SIZE
+uniform int lce_TerrainBatch;
+uniform vec2 lce_TerrainOffsets[LCE_TERRAIN_BATCH_SIZE];
+#endif
 vec3 lce_TerrainCorner(int vertex)
 {
     ivec4 position = texelFetch(lce_TerrainVertices, vertex * 2);
@@ -207,7 +211,12 @@ vec2 lce_TerrainCornerUV(int vertex)
 void lce_SetupVertex()
 {
     lce_SetupDefaults();
-    vec3 position = vec3(lce_aPosition.xyz) * (1.0 / 1024.0) + vec3(float(lce_aTexture.w), uVC[18].y, uVC[18].z);
+    vec2 offset = uVC[18].yz;
+#ifdef LCE_TERRAIN_BATCH_SIZE
+    if (lce_TerrainBatch != 0)
+        offset = lce_TerrainOffsets[gl_DrawIDARB];
+#endif
+    vec3 position = vec3(lce_aPosition.xyz) * (1.0 / 1024.0) + vec3(float(lce_aTexture.w), offset);
     lce_Vertex = vec4(position, 1.0);
 
     int packedColour = lce_aPosition.w & 0xFFFF;

@@ -185,6 +185,7 @@ public:
     bool PrepareTargets(const ShaderLinkedProgram* program, ShaderDrawTarget& target,
                         GLuint boundFramebuffer = 0xFFFFFFFFu);
     void ApplyProgram(const ShaderLinkedProgram* program, const ShaderDrawValues& values);
+    const ShaderLinkedProgram* CurrentDrawProgram() const { return mDrawProgram; }
     // persistent: the textures are long-lived (shared chunk arenas), so an identical pair that is still
     // bound can be skipped. Per-chunk textures are never skipped: GL may recycle deleted texture names.
     void BindTerrainData(GLuint vertexTexture, GLuint quadTexture, bool persistent = false);
@@ -288,7 +289,8 @@ private:
     {
         Sampled_Depth1 = 1,
         Sampled_Depth2 = 2,
-        Sampled_ShadowTex1 = 4
+        Sampled_ShadowTex1 = 4,
+        Sampled_CenterDepth = 8
     };
     static unsigned SampledBits(const ShaderLinkedProgram& program);
     void ScanSampledTextures();

@@ -22,6 +22,7 @@
 #include "platform/pc/RangeAllocator.hpp"
 #include "platform/pc/RenderShaders.hpp"
 #include "platform/pc/shaderpack/ShaderPipeline.hpp"
+#include "platform/pc/shaderpack/ShaderProfiler.hpp"
 
 struct D3DXIMAGE_INFO
 {
@@ -2280,6 +2281,8 @@ void Renderer::Device::DrawRange(int primitiveType, unsigned int firstVertex, un
         }
 
         Gl::DrawElementsBaseVertex(Gl::TRIANGLES, (GLsizei)(quads * 6), Gl::UNSIGNED_INT, NULL, (GLint)firstVertex);
+        if (mPackDraw && mPackAdapter == ShaderAdapter_Terrain)
+            ShaderProfiler::Get().CountTerrainDraw(1);
         return;
     }
 
@@ -5438,11 +5441,144 @@ void Renderer::CBuffEnd()
 bool Renderer::CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask)
 {
     EnterCriticalSection(&mCommandBufferMutex);
+    const bool called = CBuffCallLocked(id, bApplyMatrix, layerMask);
+    LeaveCriticalSection(&mCommandBufferMutex);
+    return called;
+}
 
+bool Renderer::CBuffCallTerrain(const int* ids, size_t count, bool applyMatrix)
+{
+    static const bool bulk = []() {
+        const char* env = getenv("LCE_CHUNK_BULK");
+        return env == NULL || strcmp(env, "0") != 0;
+    }();
+#if !LCE_PLATFORM_SWITCH
+    const bool canBatch = bulk && IsGlThread() && Gl::MultiDrawElementsBaseVertex != NULL
+                          && ShaderPipeline::Get().InWorld();
+#endif
+    // ponytail: bounded lock hold; use a lifetime-protected snapshot if publish wait shows up in profiles.
+    const size_t batchSize = 16;
+    for (size_t first = 0; first < count; first += batchSize)
+    {
+        const size_t end = first + std::min(batchSize, count - first);
+        if (bulk)
+            EnterCriticalSection(&mCommandBufferMutex);
+        for (size_t i = first; i < end;)
+        {
+#if !LCE_PLATFORM_SWITCH
+            if (canBatch && !applyMatrix)
+            {
+                const size_t drawn = CBuffCallTerrainBatch(ids + i, end - i);
+                if (drawn != 0)
+                {
+                    i += drawn;
+                    continue;
+                }
+            }
+#endif
+            const bool called = bulk ? CBuffCallLocked(ids[i], applyMatrix, 0x7f) : CBuffCall(ids[i], applyMatrix, 0x7f);
+            if (called)
+                applyMatrix = false;
+            ++i;
+        }
+        if (bulk)
+            LeaveCriticalSection(&mCommandBufferMutex);
+    }
+    return applyMatrix;
+}
+
+#if !LCE_PLATFORM_SWITCH
+size_t Renderer::CBuffCallTerrainBatch(const int* ids, size_t count)
+{
+    ShaderPipeline& pipeline = ShaderPipeline::Get();
+    const ShaderLinkedProgram* program = pipeline.CurrentDrawProgram();
+    Context& context = getContext();
+    if (count < 2 || context.mGpu.mVertexShader != RenderVertexShader_Terrain || !mDevice->mPackDraw
+        || program == NULL || program->terrainBatch < 0 || program->terrainOffsets < 0)
+        return 0;
+
+    constexpr size_t capacity = ShaderLinkedProgram::TerrainBatchSize;
+    const unsigned int stride = VERTEX_STRIDES[eVertexType_Terrain];
+    const CommandBuffer* first = NULL;
+    const float* lastMatrix = NULL;
+    CommandBuffer* slots[capacity];
+    GLsizei elements[capacity];
+    GLint bases[capacity];
+    GLfloat offsets[capacity][2];
+    const void* indices[capacity] = {};
+    unsigned int maxQuads = 0;
+    size_t draws = 0;
+    for (; draws < std::min(count, capacity); ++draws)
+    {
+        const int slot = mCommandBufferSlots[ids[draws]];
+        if (slot < 0 || mCommandBufferVertexTypes[slot] != eVertexType_Terrain
+            || mCommandBufferPrimitiveTypes[slot] != ePrimitiveType_Quads)
+            break;
+        CommandBuffer* buffer = mCommandBuffers[slot];
+        if (!buffer->mArenaBacked || buffer->mRecordState || buffer->mCommands.size() < 2
+            || buffer->mCommands.front().mType != CommandBuffer::eCommandType_Matrix
+            || (first != NULL && (first->mArenaId != buffer->mArenaId || first->mQuadTexture != buffer->mQuadTexture)))
+            break;
+
+        // Only replay one contiguous, quad-aligned range with a single origin per section.
+        unsigned int vertices = 0;
+        size_t i = 1;
+        for (; i < buffer->mCommands.size(); ++i)
+        {
+            const auto& command = buffer->mCommands[i];
+            if (command.mType != CommandBuffer::eCommandType_Vertices || command.mVertices.mOffset != vertices * stride)
+                break;
+            vertices += command.mVertices.mCount;
+        }
+        if (i != buffer->mCommands.size() || vertices == 0 || vertices * stride != buffer->mArenaSize)
+            break;
+        if (first == NULL)
+            first = buffer;
+        lastMatrix = &buffer->mCommands.front().mMatrix[12];
+        slots[draws] = buffer;
+        offsets[draws][0] = lastMatrix[1];
+        offsets[draws][1] = lastMatrix[2];
+        bases[draws] = static_cast<GLint>(buffer->mArenaBase / stride);
+        elements[draws] = static_cast<GLsizei>(vertices / 4 * 6);
+        maxQuads = std::max(maxQuads, vertices / 4);
+    }
+    if (draws < 2)
+        return 0;
+
+    mDevice->mPendingTerrainQuadData = first->mQuadTexture != 0;
+    const bool prepared = mDevice->PrepareDraw(*this, context, true);
+    mDevice->mPendingTerrainQuadData = false;
+    if (!prepared || !mDevice->mPackDraw || pipeline.CurrentDrawProgram() != program)
+        return 0;
+
+    mDevice->EnsureQuadIndices(maxQuads);
+    mDevice->BindVertexArray(first->mVertexArray);
+    pipeline.BindTerrainData(first->mVertexTexture, first->mQuadTexture, true);
+    pipeline.SetFirstVertex(0);  // Arena bases and all batched ranges start on whole quads.
+    Gl::Uniform2fv(program->terrainOffsets, static_cast<GLsizei>(draws), &offsets[0][0]);
+    Gl::Uniform1i(program->terrainBatch, 1);
+    Gl::MultiDrawElementsBaseVertex(Gl::TRIANGLES, elements, Gl::UNSIGNED_INT, indices,
+                                    static_cast<GLsizei>(draws), bases);
+    Gl::Uniform1i(program->terrainBatch, 0);
+    ShaderProfiler::Get().CountTerrainDraw(static_cast<unsigned int>(draws));
+
+    SetVertexUniformReg(VERTEX_REG_LIGHTING, 4, lastMatrix);
+    context.mLastQuadUniform[2] = lastMatrix[1];
+    context.mLastQuadUniform[3] = lastMatrix[2];
+    for (size_t i = 0; i < draws; ++i)
+    {
+        slots[i]->mLastRenderedFrame = mFrameCount;
+        mCommandBufferVertsDrawn += elements[i] / 6 * 4;
+    }
+    return draws;
+}
+#endif
+
+bool Renderer::CBuffCallLocked(int id, bool bApplyMatrix, unsigned char layerMask)
+{
     int slot = mCommandBufferSlots[id];
     if (slot < 0)
     {
-        LeaveCriticalSection(&mCommandBufferMutex);
         return false;
     }
 
@@ -5455,7 +5591,6 @@ bool Renderer::CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask)
     if (!bApplyMatrix)
     {
         mCommandBuffers[slot]->Render((C4JRender::eVertexType)vertexType, context, primitiveType, false, layerMask);
-        LeaveCriticalSection(&mCommandBufferMutex);
         return true;
     }
 
@@ -5553,7 +5688,6 @@ bool Renderer::CBuffCall(int id, bool bApplyMatrix, unsigned char layerMask)
     MatrixIdentity(context.mMatrixStack[3][0]);
     context.mMatrixDirty[3] = true;
 
-    LeaveCriticalSection(&mCommandBufferMutex);
     return true;
 }
 

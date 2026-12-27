@@ -425,6 +425,9 @@ const GLenum WAIT_FAILED = 0x911D;
     X(void, Disablei, (GLenum target, GLuint index))
 
 #define LCE_GL_OPTIONAL_FUNCTIONS(X)                                                                                   \
+    X(void, MultiDrawElementsBaseVertex, (GLenum mode, const GLsizei* count, GLenum type,                             \
+                                          const void* const* indices, GLsizei draws, const GLint* basevertex))       \
+    X(void, Uniform2fv, (GLint location, GLsizei count, const GLfloat* value))                                         \
     X(void, BlendFuncSeparatei, (GLuint buf, GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha))         \
     X(void, DispatchCompute, (GLuint numGroupsX, GLuint numGroupsY, GLuint numGroupsZ))                               \
     X(void, MemoryBarrier, (GLbitfield barriers))                                                                     \

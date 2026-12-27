@@ -983,7 +983,9 @@ bool ShaderPipeline::Reload(int dimension)
     ScanSampledTextures();
     LOG_INFO(sLog, "experiments: depthskip=%d shadowblit=%d terrainbind=%d dsabind=%d fbobind=%d; samples depthtex1=%d depthtex2=%d shadowtex1=%d",
              mExpDepthSkip, mExpShadowBlitSkip, mExpTerrainBind, mExpDsaBind, mExpFboBind, (mSampledMask & Sampled_Depth1) != 0,
-             (mSampledMask & Sampled_Depth2) != 0, (mSampledMask & Sampled_ShadowTex1) != 0);
+              (mSampledMask & Sampled_Depth2) != 0, (mSampledMask & Sampled_ShadowTex1) != 0);
+    LOG_INFO(sLog, "center depth readback: %s", !ExperimentEnabled("centerdepthskip")
+                 || (mSampledMask & Sampled_CenterDepth) != 0 ? "enabled" : "unused");
     mSetupPending = true;
 
     mWidth = 0;
@@ -1313,6 +1315,9 @@ void ShaderPipeline::LoadCustomUniforms()
             continue;
         }
         custom.slot = mExpressions.Define(name, size);
+        // Custom uniform expressions may consume depth without a GLSL uniform of that name.
+        if (entry.second.find("centerDepthSmooth") != std::string::npos)
+            mSampledMask |= Sampled_CenterDepth;
         mCustomUniforms.push_back(std::move(custom));
     }
 }
@@ -2954,17 +2959,24 @@ void ShaderPipeline::NoteLinked(const ShaderLinkedProgram& program)
     if (program.usageScanned)
         return;
     mSampledMask |= SampledBits(program);
+    for (const auto& uniform : program.frameUniforms)
+    {
+        if (uniform.id == ShaderUniform_CenterDepthSmooth)
+            mSampledMask |= Sampled_CenterDepth;
+    }
     const_cast<ShaderLinkedProgram&>(program).usageScanned = true;
 }
 
 void ShaderPipeline::ScanSampledTextures()
 {
-    mSampledMask = 0;
     for (int program = 0; program < ShaderGbuffer_Count; ++program)
     {
         const ShaderProgramSource* source = mPrograms.Gbuffer(program);
         if (source == nullptr)
             continue;
+        // G-buffer adapter variants can link on demand. Keep history if any can read it.
+        if (source->mayUseCenterDepth)
+            mSampledMask |= Sampled_CenterDepth;
         for (const ShaderLinkedProgram& linked : source->linked)
             NoteLinked(linked);
         for (const ShaderComputeSource& compute : source->compute)
@@ -3450,6 +3462,7 @@ void ShaderPipeline::RunPass(ShaderProgramSource& pass, bool final, GLuint mainF
         return;
     }
 
+    NoteLinked(*program);
     Gl::Disable(Gl::SCISSOR_TEST);
     Gl::Disable(Gl::DEPTH_TEST);
     Gl::Disable(Gl::STENCIL_TEST);
@@ -3611,8 +3624,12 @@ void ShaderPipeline::EndWorld(GLuint mainFramebuffer, int screenWidth, int scree
         mFxaa.Apply(mainFramebuffer, screenWidth, screenHeight, mAntialiasing,
                     Gl::TEXTURE0 + static_cast<GLenum>(ShaderTextureUnit_FirstPack));
 
-    Gl::BindFramebuffer(Gl::READ_FRAMEBUFFER, mGbufferFramebuffer);
-    mDepthReadback.Queue(mWidth / 2, mHeight / 2);
+    static const bool skipUnusedDepth = ExperimentEnabled("centerdepthskip");
+    if (!skipUnusedDepth || (mSampledMask & Sampled_CenterDepth) != 0)
+    {
+        Gl::BindFramebuffer(Gl::READ_FRAMEBUFFER, mGbufferFramebuffer);
+        mDepthReadback.Queue(mWidth / 2, mHeight / 2);
+    }
     Gl::BindFramebuffer(Gl::FRAMEBUFFER, 0);
 
     for (int unit = ShaderTextureUnit_Normals; unit < ShaderTextureUnit_FirstPack + 24; ++unit)

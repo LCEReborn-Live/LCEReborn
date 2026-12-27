@@ -65,7 +65,7 @@ If a server uses a pack you don't have, it'll offer to send it to you. Downloade
 
 ## Shader packs
 
-OptiFine and Iris shader packs go in `shaderpacks/` in the save folder, as `.zip` files or folders. Pick one in Settings > More Options > Shaders. Shaders only work with one player on screen.
+On desktop, OptiFine and Iris shader packs go in `shaderpacks/` in the save folder, as `.zip` files or folders. Pick one in Settings > More Options > Shaders. Shaders only work with one player on screen. Nintendo Switch does not support shader packs.
 
 ## Video settings
 

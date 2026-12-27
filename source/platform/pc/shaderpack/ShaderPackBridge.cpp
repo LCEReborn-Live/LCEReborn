@@ -607,6 +607,12 @@ void RefreshMappings()
 
 namespace ShaderPackBridge
 {
+#if LCE_PLATFORM_SWITCH
+bool BeginWorld(GameRenderer*, float)
+{
+    return false;
+}
+#else
 static GLuint ResolveResourceTexture(const std::string& name)
 {
     Minecraft* minecraft = Minecraft::GetInstance();
@@ -810,6 +816,7 @@ bool BeginWorld(GameRenderer* gameRenderer, float partialTick)
     SyncBlockLighting(active);
     return active;
 }
+#endif
 
 void EndWorld()
 {

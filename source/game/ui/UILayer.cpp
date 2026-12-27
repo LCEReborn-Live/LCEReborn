@@ -89,7 +89,7 @@
 #include "game/ui/UIScene_EditServerMenu.hpp"
 #include "game/ui/UIScene_WritableBookMenu.hpp"
 #include "platform/wiiu/UIComponent_WiiUDRC.hpp"
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include "platform/pc/PcShaderMenu.hpp"
 #endif
 
@@ -472,7 +472,7 @@ bool UILayer::NavigateToScene(int player, EUIScene scene, void* data)
     case EUIScene_OnlineSettingsMenu:
         created = new UIScene_OnlineSettingsMenu(player, data, this);
         break;
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     case EUIScene_ShaderMenu:
         created = new UIScene_ShaderMenu(player, data, this);
         break;

@@ -394,10 +394,10 @@ ItemTransforms* ItemTransforms::getTransforms(const ItemInstance* item, LivingEn
     case ItemId::CROSSBOW:
     {
         static ItemTransforms* crossbow = (new ItemTransforms(*GetDefaultTransforms()))
-            ->set_thirdperson_righthand(-90.0f, 0.0f, -45.0f, 1.5f, 0.0f, -2.5f, 0.85f, 0.85f, 0.85f)
-            ->set_thirdperson_lefthand(-90.0f, 0.0f, 45.0f, 1.5f, 0.0f, -2.5f, 0.85f, 0.85f, 0.85f)
-            ->set_firstperson_righthand(-58.0f, 0.0f, -45.0f, 0.0f, 2.0f, -1.0f, 0.65f, 0.65f, 0.65f)
-            ->set_firstperson_lefthand(-58.0f, 0.0f, 45.0f, 0.0f, 2.0f, -1.0f, 0.65f, 0.65f, 0.65f);
+            ->set_thirdperson_righthand(-90.0f, 0.0f, -30.0f, 1.5f, 0.0f, -2.5f, 0.85f, 0.85f, 0.85f)
+            ->set_thirdperson_lefthand(-90.0f, 0.0f, 30.0f, 1.5f, 0.0f, -2.5f, 0.85f, 0.85f, 0.85f)
+            ->set_firstperson_righthand(-58.0f, 0.0f, -30.0f, 0.0f, 2.0f, -1.0f, 0.65f, 0.65f, 0.65f)
+            ->set_firstperson_lefthand(-58.0f, 0.0f, 30.0f, 0.0f, 2.0f, -1.0f, 0.65f, 0.65f, 0.65f);
         return crossbow;
     }
     case 397:

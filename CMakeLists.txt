@@ -313,9 +313,10 @@ endif()
 lce_add_program(LCEReborn Main.cpp)
 if(NINTENDO_SWITCH)
   set(LCE_SWITCH_ASSETS_DIR "" CACHE PATH "Prepared base game and Update 688 assets for the full Switch NRO")
+  set(LCE_SWITCH_VERSION "1.4.3" CACHE STRING "Nintendo Switch display version")
   include(tools/build/switch-romfs.cmake)
 
-  nx_generate_nacp(OUTPUT LCEReborn.nacp NAME "LCEReborn" AUTHOR "LCEReborn" VERSION "1.2.8")
+  nx_generate_nacp(OUTPUT LCEReborn.nacp NAME "LCEReborn" AUTHOR "LCEReborn" VERSION "${LCE_SWITCH_VERSION}")
   lce_switch_romfs(switch_client_romfs)
   nx_create_nro(LCEReborn_nro TARGET LCEReborn OUTPUT LCEReborn.nro NACP LCEReborn.nacp ROMFS switch_client_romfs)
 

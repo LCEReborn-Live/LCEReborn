@@ -6,24 +6,32 @@ on:
       release_tag:
         description: Existing release tag to receive the Switch builds (optional)
         type: string
+      attach_to_release:
+        description: Attach artifacts to the existing GitHub release
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       release_tag:
-        description: Published release tag to receive the Switch builds
+        description: Release tag to build
         required: true
         type: string
-    secrets:
-      SWITCH_ASSETS_URL:
-        required: false
+      attach_to_release:
+        description: Attach artifacts to an existing GitHub release
+        type: boolean
+        default: true
   push:
     branches: [nintendo-switch-port]
   pull_request:
     branches: [main]
     paths:
       - .github/workflows/switch-build.yml
+      - .github/actions/game-assets/**
       - CMakeLists.txt
-      - source/platform/switch/**
-      - tools/build/switch-romfs.cmake
+      - resources/**
+      - source/**
+      - tools/build/**
+      - tools/tests/test_switch_romfs.py
 
 permissions:
   contents: read
@@ -49,6 +57,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates ccache cmake git ninja-build python3
           dkp-pacman -S --needed --noconfirm switch-curl
+      - name: Check standalone and full ROMFS contents
+        run: python3 -m unittest discover -s tools/tests -p test_switch_romfs.py
       - name: Restore third-party dependencies
         id: dependencies
         uses: actions/cache/restore@v5
@@ -76,17 +86,25 @@ jobs:
             switch-ccache-v1-${{ runner.arch }}-
       - name: Build the LCEReborn game client
         id: compile
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           export CCACHE_DIR="$PWD/build/switch-ccache"
           export CCACHE_COMPILERCHECK=content
           ccache --max-size=1G
           ccache --zero-stats
           trap 'ccache --show-stats' EXIT
+          version_args=()
+          if [[ -n "$RELEASE_TAG" ]]; then
+            version=${RELEASE_TAG#v}
+            version_args+=(-DLCE_SWITCH_VERSION="${version%%-*}")
+          fi
           cmake -S . -B build/switch -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_LAUNCHER=OFF
+            -DCMAKE_BUILD_TYPE=Release -DLCE_BUILD_LAUNCHER=OFF "${version_args[@]}"
           cmake --build build/switch --target LCEReborn_nro --parallel 4
       - name: Save the compiler cache
         if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') && steps.compiler-cache.outputs.cache-hit != 'true' }}
@@ -138,7 +156,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: inputs.release_tag != ''
+    if: inputs.release_tag != '' && inputs.attach_to_release
     needs: build
     runs-on: ubuntu-24.04
     permissions:

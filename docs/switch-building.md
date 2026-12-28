@@ -1,28 +1,28 @@
 # Experimental Nintendo Switch port
 
-The `nintendo-switch-port` branch targets a homebrew build of LCEReborn for the first Nintendo Switch. The first milestone is the main menu and an offline world. The port shares the PC renderer, input mappings and save format. The Nintendo Switch workflow runs when this branch is pushed.
+LCEReborn runs as native homebrew on the first Nintendo Switch. It shares game code and the OpenGL renderer with PC and uses prepared Legacy Console assets. Releases build PC and Switch from the same source tag.
 
 ## Try a build
 
-1. Download `LCEReborn-Full.nro` when available. Copy it to `switch/` on the SD card and open it in the Homebrew Menu. It contains the client, Modern Textures, the base game assets and Update 688.
-2. With the regular `LCEReborn.nro`, prepare `assets/` using `python tools/prepare.py --base "<base dump>" --update "<Update 688 dump>"` or reuse your prepared PC launcher assets. Put `assets/` in `switch/LCEReborn/`. The regular NRO already contains the client resources and Modern Textures.
+1. Download `LCEReborn-Full.nro` from the release's assets and copy it to `switch/` on the SD card. Open it in the Homebrew Menu. It includes the prepared game assets, with the updated default Minecraft textures and the optional Old Textures pack.
+2. With the regular `LCEReborn.nro`, copy the matching PC release's prepared `assets/` directory to `switch/LCEReborn/`. The regular NRO includes client resources but needs these game assets.
 3. For an emulator, copy the NRO to its virtual SD card before opening the file. Game saves and startup logs are written to `switch/LCEReborn/saves/` and `switch/LCEReborn/logs/`.
 
 Open **LCE Live** on the main menu and enter the displayed code at [lcereborn.xyz/authorize](https://lcereborn.xyz/authorize). The session is restored on the next launch. Use **LCE Live** for friends and invitations, and **Invite Friends** in the pause menu of a hosted online world.
 
-On hardware, run homebrew in application mode so the game has enough memory. For this first milestone, create a small offline world and use a new save. The Switch port currently uses the Wii U save buffer limit.
+On hardware, run homebrew in application mode so the game has enough memory. The Switch port currently uses the Wii U save buffer limit.
 
 ## Prepare a complete SD-card ZIP
 
-Use the prepared `assets/` folder from the PC launcher or from step 2 above. This ZIP remains an option for installations using external game data.
+Use the matching PC release's prepared `assets/` folder. This ZIP remains an option for installations using external game data.
 
 ```sh
 python tools/package_switch.py --client nintendo-switch-nro.zip --assets assets --output build/LCEReborn-Switch-SD.zip
 ```
 
-Extract the resulting ZIP at the root of the SD card or emulator SD card. It contains `switch/LCEReborn/` with the client, the Modern Textures pack and the prepared base game and Update 688 files. Keep your personal archive alongside your other game backups.
+Extract the resulting ZIP at the root of the SD card or emulator SD card. It contains `switch/LCEReborn/` with the client and prepared game assets.
 
-GitHub Actions always uploads `LCEReborn.nro` with embedded client resources. To also generate `LCEReborn-Full.nro` on each branch build, set the repository secret `SWITCH_ASSETS_URL` to an HTTPS download URL for a ZIP you are authorized to distribute. Set the repository variable `SWITCH_ASSETS_SHA256` to that ZIP's SHA-256. The source ZIP must contain a top-level `assets/` folder prepared from the base game and Update 688.
+GitHub Actions builds the standalone NRO for pull requests. Branch and release builds also restore the same pinned game assets used by PC and build the full NRO.
 
 ## Compile using devkitPro
 

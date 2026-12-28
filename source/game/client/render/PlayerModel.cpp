@@ -469,6 +469,9 @@ ModelPart* PlayerModel::AddOrRetrievePart(SKIN_BOX* skinBox, unsigned int skinId
         break;
     }
 
+    if (parent == NULL)
+        return NULL;
+
     ModelPart* part = parent->retrieveChildWithSkinIdAndArmourFlags(skinId, skinBox->armourFlags);
 
     if (part == NULL)

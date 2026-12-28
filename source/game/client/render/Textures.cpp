@@ -26,7 +26,7 @@
 #include "game/entity/mob/ItemEntity.hpp"
 #include "game/item/Item.hpp"
 #include "game/item/ItemInstance.hpp"
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
 #include <cstdlib>
 #include "game/client/render/TextureUtil.hpp"
 #include "platform/pc/PcPaths.hpp"
@@ -323,14 +323,18 @@ BufferedImage* Textures::readImage(_TEXTURE_NAME textureName, const std::wstring
     MemSect(32);
     bool titleUpdate = IsTUImage(textureName, name);
     TexturePack* selected = mTexturePackRepository->getSelected();
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
     if (selected == TexturePackRepository::defaultTexturePack)
     {
         if (textureName == TN_ITEM_CART)
         {
             int width = 0, height = 0;
             int* pixels = nullptr;
+#if LCE_PLATFORM_SWITCH
+            const std::string path = "/vol/resources/textures/minecart.png";
+#else
             const std::string path = PcResourceRoot() + "/textures/minecart.png";
+#endif
             BufferedImage* minecart = nullptr;
             if (TextureUtil::LoadTextureData(path.c_str(), &width, &height, &pixels) == 0
                 && width == 64 && height == 32)

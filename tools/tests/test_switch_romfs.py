@@ -15,9 +15,14 @@ class SwitchRomfsTest(unittest.TestCase):
             root = Path(directory)
             files = {
                 'resources/pc/ui/client.txt': 'client',
+                'resources/pc/textures/minecart.png': 'default minecart',
                 'resources/switch/skinSwitch.fui': 'switch',
                 'tools/build/third_party/bearssl-LICENSE.txt': 'license',
                 'prepared/Common/Media/MediaWiiU.arc': 'media',
+                'prepared/Common/res/TitleUpdate/common-update.json': 'default pack marker',
+                'prepared/Common/res/TitleUpdate/res/items.png': 'item atlas',
+                'prepared/Common/res/TitleUpdate/res/terrain.png': 'block atlas',
+                'prepared/Common/res/TitleUpdate/res/mob/saddle.png': 'default saddle',
                 'prepared/music/track.dat': 'audio',
                 'prepared/WiiU/DLC/Old_Textures/TexturePack.pck': 'classic textures',
             }
@@ -41,8 +46,12 @@ class SwitchRomfsTest(unittest.TestCase):
             for name in ('standalone', 'full'):
                 romfs = root / 'build' / name
                 self.assertEqual((romfs / 'resources/ui/skinSwitch.fui').read_text(), 'switch')
+                self.assertEqual((romfs / 'resources/textures/minecart.png').read_text(), 'default minecart')
                 self.assertFalse((romfs / 'packs/Old_Textures').exists())
             self.assertFalse((root / 'build/standalone/assets').exists())
             full = root / 'build/full/assets'
             self.assertEqual((full / 'Common/Media/MediaWiiU.arc').read_text(), 'media')
             self.assertEqual((full / 'WiiU/DLC/Old_Textures/TexturePack.pck').read_text(), 'classic textures')
+            for path, contents in files.items():
+                if path.startswith('prepared/Common/res/TitleUpdate/'):
+                    self.assertEqual((full / path.removeprefix('prepared/')).read_text(), contents)

@@ -16,7 +16,7 @@ class SwitchRomfsTest(unittest.TestCase):
             files = {
                 'resources/pc/ui/client.txt': 'client',
                 'resources/pc/textures/minecart.png': 'default minecart',
-                'resources/switch/skinSwitch.fui': 'switch',
+                'resources/pc/ui/switch-signin.fui': 'switch sign-in',
                 'tools/build/third_party/bearssl-LICENSE.txt': 'license',
                 'prepared/Common/Media/MediaWiiU.arc': 'media',
                 'prepared/Common/res/TitleUpdate/common-update.json': 'default pack marker',
@@ -45,7 +45,8 @@ class SwitchRomfsTest(unittest.TestCase):
 
             for name in ('standalone', 'full'):
                 romfs = root / 'build' / name
-                self.assertEqual((romfs / 'resources/ui/skinSwitch.fui').read_text(), 'switch')
+                self.assertEqual((romfs / 'resources/ui/switch-signin.fui').read_text(), 'switch sign-in')
+                self.assertFalse((romfs / 'resources/ui/skinSwitch.fui').exists())
                 self.assertEqual((romfs / 'resources/textures/minecart.png').read_text(), 'default minecart')
                 self.assertFalse((romfs / 'packs/Old_Textures').exists())
             self.assertFalse((root / 'build/standalone/assets').exists())

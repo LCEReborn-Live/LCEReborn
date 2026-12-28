@@ -1,4 +1,8 @@
 #include "game/ui/UIScene_LoadCreateJoinMenu.hpp"
+
+#if LCE_PLATFORM_SWITCH
+#include "platform/switch/SwitchRuntime.hpp"
+#endif
 #include "game/core/StringIds.hpp"
 
 #include <cstring>
@@ -543,6 +547,23 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
 
     switch (action)
     {
+#if LCE_PLATFORM_SWITCH
+    case EControllerActions_MenuX:
+        if (!m_miniGames && !m_hideLoadTab && m_activeTab == 0)
+        {
+            handled = true;
+            if (!repeat && !gConsoleUIController.IsReloadingSkin())
+            {
+                auto message = SwitchProbeMinecraftSwitchEditionSave();
+                int button = IDS_CONFIRM_OK;
+                gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, IDS_SAVE_TRANSFER_FAILED,
+                                                         &button, 1, playerId, nullptr, nullptr, message.data(), true);
+            }
+            break;
+        }
+        handled = handleKeyDown(m_playerId, action, repeat);
+        break;
+#endif
     case EControllerActions_MenuOk:
         gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
     case EControllerActions_MenuUp:

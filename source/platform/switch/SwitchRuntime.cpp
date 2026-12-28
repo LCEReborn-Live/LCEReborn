@@ -4,7 +4,9 @@
 #include "platform/pc/Log.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cwchar>
 #include <dirent.h>
 #include <switch.h>
 #include <sys/stat.h>
@@ -123,47 +125,64 @@ void SwitchLogStartupStage(const char* stage)
     Log::Flush();
 }
 
-void SwitchProbeMinecraftSwitchEditionSave()
+std::wstring SwitchProbeMinecraftSwitchEditionSave()
 {
     static const Logger log("Switch save import");
     constexpr u64 kMinecraftSwitchEditionTitleId = 0x01006BD001E06000ULL;
+    const auto error = [](const char* stage, unsigned int code, const wchar_t* message) {
+        LOG_WARN(log, "stage=%s code=0x%08X", stage, code);
+        wchar_t text[256];
+        std::swprintf(text, 256, L"%ls\nError: 0x%08X", message, code);
+        return std::wstring(text);
+    };
+    LOG_INFO(log, "Checking Minecraft: Nintendo Switch Edition save access");
     Result result = accountInitialize(AccountServiceType_Application);
     if (R_FAILED(result))
-    {
-        LOG_WARN(log, "Could not initialize account service: 0x%08X", result);
-        return;
-    }
+        return error("account_init", result, L"Could not open the Switch account service.");
 
-    AccountUid user;
+    AccountUid user{};
     result = accountGetPreselectedUser(&user);
-    if (R_FAILED(result))
-    {
-        LOG_WARN(log, "Could not get selected user: 0x%08X", result);
-        accountExit();
-        return;
-    }
-
-    result = fsdevMountSaveDataReadOnly("mcsource", kMinecraftSwitchEditionTitleId, user);
     accountExit();
     if (R_FAILED(result))
-    {
-        LOG_WARN(log, "Minecraft: Nintendo Switch Edition save unavailable (0x%08X)", result);
-        return;
-    }
+        return error("account_user", result, L"Could not identify the selected Switch user.");
+
+    result = fsdevMountSaveDataReadOnly("mcsource", kMinecraftSwitchEditionTitleId, user);
+    if (R_FAILED(result))
+        return error("mount_read_only", result, L"Could not open the Minecraft: Nintendo Switch Edition save.");
 
     DIR* directory = opendir("mcsource:/");
     if (directory == nullptr)
-        LOG_WARN(log, "Mounted Minecraft save but could not list its root");
-    else
     {
-        LOG_INFO(log, "Mounted Minecraft save read-only; root entries follow");
-        dirent* entry;
-        while ((entry = readdir(directory)) != nullptr)
-            if (entry->d_name[0] != '.')
-                LOG_INFO(log, "save_entry=%s", entry->d_name);
-        closedir(directory);
+        const int openError = errno;
+        fsdevUnmountDevice("mcsource");
+        return error("open_root_errno", openError, L"Save opened, but its folder could not be listed.");
     }
+
+    unsigned int entries = 0;
+    int readError;
+    for (;;)
+    {
+        errno = 0;
+        const dirent* entry = readdir(directory);
+        if (entry == nullptr)
+        {
+            readError = errno;
+            break;
+        }
+        if (entry->d_name[0] == '.')
+            continue;
+        ++entries;
+        LOG_INFO(log, "save_entry=%s", entry->d_name);
+    }
+    closedir(directory);
     fsdevUnmountDevice("mcsource");
+    if (readError != 0)
+        return error("read_root_errno", readError, L"Could not finish reading the save folder.");
+
+    LOG_INFO(log, "stage=complete root_entries=%u", entries);
+    if (entries == 0)
+        return L"Save opened, but no files were found.";
+    return L"Save files are readable. This QA build checks access only; no world was imported.";
 }
 
 void SwitchShowStartupError(const std::string& message)

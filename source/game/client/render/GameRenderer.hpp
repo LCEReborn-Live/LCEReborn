@@ -121,7 +121,7 @@ public:
     static void FinishedReassigning();
     void EnableUpdateThread(int);
     void DisableUpdateThread(int);
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
     static void NotifyChunkUpdateWork();
 #endif
     static void EnterDeleteThreadCS();

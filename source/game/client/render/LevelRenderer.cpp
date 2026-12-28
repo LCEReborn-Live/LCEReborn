@@ -742,7 +742,7 @@ int LevelRenderer::activePlayers()
 void LevelRenderer::nonStackDirtyChunksAdded()
 {
     mDirtyChunkStack.Push((int*)1);
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
     GameRenderer::NotifyChunkUpdateWork();
 #endif
 }
@@ -3476,7 +3476,7 @@ void LevelRenderer::setDirty(int minX, int minY, int minZ, int maxX, int maxY, i
     int chunkMaxY = Mth::intFloorDiv(maxY, 16);
     int chunkMaxZ = Mth::intFloorDiv(maxZ, 16);
 
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
     bool queued = false;
 #endif
     for (int chunkX = chunkMinX; chunkX <= chunkMaxX; ++chunkX)
@@ -3490,7 +3490,7 @@ void LevelRenderer::setDirty(int minX, int minY, int minZ, int maxX, int maxY, i
                 if (index >= 0)
                 {
                     mDirtyChunkStack.Push((int*)(intptr_t)(index + 2));
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
                     queued = true;
 #endif
                     PIXSetMarkerDeprecated(0.0f, "Setting chunk %d %d %d dirty", chunkX * 16, chunkY * 16, chunkZ * 16);
@@ -3498,7 +3498,7 @@ void LevelRenderer::setDirty(int minX, int minY, int minZ, int maxX, int maxY, i
             }
         }
     }
-#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
+#if LCE_PLATFORM_PC
     if (queued)
         GameRenderer::NotifyChunkUpdateWork();
 #endif

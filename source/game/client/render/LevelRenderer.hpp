@@ -202,6 +202,7 @@ private:
     arrayWithLength<ClipChunk> mClipChunks[4];
 #if LCE_PLATFORM_SWITCH
     std::vector<unsigned int> mVisibleChunkIndices[4];
+    std::vector<int> mVisibleChunkCommands;
 #endif
     int mActivePlayers[4];
     int mRenderDistance[4];

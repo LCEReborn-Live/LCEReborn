@@ -1584,7 +1584,7 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
     unsigned int mask = (unsigned int)(4 << (layer & 0x3f)) & 0xff;
 
 #if LCE_PLATFORM_SWITCH
-    int visibleCount = 0;
+    mVisibleChunkCommands.clear();
     setupCameraInsideAreas(camera);
     const bool restrictView = !mCameraInsideAreas.empty() && Minecraft::InMiniGame(eMiniGameId_Glide, true);
     for (unsigned int index : mVisibleChunkIndices[userIndex])
@@ -1597,11 +1597,10 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
             continue;
         }
 
-        // The OpenGL renderer draws full command buffers and ignores the face mask.
-        if (gRenderer->CBuffCall(globalIndex * 3 + layer + mDisplayList, running, 0x7f))
-            running = false;
-        ++visibleCount;
+        mVisibleChunkCommands.push_back(globalIndex * 3 + layer + mDisplayList);
     }
+    gRenderer->CBuffCallTerrain(mVisibleChunkCommands.data(), mVisibleChunkCommands.size(), running);
+    const int visibleCount = static_cast<int>(mVisibleChunkCommands.size());
 #else
     ClipChunk* chunk = mClipChunks[userIndex].data;
     int visibleCount = 0;

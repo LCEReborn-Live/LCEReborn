@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <dirent.h>
 #include <switch.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -120,6 +121,49 @@ void SwitchLogStartupStage(const char* stage)
     static const Logger log("Switch startup");
     LOG_INFO(log, "%s", stage);
     Log::Flush();
+}
+
+void SwitchProbeMinecraftSwitchEditionSave()
+{
+    static const Logger log("Switch save import");
+    constexpr u64 kMinecraftSwitchEditionTitleId = 0x01006BD001E06000ULL;
+    Result result = accountInitialize(AccountServiceType_Application);
+    if (R_FAILED(result))
+    {
+        LOG_WARN(log, "Could not initialize account service: 0x%08X", result);
+        return;
+    }
+
+    AccountUid user;
+    result = accountGetPreselectedUser(&user);
+    if (R_FAILED(result))
+    {
+        LOG_WARN(log, "Could not get selected user: 0x%08X", result);
+        accountExit();
+        return;
+    }
+
+    result = fsdevMountSaveDataReadOnly("mcsource", kMinecraftSwitchEditionTitleId, user);
+    accountExit();
+    if (R_FAILED(result))
+    {
+        LOG_WARN(log, "Minecraft: Nintendo Switch Edition save unavailable (0x%08X)", result);
+        return;
+    }
+
+    DIR* directory = opendir("mcsource:/");
+    if (directory == nullptr)
+        LOG_WARN(log, "Mounted Minecraft save but could not list its root");
+    else
+    {
+        LOG_INFO(log, "Mounted Minecraft save read-only; root entries follow");
+        dirent* entry;
+        while ((entry = readdir(directory)) != nullptr)
+            if (entry->d_name[0] != '.')
+                LOG_INFO(log, "save_entry=%s", entry->d_name);
+        closedir(directory);
+    }
+    fsdevUnmountDevice("mcsource");
 }
 
 void SwitchShowStartupError(const std::string& message)

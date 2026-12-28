@@ -5,6 +5,7 @@
 #include <string>
 
 bool SwitchEnterGameDirectory();
+void SwitchProbeMinecraftSwitchEditionSave();
 void SwitchLogStartupStage(const char* stage);
 void SwitchShowStartupError(const std::string& message);
 bool SwitchMemoryUsage(unsigned long long* used, unsigned long long* total);

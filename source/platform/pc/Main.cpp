@@ -85,6 +85,9 @@ int main(int argc, char** argv)
     C4JThreadImpl::SetMainThreadID();
     const std::string& logDir = PcGetLaunchOptions().logDir;
     Log::Start(logDir.empty() ? std::string("logs") : logDir);
+#if LCE_PLATFORM_SWITCH
+    SwitchProbeMinecraftSwitchEditionSave();
+#endif
     PcCrashReport::Install(logDir.empty() ? std::string("logs") : logDir);
 
     std::string folderError;

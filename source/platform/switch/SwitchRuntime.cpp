@@ -55,12 +55,19 @@ void SwitchRecordFrame(std::uint64_t frameNs, std::uint64_t presentNs)
     while (p95 < lastBucket && (cumulative += frameBuckets[p95]) < threshold)
         ++p95;
 
+    unsigned long long memoryUsed = 0, memoryTotal = 0;
+    const bool hasMemory = SwitchMemoryUsage(&memoryUsed, &memoryTotal);
     LOG_INFO(kPerformanceLog,
              "distance=%d frames=%u fps=%.1f over_20ms=%u over_33ms=%u frame_ms_avg=%.2f frame_ms_p95_bucket=%u "
-             "frame_ms_max=%.2f work_ms_avg=%.2f present_ms_avg=%.2f",
+             "frame_ms_max=%.2f work_ms_avg=%.2f present_ms_avg=%.2f memory_status=%s",
              distance, samples, samples * 1000000000.0 / frameTotal, over20Ms, over33Ms,
              frameTotal / (samples * kNsPerMs), p95, frameMax / kNsPerMs,
-             (frameTotal - presentTotal) / (samples * kNsPerMs), presentTotal / (samples * kNsPerMs));
+             (frameTotal - presentTotal) / (samples * kNsPerMs), presentTotal / (samples * kNsPerMs),
+             hasMemory ? "available" : "unavailable");
+    if (hasMemory)
+        LOG_INFO(kPerformanceLog, "memory_used_mib=%.1f memory_total_mib=%.1f memory_percent=%.1f",
+                 memoryUsed / (1024.0 * 1024.0), memoryTotal / (1024.0 * 1024.0),
+                 memoryTotal ? memoryUsed * 100.0 / memoryTotal : 0.0);
     frameTotal = frameMax = presentTotal = 0;
     samples = over20Ms = over33Ms = 0;
     std::fill_n(frameBuckets, lastBucket + 1, 0);

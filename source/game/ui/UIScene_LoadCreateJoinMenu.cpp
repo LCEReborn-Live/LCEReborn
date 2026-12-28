@@ -557,7 +557,7 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
                 auto message = SwitchProbeMinecraftSwitchEditionSave();
                 int button = IDS_CONFIRM_OK;
                 gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, IDS_SAVE_TRANSFER_FAILED,
-                                                         &button, 1, playerId, nullptr, nullptr, message.data(), true);
+                                                         &button, 1, playerId, nullptr, nullptr, &message[0], true);
             }
             break;
         }

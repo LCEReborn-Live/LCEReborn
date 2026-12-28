@@ -1585,10 +1585,6 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
 
 #if LCE_PLATFORM_SWITCH
     mVisibleChunkCommands.clear();
-    const bool sortOpaque = layer == 0;
-    std::vector<unsigned char> distanceBands;
-    if (sortOpaque)
-        distanceBands.reserve(mVisibleChunkIndices[userIndex].size());
     setupCameraInsideAreas(camera);
     const bool restrictView = !mCameraInsideAreas.empty() && Minecraft::InMiniGame(eMiniGameId_Glide, true);
     for (unsigned int index : mVisibleChunkIndices[userIndex])
@@ -1602,16 +1598,7 @@ int LevelRenderer::renderChunks(int first, int count, int layer, double partialT
         }
 
         mVisibleChunkCommands.push_back(globalIndex * 3 + layer + mDisplayList);
-        if (sortOpaque)
-        {
-            const double dx = (chunk->mMinX + chunk->mMaxX) * 0.5 - camX;
-            const double dy = (chunk->mMinY + chunk->mMaxY) * 0.5 - camY;
-            const double dz = (chunk->mMinZ + chunk->mMaxZ) * 0.5 - camZ;
-            distanceBands.push_back(static_cast<unsigned char>(ChunkDistanceBand(dx * dx + dy * dy + dz * dz, 24.0, 16)));
-        }
     }
-    if (sortOpaque)
-        StableSortByBand(mVisibleChunkCommands, distanceBands, 16);
     gRenderer->CBuffCallTerrain(mVisibleChunkCommands.data(), mVisibleChunkCommands.size(), running);
     const int visibleCount = static_cast<int>(mVisibleChunkCommands.size());
 #else

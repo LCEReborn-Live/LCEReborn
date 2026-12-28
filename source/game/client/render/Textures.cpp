@@ -326,9 +326,6 @@ BufferedImage* Textures::readImage(_TEXTURE_NAME textureName, const std::wstring
     MemSect(32);
     bool titleUpdate = IsTUImage(textureName, name);
     TexturePack* selected = mTexturePackRepository->getSelected();
-    if (textureName == TN_ITEM_BED && selected != TexturePackRepository::defaultTexturePack
-        && selected->getName() == L"Old Textures")
-        selected = TexturePackRepository::defaultTexturePack;
 #if LCE_PLATFORM_PC
     if (selected == TexturePackRepository::defaultTexturePack)
     {

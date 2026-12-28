@@ -1237,21 +1237,6 @@ void TextureAtlas::stitch()
             else if (auto combined = FillMissingAtlasCells(*fallback, *base))
                 fallback = std::move(combined);
         }
-        if (mIconType == 1 && pack->getName() == L"Old Textures" && fallback
-            && AtlasCellSize(*image) != 0 && AtlasCellSize(*fallback) != 0
-            && image->getHeight() >= 11 * AtlasCellSize(*image)
-            && fallback->getHeight() >= 11 * AtlasCellSize(*fallback))
-        {
-            const unsigned int size = AtlasCellSize(*image);
-            const unsigned int fallbackSize = AtlasCellSize(*fallback);
-            int* pixels = image->getData();
-            const int* source = fallback->getData();
-            for (unsigned int y = 0; y < size; ++y)
-                for (unsigned int x = 0; x < size; ++x)
-                    pixels[(10 * size + y) * image->getWidth() + 2 * size + x] =
-                        source[(10 * fallbackSize + y * fallbackSize / size) * fallback->getWidth()
-                               + 2 * fallbackSize + x * fallbackSize / size];
-        }
         if (fallback && AtlasCellSize(*fallback) != 0)
         {
             if (AtlasCellSize(*image) == 0)

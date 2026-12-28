@@ -624,6 +624,12 @@ void UIScene_LoadMenu::tick()
 
     if ((tagData.flags & CMinecraftApp::PngTagData::eFlag_TexturePack) != 0)
         m_launchData.mTexturePackId = tagData.texturePack;
+#if LCE_PLATFORM_SWITCH
+    TexturePackRepository* texturePacks = Minecraft::GetInstance()->mTexturePackRepository;
+    const unsigned int oldTexturesId = texturePacks->getProgrammerArtPackId();
+    if (oldTexturesId != 0 && m_launchData.mTexturePackId == oldTexturesId)
+        m_launchData.mTexturePackId = TexturePackRepository::defaultTexturePack->getId();
+#endif
 
     if ((tagData.flags & CMinecraftApp::PngTagData::eFlag_Seed) == 0)
     {

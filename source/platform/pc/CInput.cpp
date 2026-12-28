@@ -2421,6 +2421,11 @@ void CInput::TickKeyboard()
             FinishKeyboard(R_SUCCEEDED(result));
             return;
         }
+        if (keyboardMode == EKeyboardMode_Chat)
+        {
+            FinishKeyboard(false);
+            return;
+        }
 #endif
         keyboardEditText.assign(keyboardText, keyboardText + std::wcslen(keyboardText));
         keyboardAccepted = false;

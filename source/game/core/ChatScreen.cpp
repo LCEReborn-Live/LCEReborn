@@ -767,7 +767,9 @@ int SystemKeyboardDone(void* context, bool accepted)
         return 0;
     if (!accepted)
     {
+#if !LCE_PLATFORM_SWITCH
         s.tab = ETab_QuickChat;
+#endif
         return 0;
     }
     wchar_t text[kMaxLength + 1];
@@ -782,8 +784,10 @@ int SystemKeyboardDone(void* context, bool accepted)
 void ShowKeyboard(int pad, State& s)
 {
     s.tab = ETab_Keyboard;
+#if !LCE_PLATFORM_SWITCH
     if (!g_pInput->IsPadDRCController(pad))
         return;
+#endif
     memset(sKeyboardBuffer, 0, sizeof(sKeyboardBuffer));
     for (size_t index = 0; index < s.text.size() && index < kMaxLength; ++index)
         sKeyboardBuffer[index] = s.text[index];
@@ -792,8 +796,10 @@ void ShowKeyboard(int pad, State& s)
                                   reinterpret_cast<void*>(static_cast<intptr_t>(pad)), C_4JInput::EKeyboardMode_Chat)
         == 0)
         s.systemKeyboard = true;
+#if !LCE_PLATFORM_SWITCH
     else
         s.tab = ETab_QuickChat;
+#endif
 }
 
 bool Pressed(int pad, int action)

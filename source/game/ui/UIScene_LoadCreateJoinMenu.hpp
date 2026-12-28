@@ -123,6 +123,9 @@ private:
     UIControl_Touch m_createTouch;
     UIControl_Touch m_joinTouch;
     int m_saveDetailsCount;
+#if LCE_PLATFORM_SWITCH
+    int m_switchImportRow = -1;
+#endif
     bool m_hideLoadTab;
     bool m_miniGamesMenu;
     bool m_saveDeviceRemoved;

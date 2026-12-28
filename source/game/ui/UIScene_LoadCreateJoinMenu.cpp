@@ -284,13 +284,12 @@ int UIScene_LoadCreateJoinMenu::LoadSaveDataThumbnailReturned(void* context, uns
 
 void UIScene_LoadCreateJoinMenu::requestNextThumbnail()
 {
-    int nextThumbnail = m_nextThumbnail;
-    if (nextThumbnail < m_loadList.getItemCount()
+    const int nextThumbnail = m_nextThumbnail;
+    if (nextThumbnail < m_saveDetailsCount
         && nextThumbnail < m_thumbnailWindowStart + static_cast<int>(THUMBNAIL_WINDOW_SIZE))
     {
         SAVE_DETAILS* details = gStorage->ReturnSavesInfo();
-        nextThumbnail = m_nextThumbnail;
-        if (nextThumbnail < details->count)
+        if (details != nullptr && nextThumbnail < details->count)
         {
             C4JStorage::ESaveGameState state = gStorage->LoadSaveDataThumbnail(&details->saves[nextThumbnail],
                                                                                &LoadSaveDataThumbnailReturned, this);
@@ -309,14 +308,13 @@ void UIScene_LoadCreateJoinMenu::cleanUpThumbNails(bool all)
     if (gApp.DebugSettingsOn() && gApp.GetLoadSavesFromFolderEnabled())
         return;
 
-    for (int index = 0; index < static_cast<int>(m_loadList.getItemCount()); ++index)
+    const int rowCount = m_loadList.getItemCount();
+    for (int index = 0; index < rowCount && index < m_saveDetailsCount; ++index)
     {
         if (!all && index >= m_thumbnailWindowStart
             && index < m_thumbnailWindowStart + static_cast<int>(THUMBNAIL_WINDOW_SIZE))
             continue;
         const wchar_t* name = getThumbnailName(index);
-        if (m_saveListDetails[m_nextThumbnail].m_thumbnail == NULL)
-            continue;
         if (hasRegisteredSubstitutionTexture(name))
         {
             unregisterSubstitutionTexture(name, false);
@@ -401,6 +399,15 @@ void UIScene_LoadCreateJoinMenu::tick()
                     std::memcpy(m_saveListDetails[i].m_filename, m_saveDetails->saves[i].filename,
                                 sizeof(m_saveDetails->saves[i].filename));
                 }
+#if LCE_PLATFORM_SWITCH
+                if (!m_hideLoadTab)
+                {
+                    m_switchImportRow = m_loadList.getItemCount();
+                    m_loadList.addItem(L"Import Nintendo Switch Edition Worlds", L"");
+                    if (loadSelection > m_switchImportRow)
+                        loadSelection = m_switchImportRow;
+                }
+#endif
                 m_selectedSaveIndex = loadSelection;
                 if (m_activeTab == 0)
                 {
@@ -447,11 +454,11 @@ void UIScene_LoadCreateJoinMenu::tick()
         }
     }
 
-    if (static_cast<int>(m_loadList.getItemCount()) > static_cast<int>(THUMBNAIL_WINDOW_SIZE))
+    if (m_saveInfoReady && !m_thumbnailRequested && m_saveDetailsCount > static_cast<int>(THUMBNAIL_WINDOW_SIZE))
     {
         int windowStart = static_cast<int>(m_loadList.GetTopItem()) - THUMBNAIL_WINDOW_LEAD;
         windowStart = windowStart < 0 ? 0 : windowStart;
-        if (windowStart != m_thumbnailWindowStart)
+        if (windowStart < m_saveDetailsCount && windowStart != m_thumbnailWindowStart)
         {
             m_nextThumbnail = windowStart;
             m_thumbnailWindowStart = windowStart;
@@ -547,23 +554,6 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
 
     switch (action)
     {
-#if LCE_PLATFORM_SWITCH
-    case EControllerActions_MenuX:
-        if (!m_miniGames && !m_hideLoadTab && m_activeTab == 0)
-        {
-            handled = true;
-            if (!repeat && !gConsoleUIController.IsReloadingSkin())
-            {
-                auto message = SwitchProbeMinecraftSwitchEditionSave();
-                int button = IDS_CONFIRM_OK;
-                gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, IDS_SAVE_TRANSFER_FAILED,
-                                                         &button, 1, playerId, nullptr, nullptr, &message[0], true);
-            }
-            break;
-        }
-        handled = handleKeyDown(m_playerId, action, repeat);
-        break;
-#endif
     case EControllerActions_MenuOk:
         gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
     case EControllerActions_MenuUp:
@@ -616,6 +606,20 @@ void UIScene_LoadCreateJoinMenu::handlePress(int controlId, int childId)
     switch (controlId)
     {
     case 0:
+#if LCE_PLATFORM_SWITCH
+        if (m_switchImportRow >= 0 && childId == m_switchImportRow)
+        {
+            if (m_activeTab == 0 && !m_hideLoadTab && m_saveInfoReady && !m_ignoreInput
+                && !gConsoleUIController.IsReloadingSkin())
+            {
+                auto message = SwitchProbeMinecraftSwitchEditionSave();
+                int button = IDS_CONFIRM_OK;
+                gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, IDS_SAVE_TRANSFER_FAILED,
+                                                         &button, 1, m_playerId, nullptr, nullptr, &message[0], true);
+            }
+            break;
+        }
+#endif
         HandleLoadListPress(childId);
         break;
     case 1:
@@ -744,6 +748,9 @@ void UIScene_LoadCreateJoinMenu::ClearLoadList()
 {
     cleanUpThumbNails(true);
     m_loadList.clearList();
+#if LCE_PLATFORM_SWITCH
+    m_switchImportRow = -1;
+#endif
 }
 
 unsigned int UIScene_LoadCreateJoinMenu::GetLoadListSize()
@@ -929,6 +936,10 @@ void UIScene_LoadCreateJoinMenu::Initialise()
 
 bool UIScene_LoadCreateJoinMenu::DoesLoadListHaveFocus()
 {
+#if LCE_PLATFORM_SWITCH
+    if (m_switchImportRow >= 0 && m_selectedSaveIndex == m_switchImportRow)
+        return false;
+#endif
     return m_loadList.hasFocus();
 }
 

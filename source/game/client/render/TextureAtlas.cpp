@@ -22,6 +22,9 @@
 #include "game/world/block/Block.hpp"
 #include "game/world/generation/GlideRingGenerator.hpp"
 #include "game/client/render/TextureUtil.hpp"
+#if LCE_PLATFORM_SWITCH
+#include "platform/pc/Log.hpp"
+#endif
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
 #include "platform/pc/PcPaths.hpp"
 #endif
@@ -1283,6 +1286,29 @@ void TextureAtlas::stitch()
         }
         std::free(iconPixels);
     }
+#if LCE_PLATFORM_SWITCH
+    if (mIconType == 1 && height >= 11 * cellSize)
+    {
+        const int* pixels = image->getData();
+        const int* breath = pixels + 10 * cellSize * width + 2 * cellSize;
+        const int* splash = pixels + 9 * cellSize * width + 10 * cellSize;
+        bool matchesSplash = true;
+        for (int y = 0; y < cellSize && matchesSplash; ++y)
+            for (int x = 0; x < cellSize; ++x)
+            {
+                const unsigned int a = breath[y * width + x];
+                const unsigned int b = splash[y * width + x];
+                if (((a | b) & 0xff000000u) != 0 && a != b)
+                {
+                    matchesSplash = false;
+                    break;
+                }
+            }
+        static const Logger log("Switch textures");
+        LOG_INFO(log, "Item atlas pack=%08x default=%d size=%dx%d dragon_breath_matches_splash=%d", pack->getId(),
+                 pack == defaultPack, width, height, matchesSplash);
+    }
+#endif
     if (mStitchedTexture != 0)
     {
         TextureManager::getInstance()->unregisterTexture(mName, mStitchedTexture);

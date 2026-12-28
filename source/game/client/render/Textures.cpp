@@ -31,6 +31,9 @@
 #include "game/client/render/TextureUtil.hpp"
 #include "platform/pc/PcPaths.hpp"
 #endif
+#if LCE_PLATFORM_SWITCH
+#include "platform/pc/Log.hpp"
+#endif
 
 static int sIndexedTextures[256];
 ResourceLocation BLOCKS_LOCATION(TN_BLOCK_ATLAS);
@@ -379,6 +382,15 @@ BufferedImage* Textures::readImage(_TEXTURE_NAME textureName, const std::wstring
         }
     }
     BufferedImage* image = pack->getImageResource(imageName, false, titleUpdate, path);
+#if LCE_PLATFORM_SWITCH
+    if (textureName == TN_ITEM_BED)
+    {
+        static const Logger log("Switch textures");
+        LOG_INFO(log, "Bed model texture pack=%08x default=%d title_update=%d size=%ux%u", pack->getId(),
+                 pack == TexturePackRepository::defaultTexturePack, titleUpdate, image ? image->getWidth() : 0,
+                 image ? image->getHeight() : 0);
+    }
+#endif
     MemSect(0);
     return image;
 }

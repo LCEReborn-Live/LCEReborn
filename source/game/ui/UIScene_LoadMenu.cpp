@@ -176,7 +176,7 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
                     SAVE_DETAILS* saves = gStorage->ReturnSavesInfo();
                     gStorage->LoadSaveDataThumbnail(&saves->saves[m_saveIndex], LoadSaveDataThumbnailReturned,
                                                     reinterpret_cast<void*>(GetCallbackUniqueId()));
-                    m_loadRequested = true;
+                    m_loadRequested = m_thumbnailPending;
                 }
                 else
                 {
@@ -615,6 +615,8 @@ void UIScene_LoadMenu::tick()
     {
         LOG_WARN(kWorldFlowLog, "event=thumbnail_unavailable action=keep_load_menu save_index=%d", m_saveIndex);
         m_thumbnailFailed = false;
+        if (gConsoleUIController.IsSceneInStack(m_playerId, EUIScene_Timer))
+            gConsoleUIController.NavigateBack(m_playerId, false, EUIScene_LoadMenu, EUILayer_Count);
     }
     if (!m_thumbnailLoaded)
         return;
@@ -788,11 +790,6 @@ void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, b
             LOG_INFO(kWorldFlowLog, "event=movie_input_begin action=%d focus=%d child_focus=%d", action,
                      static_cast<int>(m_focus), static_cast<int>(m_childFocus));
         sendInputToMovie(action, repeat, pressed, released);
-        if (pressed && !m_actionPending && m_saveIndex >= 0 && m_focus < 0.0)
-        {
-            LOG_WARN(kWorldFlowLog, "event=load_button_fallback reason=no_ui_focus save_index=%d", m_saveIndex);
-            handlePress(6, 0);
-        }
         if (!m_launchData.mHostMiniGame && !m_launchData.mJoinMiniGame)
         {
             bool checked = m_onlineGameCheckBox.IsChecked();

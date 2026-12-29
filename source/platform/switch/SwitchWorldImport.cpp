@@ -593,18 +593,15 @@ bool WriteFile(const fs::path& path, const char* data, size_t size)
     return static_cast<bool>(file);
 }
 
-std::string WorldTitle(const fs::path& source)
+std::string WorldTitle(const fs::path& source, const Bytes& metadata)
 {
-    auto metadata = source;
-    metadata.replace_extension(".ext");
-    std::ifstream file(metadata, std::ios::binary);
-    std::array<unsigned char, 512> name{};
-    if (!file.read(reinterpret_cast<char*>(name.data()), name.size()))
+    constexpr size_t titleSize = 512;
+    if (metadata.size() < titleSize)
         return "Imported " + source.stem().string();
     std::wstring title;
-    for (size_t i = 0; i < name.size(); i += 4)
+    for (size_t i = 0; i < titleSize; i += 4)
     {
-        const auto cp = Little(name.data() + i, 4);
+        const auto cp = Little(metadata.data() + i, 4);
         if (cp == 0)
             break;
         if (cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff))
@@ -657,9 +654,23 @@ std::wstring SwitchConvertMinecraftSwitchEditionBackup(const std::string& backup
         const bool reserved = fs::create_directory(pending, writeError);
         if (reserved)
         {
-            const auto title = WorldTitle(source);
+            auto metadataPath = source;
+            metadataPath.replace_extension(".ext");
+            Bytes metadata;
+            // ponytail: Original Switch metadata uses a fixed header followed by a PNG.
+            constexpr size_t thumbnailOffset = 520;
+            constexpr unsigned char pngSignature[] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+            constexpr unsigned char pngEnd[] = {0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42, 0x60, 0x82};
+            const bool hasThumbnail = ReadFile(metadataPath, metadata, 4 * 1024 * 1024)
+                && metadata.size() >= thumbnailOffset + sizeof(pngSignature) + sizeof(pngEnd)
+                && std::memcmp(metadata.data() + thumbnailOffset, pngSignature, sizeof(pngSignature)) == 0
+                && std::memcmp(metadata.data() + metadata.size() - sizeof(pngEnd), pngEnd, sizeof(pngEnd)) == 0;
+            const auto title = WorldTitle(source, metadata);
             if (!WriteFile(pending / "world.bin", reinterpret_cast<const char*>(world.data()), world.size())
-                || !WriteFile(pending / "title.txt", title.data(), title.size()))
+                || !WriteFile(pending / "title.txt", title.data(), title.size())
+                || (hasThumbnail && !WriteFile(pending / "thumbnail.png",
+                                               reinterpret_cast<const char*>(metadata.data() + thumbnailOffset),
+                                               metadata.size() - thumbnailOffset)))
                 writeError = std::make_error_code(std::errc::io_error);
             else
                 fs::rename(pending, destination, writeError);

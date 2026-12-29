@@ -39,12 +39,18 @@
 #include "net/ServerList.hpp"
 #include "platform/CProfile.hpp"
 #include "platform/CStorage.hpp"
+#include "platform/pc/Log.hpp"
 #include "game/ui/UIScene_EditServerMenu.hpp"
 #include "game/ui/UIScene_FullscreenProgress.hpp"
 #include "vendor/_LoadingInputParams.hpp"
 #include "vendor/_SaveListDetails.hpp"
 #include "vendor/_NetworkGameInitData.hpp"
 #include "vendor/DiskSaveBuffer.hpp"
+
+namespace
+{
+const Logger kWorldFlowLog("World flow");
+}
 
 extern CConsoleMinecraftApp gApp;
 extern ConsoleUIController gConsoleUIController;
@@ -854,6 +860,7 @@ void IUIScene_LoadCreateJoin::HandleLoadListPress(int index)
     m_ignoreInput = true;
     if (m_miniGames)
     {
+        LOG_INFO(kWorldFlowLog, "event=minigame_list_open index=%d", index);
         int gameMode = m_buttonIds[index];
         if (gameMode > eMiniGameId_Build)
             gameMode = eMiniGameId_Build;
@@ -861,6 +868,9 @@ void IUIScene_LoadCreateJoin::HandleLoadListPress(int index)
         LoadGameMode(m_selectedMiniGame);
         return;
     }
+
+    LOG_INFO(kWorldFlowLog, "event=load_list_open index=%d filename=%s title=%ls", index,
+             m_saveListDetails[index].m_filename, m_saveListDetails[index].m_title);
 
     gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
     if (gApp.DebugSettingsOn() && gApp.GetLoadSavesFromFolderEnabled())
@@ -876,6 +886,8 @@ void IUIScene_LoadCreateJoin::HandleLoadListPress(int index)
     sceneData->saveIndex = index;
     sceneData->generationOptions = NULL;
     sceneData->saveDetails = &m_saveListDetails[index];
+    LOG_INFO(kWorldFlowLog, "event=navigate_load_menu index=%d filename=%s", index,
+             m_saveListDetails[index].m_filename);
     gConsoleUIController.NavigateToScene(gProfile->GetPrimaryPad(), EUIScene_LoadMenu, sceneData, EUILayer_Scene,
                                          EUIGroup_PlayerDefault);
 }

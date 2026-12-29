@@ -44,6 +44,7 @@
 #include "game/world/LevelRuleset.hpp"
 #include "platform/CProfile.hpp"
 #include "platform/CStorage.hpp"
+#include "platform/pc/Log.hpp"
 #include "game/ui/UIScene_FullscreenProgress.hpp"
 #include "game/world/LevelData.hpp"
 #include "vendor/_ConnectionProgressParams.hpp"
@@ -55,6 +56,7 @@ extern MiniGameOptionCache gMiniGameOptionCache;
 
 namespace
 {
+const Logger kWorldFlowLog("World flow");
 struct StartGameSceneData
 {
     int reserved0;
@@ -742,6 +744,8 @@ void IUIScene_StartGame::HostGame(unsigned int playerMask)
 
 void IUIScene_StartGame::StartGame(unsigned int playerMask)
 {
+    LOG_INFO(kWorldFlowLog, "event=start_game player_mask=%u save_index=%d online=%d join_minigame=%d",
+             playerMask, m_saveIndex, m_launchData.mOnlineGame ? 1 : 0, m_launchData.mJoinMiniGame ? 1 : 0);
     if (m_launchData.mJoinMiniGame)
     {
         FindAndJoinGame(playerMask);
@@ -1015,6 +1019,10 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
     bool allSignedInLive = true;
     bool onlineGame = (m_launchData.mOnlineGame || m_launchData.mMatchmaking) && !m_launchData.mTimeTrial;
     bool localMultiplayer = gApp.IsLocalMultiplayerAvailable();
+    LOG_INFO(kWorldFlowLog,
+             "event=check_permissions from_load=%d online=%d local_multiplayer=%d signed_in_live=%d save_index=%d",
+             fromLoad ? 1 : 0, onlineGame ? 1 : 0, localMultiplayer ? 1 : 0,
+             gProfile->IsSignedInLive(primaryPad) ? 1 : 0, m_saveIndex);
     int index;
     for (index = 0; index < 4; ++index)
     {
@@ -1033,6 +1041,7 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
     }
     if (onlineGame && !allSignedInLive)
     {
+        LOG_WARN(kWorldFlowLog, "event=launch_blocked reason=not_all_players_signed_in_live");
         m_actionPending = false;
         int parameters[1];
         parameters[0] = IDS_CONFIRM_OK;
@@ -1045,6 +1054,7 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
     {
         if (ugcRestricted)
         {
+            LOG_WARN(kWorldFlowLog, "event=launch_blocked reason=ugc_restricted_online");
             setVisible(true);
             gConsoleUIController.RequestUGCMessageBox(-1, -1, -1, NULL, NULL);
             m_actionPending = false;
@@ -1053,6 +1063,7 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
     }
     else if (!m_launchData.mJoinMiniGame)
     {
+        LOG_INFO(kWorldFlowLog, "event=launch_permissions_passed mode=offline");
         StartGame(0);
         return;
     }
@@ -1074,10 +1085,12 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
             return;
         }
         m_signInPending = true;
+        LOG_INFO(kWorldFlowLog, "event=launch_waiting_for_local_signin");
         return;
     }
     if (onlineGame && allSignedInLive && (ugcRestricted || multiplayerBlocked))
     {
+        LOG_WARN(kWorldFlowLog, "event=launch_blocked reason=%s", ugcRestricted ? "ugc_restricted" : "multiplayer_privilege");
         m_actionPending = false;
         setVisible(true);
         if (!ugcRestricted)
@@ -1088,6 +1101,7 @@ void IUIScene_StartGame::CheckPermissionsAndContinue(bool fromLoad)
         gConsoleUIController.RequestUGCMessageBox(-1, -1, -1, NULL, NULL);
         return;
     }
+    LOG_INFO(kWorldFlowLog, "event=launch_permissions_passed mode=online");
     StartGame(0);
 }
 
@@ -1104,6 +1118,7 @@ int IUIScene_StartGame::WiiUDRCWarningReturned(void* context, int, C4JStorage::E
 
 void IUIScene_StartGame::StartSharedLaunchFlow()
 {
+    LOG_INFO(kWorldFlowLog, "event=launch_flow_begin save_index=%d", m_saveIndex);
     Minecraft* minecraft = Minecraft::GetInstance();
     m_actionPending = true;
     if (!m_launchData.mHostMiniGame && !m_launchData.mJoinMiniGame)
@@ -1157,6 +1172,8 @@ int IUIScene_StartGame::DeleteSaveDialogReturned(void* context, int, C4JStorage:
 int IUIScene_StartGame::LoadDataComplete(void* context)
 {
     IUIScene_StartGame* scene = static_cast<IUIScene_StartGame*>(context);
+    LOG_INFO(kWorldFlowLog, "event=save_load_complete corrupt=%d save_index=%d", scene->m_saveCorrupt ? 1 : 0,
+             scene->m_saveIndex);
     if (!scene->m_saveCorrupt)
     {
         scene->CheckPermissionsAndContinue(true);
@@ -1174,6 +1191,8 @@ int IUIScene_StartGame::LoadDataComplete(void* context)
 int IUIScene_StartGame::LoadSaveDataReturned(void* context, bool corrupt, bool complete)
 {
     IUIScene_StartGame* scene = static_cast<IUIScene_StartGame*>(context);
+    LOG_INFO(kWorldFlowLog, "event=save_load_callback corrupt=%d complete=%d save_index=%d", corrupt ? 1 : 0,
+             complete ? 1 : 0, scene->m_saveIndex);
     scene->m_saveCorrupt = corrupt;
     if (complete)
     {

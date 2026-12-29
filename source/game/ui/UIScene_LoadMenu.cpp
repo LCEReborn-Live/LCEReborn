@@ -32,11 +32,13 @@
 #include "game/client/render/TexturePack.hpp"
 #include "game/client/render/TexturePackRepository.hpp"
 #include "platform/CProfile.hpp"
+#include "platform/pc/Log.hpp"
 
 extern ConsoleUIController gConsoleUIController;
 
 namespace
 {
+const Logger kWorldFlowLog("World flow");
 struct LoadMenuSceneData
 {
     int playerId;
@@ -163,6 +165,8 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
             if (sceneData->saveDetails != NULL)
             {
                 std::wstring saveFileName = convUtf8ToWstring(sceneData->saveDetails->m_filename);
+                LOG_INFO(kWorldFlowLog, "event=load_menu_open save_index=%d filename=%s title=%ls", m_saveIndex,
+                         sceneData->saveDetails->m_filename, sceneData->saveDetails->m_title);
                 wcsncpy(thumbnailName, saveFileName.c_str(), 32);
 
                 m_thumbnailName = thumbnailName;
@@ -744,7 +748,14 @@ void UIScene_LoadMenu::handleReload()
 void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, bool released, bool& handled)
 {
     if (m_actionPending)
+    {
+        if (pressed && action == EControllerActions_MenuOk)
+            LOG_WARN(kWorldFlowLog, "event=input_ignored reason=action_pending action=%d", action);
         return;
+    }
+    if (pressed && (action == EControllerActions_MenuOk || action == EControllerActions_MenuCancel))
+        LOG_INFO(kWorldFlowLog, "event=load_menu_input action=%d repeat=%d player=%d", action, repeat ? 1 : 0,
+                 m_playerId);
     gConsoleUIController.AnimateKeyPress(m_playerId, action, repeat, pressed, released);
     if (OpenOnlineSettings(action, pressed))
     {
@@ -792,7 +803,11 @@ void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, b
 void UIScene_LoadMenu::handlePress(int controlId, int childId)
 {
     if (m_actionPending)
+    {
+        LOG_WARN(kWorldFlowLog, "event=ui_press_ignored reason=action_pending control=%d child=%d", controlId, childId);
         return;
+    }
+    LOG_INFO(kWorldFlowLog, "event=load_menu_press control=%d child=%d save_index=%d", controlId, childId, m_saveIndex);
     gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
     if (m_launchData.mHostMiniGame || m_launchData.mJoinMiniGame)
         controlId = childId;
@@ -825,6 +840,8 @@ void UIScene_LoadMenu::handlePress(int controlId, int childId)
                                              EUIGroup_PlayerDefault);
         return;
     case 6:
+        LOG_INFO(kWorldFlowLog, "event=load_button_pressed save_index=%d", m_saveIndex);
+        break;
     case 0x11:
     case 0x12:
     case 0x13:

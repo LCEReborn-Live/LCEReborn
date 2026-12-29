@@ -45,6 +45,7 @@
 #include "platform/CProfile.hpp"
 #include "platform/CStorage.hpp"
 #include "platform/Platform.hpp"
+#include "platform/pc/Log.hpp"
 #include "vendor/_LoadingInputParams.hpp"
 #include "vendor/_SaveListDetails.hpp"
 
@@ -56,6 +57,7 @@ extern C4JStorage* gStorage;
 
 namespace
 {
+const Logger kWorldFlowLog("World flow");
 const unsigned int THUMBNAIL_WINDOW_SIZE = 21;
 const int THUMBNAIL_WINDOW_LEAD = 7;
 const unsigned int UPLOAD_POLL_INTERVAL = 50;
@@ -543,12 +545,24 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
                                              bool& handled)
 {
     if (m_ignoreInput)
+    {
+        if (pressed && action == EControllerActions_MenuOk)
+            LOG_WARN(kWorldFlowLog, "event=input_ignored reason=menu_busy action=%d tab=%d", action, m_activeTab);
         return;
+    }
     if (!m_miniGames && !m_saveInfoReady)
+    {
+        if (pressed && action == EControllerActions_MenuOk)
+            LOG_WARN(kWorldFlowLog, "event=input_ignored reason=save_list_not_ready action=%d", action);
         return;
+    }
     gConsoleUIController.AnimateKeyPress(m_playerId, action, repeat, pressed, released);
     if (!pressed)
         return;
+
+    if (action == EControllerActions_MenuOk || action == EControllerActions_MenuX)
+        LOG_INFO(kWorldFlowLog, "event=input action=%d player=%d tab=%d repeat=%d", action, playerId, m_activeTab,
+                 repeat ? 1 : 0);
 
     switch (action)
     {
@@ -567,10 +581,14 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
                     IDS_TITLE_SAVETRANSFER, -1, buttons, 2, m_playerId,
                     [](void* context, int player, C4JStorage::EMessageResult result) {
                         // The message box reports button position: Cancel is first, OK is second.
+                        LOG_INFO(kWorldFlowLog, "event=import_confirmation result=%d player=%d", static_cast<int>(result),
+                                 player);
                         if (result == C4JStorage::EMessageResult_Decline && !gConsoleUIController.IsReloadingSkin())
                         {
                             bool imported = false;
                             auto status = SwitchImportMinecraftSwitchEditionSave(imported);
+                            LOG_INFO(kWorldFlowLog, "event=import_finished imported=%d status=%ls", imported ? 1 : 0,
+                                     status.c_str());
                             if (imported)
                                 static_cast<UIScene_LoadCreateJoinMenu*>(context)->m_pendingAction =
                                     ePendingAction_ReloadSaveInfo;
@@ -636,9 +654,12 @@ void UIScene_LoadCreateJoinMenu::handleReload()
 
 void UIScene_LoadCreateJoinMenu::handlePress(int controlId, int childId)
 {
+    LOG_INFO(kWorldFlowLog, "event=ui_press control=%d child=%d tab=%d saves=%u", controlId, childId, m_activeTab,
+             static_cast<unsigned int>(m_buttonCount));
     switch (controlId)
     {
     case 0:
+        LOG_INFO(kWorldFlowLog, "event=load_list_press index=%d", childId);
         HandleLoadListPress(childId);
         break;
     case 1:
@@ -662,6 +683,8 @@ void UIScene_LoadCreateJoinMenu::handleFocusChange(int controlId, int childId)
     case 0:
         m_loadSelectionChanged = true;
         m_selectedSaveIndex = childId;
+        LOG_INFO(kWorldFlowLog, "event=load_list_focus index=%d saves=%u", childId,
+                 static_cast<unsigned int>(m_buttonCount));
         break;
     case 2:
         m_selectedGameIndex = childId;

@@ -399,15 +399,6 @@ void UIScene_LoadCreateJoinMenu::tick()
                     std::memcpy(m_saveListDetails[i].m_filename, m_saveDetails->saves[i].filename,
                                 sizeof(m_saveDetails->saves[i].filename));
                 }
-#if LCE_PLATFORM_SWITCH
-                if (!m_hideLoadTab)
-                {
-                    m_switchImportRow = m_loadList.getItemCount();
-                    m_loadList.addItem(L"Import Nintendo Switch Edition Worlds", L"");
-                    if (loadSelection > m_switchImportRow)
-                        loadSelection = m_switchImportRow;
-                }
-#endif
                 m_selectedSaveIndex = loadSelection;
                 if (m_activeTab == 0)
                 {
@@ -477,7 +468,14 @@ void UIScene_LoadCreateJoinMenu::handleTimerComplete(int timerId)
 void UIScene_LoadCreateJoinMenu::updateTooltips()
 {
     if (hasFocus(m_playerId))
-        _updateTooltips();
+    {
+        int importTooltip = -1;
+#if LCE_PLATFORM_SWITCH
+        if (!m_miniGames && !m_hideLoadTab && m_activeTab == 0 && m_saveInfoReady && !gStorage->GetSaveDisabled())
+            importTooltip = IDS_LCE_IMPORT_SWITCH_WORLDS;
+#endif
+        _updateTooltips(importTooltip);
+    }
 }
 
 void UIScene_LoadCreateJoinMenu::updateComponents()
@@ -554,6 +552,40 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
 
     switch (action)
     {
+#if LCE_PLATFORM_SWITCH
+    case EControllerActions_MenuX:
+        if (!m_miniGames && !m_hideLoadTab && m_activeTab == 0 && !gStorage->GetSaveDisabled())
+        {
+            handled = true;
+            if (!repeat && !m_thumbnailRequested && !gConsoleUIController.IsReloadingSkin())
+            {
+                wchar_t message[] = L"Back up and import worlds from Minecraft: Nintendo Switch Edition? "
+                                    L"This may take a while. The original save will not change.";
+                int buttons[] = {IDS_CONFIRM_CANCEL, IDS_CONFIRM_OK};
+                gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
+                gConsoleUIController.RequestAlertMessage(
+                    IDS_TITLE_SAVETRANSFER, -1, buttons, 2, m_playerId,
+                    [](void* context, int player, C4JStorage::EMessageResult result) {
+                        if (result == C4JStorage::EMessageResult_Accept && !gConsoleUIController.IsReloadingSkin())
+                        {
+                            bool imported = false;
+                            auto status = SwitchImportMinecraftSwitchEditionSave(imported);
+                            if (imported)
+                                static_cast<UIScene_LoadCreateJoinMenu*>(context)->m_pendingAction =
+                                    ePendingAction_ReloadSaveInfo;
+                            int button = IDS_CONFIRM_OK;
+                            gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, -1, &button, 1, player,
+                                                                     nullptr, nullptr, &status[0], true);
+                        }
+                        return 0;
+                    },
+                    this, message, true);
+            }
+            break;
+        }
+        handled = handleKeyDown(m_playerId, action, repeat);
+        break;
+#endif
     case EControllerActions_MenuOk:
         gConsoleUIController.PlayUISFX(SoundEvents::UI_PRESS);
     case EControllerActions_MenuUp:
@@ -606,32 +638,6 @@ void UIScene_LoadCreateJoinMenu::handlePress(int controlId, int childId)
     switch (controlId)
     {
     case 0:
-#if LCE_PLATFORM_SWITCH
-        if (m_switchImportRow >= 0 && childId == m_switchImportRow)
-        {
-            if (m_activeTab == 0 && !m_hideLoadTab && m_saveInfoReady && !m_ignoreInput
-                && !gConsoleUIController.IsReloadingSkin())
-            {
-                wchar_t message[] = L"Create a backup of the original save on the SD card? "
-                                    L"This may take a while. The original save will not change.";
-                int buttons[] = {IDS_CONFIRM_CANCEL, IDS_CONFIRM_OK};
-                gConsoleUIController.RequestAlertMessage(
-                    IDS_TITLE_SAVETRANSFER, -1, buttons, 2, m_playerId,
-                    [](void*, int player, C4JStorage::EMessageResult result) {
-                        if (result == C4JStorage::EMessageResult_Accept && !gConsoleUIController.IsReloadingSkin())
-                        {
-                            auto status = SwitchBackupMinecraftSwitchEditionSave();
-                            int button = IDS_CONFIRM_OK;
-                            gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, -1, &button, 1, player,
-                                                                     nullptr, nullptr, &status[0], true);
-                        }
-                        return 0;
-                    },
-                    nullptr, message, true);
-            }
-            break;
-        }
-#endif
         HandleLoadListPress(childId);
         break;
     case 1:
@@ -760,9 +766,6 @@ void UIScene_LoadCreateJoinMenu::ClearLoadList()
 {
     cleanUpThumbNails(true);
     m_loadList.clearList();
-#if LCE_PLATFORM_SWITCH
-    m_switchImportRow = -1;
-#endif
 }
 
 unsigned int UIScene_LoadCreateJoinMenu::GetLoadListSize()
@@ -948,10 +951,6 @@ void UIScene_LoadCreateJoinMenu::Initialise()
 
 bool UIScene_LoadCreateJoinMenu::DoesLoadListHaveFocus()
 {
-#if LCE_PLATFORM_SWITCH
-    if (m_switchImportRow >= 0 && m_selectedSaveIndex == m_switchImportRow)
-        return false;
-#endif
     return m_loadList.hasFocus();
 }
 

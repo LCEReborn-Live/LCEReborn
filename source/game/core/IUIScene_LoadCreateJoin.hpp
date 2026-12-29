@@ -47,7 +47,7 @@ public:
     static int HandleTelemetrySavesReturned(void*, SAVE_DETAILS*, bool);
     void GetSaveInfo();
     void _tick();
-    void _updateTooltips();
+    void _updateTooltips(int alternateTooltip = -1);
     void handleTimer(int);
     static int DeleteSaveDialogReturned(void*, int, C4JStorage::EMessageResult);
     static int SaveOptionsDialogReturned(void*, int, C4JStorage::EMessageResult);

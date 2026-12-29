@@ -17,6 +17,7 @@ public:
     static CompoundTag* read(DataInput* input);
     static CompoundTag* readCompressed(InputStream* stream);
     static CompoundTag* readChecked(arrayWithLength<unsigned char> bytes);
+    static CompoundTag* readCheckedPrefix(arrayWithLength<unsigned char> bytes, unsigned int& consumed);
     static void writeUnnamedTag(Tag* tag, DataOutput* output);
     static void write(CompoundTag* tag, DataOutput* output);
     static void writeCompressed(CompoundTag* tag, OutputStream* stream);

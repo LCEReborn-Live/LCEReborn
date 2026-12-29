@@ -496,11 +496,11 @@ void IUIScene_LoadCreateJoin::_tick()
     }
 }
 
-void IUIScene_LoadCreateJoin::_updateTooltips()
+void IUIScene_LoadCreateJoin::_updateTooltips(int alternateTooltip)
 {
     int selectTooltip = IDS_TOOLTIPS_SELECT;
     int listTooltip = -1;
-    int partyTooltip = -1;
+    int partyTooltip = alternateTooltip;
     if (DoesGamesListHaveFocus() && GetJoinListSize() > 0)
     {
         if (GetSelectedSavedServer() >= 0)

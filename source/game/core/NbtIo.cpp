@@ -27,12 +27,14 @@ class NbtValidator
 public:
     explicit NbtValidator(arrayWithLength<unsigned char> bytes) : mBytes(bytes.data), mRemaining(bytes.length) {}
 
-    bool check()
+    bool check(bool requireEnd = true)
     {
         unsigned int type;
         return readNumber(1, type) && type == Tag::TAG_COMPOUND && skipString()
-            && skipPayload(type, 0) && mRemaining == 0;
+            && skipPayload(type, 0) && (!requireEnd || mRemaining == 0);
     }
+
+    size_t remaining() const { return mRemaining; }
 
 private:
     bool skip(size_t length)
@@ -183,6 +185,17 @@ CompoundTag* NbtIo::readCompressed(InputStream* stream)
 CompoundTag* NbtIo::readChecked(arrayWithLength<unsigned char> bytes)
 {
     return NbtValidator(bytes).check() ? decompress(bytes) : nullptr;
+}
+
+CompoundTag* NbtIo::readCheckedPrefix(arrayWithLength<unsigned char> bytes, unsigned int& consumed)
+{
+    NbtValidator validator(bytes);
+    consumed = 0;
+    if (!validator.check(false))
+        return nullptr;
+    consumed = bytes.length - static_cast<unsigned int>(validator.remaining());
+    bytes.length = consumed;
+    return decompress(bytes);
 }
 
 void NbtIo::writeUnnamedTag(Tag* tag, DataOutput* output)

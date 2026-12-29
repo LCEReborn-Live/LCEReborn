@@ -346,6 +346,8 @@ const wchar_t* ExtraString(int id)
         return L"Hold to Sneak";
     case IDS_LCE_SHADER_PACKS:
         return L"Shader Packs";
+    case IDS_LCE_IMPORT_SWITCH_WORLDS:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Импорт миров из оригинала" : L"Import Worlds from Original";
     case IDS_LCE_SHADER_SETTINGS:
         return L"Shader Settings";
     case IDS_LCE_SHADER_PACK_SETTINGS:

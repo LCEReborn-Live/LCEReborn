@@ -6,10 +6,10 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <dirent.h>
+#include <fcntl.h>
 #include <switch.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -172,8 +172,8 @@ int CopySaveTree(const std::string& source, const std::string& destination, unsi
                 error = errno;
             else
             {
-                FILE* output = std::fopen(to.c_str(), "wb");
-                if (output == nullptr)
+                const int output = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+                if (output < 0)
                     error = errno;
                 else
                 {
@@ -181,7 +181,7 @@ int CopySaveTree(const std::string& source, const std::string& destination, unsi
                     std::uint64_t copied = 0;
                     while (const auto bytes = std::fread(buffer, 1, sizeof(buffer), input))
                     {
-                        if (std::fwrite(buffer, 1, bytes, output) != bytes)
+                        if (write(output, buffer, bytes) != static_cast<ssize_t>(bytes))
                         {
                             error = errno ? errno : EIO;
                             break;
@@ -190,9 +190,9 @@ int CopySaveTree(const std::string& source, const std::string& destination, unsi
                     }
                     if (error == 0 && (std::ferror(input) || copied != static_cast<std::uint64_t>(info.st_size)))
                         error = EIO;
-                    if (error == 0 && (std::fflush(output) != 0 || fsync(fileno(output)) != 0))
+                    if (error == 0 && fsync(output) != 0)
                         error = errno;
-                    if (std::fclose(output) != 0 && error == 0)
+                    if (close(output) != 0 && error == 0)
                         error = errno;
                     if (error == 0)
                         ++files;
@@ -211,8 +211,9 @@ int CopySaveTree(const std::string& source, const std::string& destination, unsi
 }
 }
 
-std::wstring SwitchBackupMinecraftSwitchEditionSave()
+std::wstring SwitchImportMinecraftSwitchEditionSave(bool& imported)
 {
+    imported = false;
     constexpr u64 kMinecraftSwitchEditionTitleId = 0x01006BD001E06000ULL;
     const auto error = [](const char* stage, unsigned int code, const wchar_t* message) {
         LOG_WARN(kSaveImportLog, "stage=%s code=0x%08X", stage, code);
@@ -242,9 +243,9 @@ std::wstring SwitchBackupMinecraftSwitchEditionSave()
         return error("backup_root", mkdirError, L"Could not create the backup folder on the SD card.");
     }
 
-    char pending[sizeof(kBackupRoot) + 32];
-    std::snprintf(pending, sizeof(pending), "%s/.pending-XXXXXX", kBackupRoot);
-    if (mkdtemp(pending) == nullptr)
+    const auto id = std::to_string(armGetSystemTick());
+    const auto pending = std::string(kBackupRoot) + "/.pending-" + id;
+    if (mkdir(pending.c_str(), 0777) != 0)
     {
         const int mkdirError = errno;
         fsdevUnmountDevice("mcsource");
@@ -256,20 +257,20 @@ std::wstring SwitchBackupMinecraftSwitchEditionSave()
     fsdevUnmountDevice("mcsource");
     if (copyError != 0)
     {
-        LOG_WARN(kSaveImportLog, "incomplete_backup=%s", pending);
+        LOG_WARN(kSaveImportLog, "incomplete_backup=%s", pending.c_str());
         return error("backup_copy", copyError, L"Backup incomplete. No world was imported.");
     }
     if (files == 0)
         return error("empty_save", 0, L"The save contains no files. No world was imported.");
 
-    const auto backup = std::string(kBackupRoot) + "/NSWE-" + (pending + std::strlen(pending) - 6);
-    if (rename(pending, backup.c_str()) != 0)
+    const auto backup = std::string(kBackupRoot) + "/NSWE-" + id;
+    if (rename(pending.c_str(), backup.c_str()) != 0)
         return error("backup_publish", errno, L"Could not finalize the backup folder. No world was imported.");
 
     LOG_INFO(kSaveImportLog, "stage=backup_complete files=%u path=%s", files, backup.c_str());
     Log::Flush();
-    return L"Backup created:\n" + std::wstring(backup.begin(), backup.end())
-        + L"\nWorld conversion is not available in this build.";
+    return SwitchConvertMinecraftSwitchEditionBackup(backup, imported) + L"\nBackup:\n"
+        + std::wstring(backup.begin(), backup.end());
 }
 
 void SwitchShowStartupError(const std::string& message)

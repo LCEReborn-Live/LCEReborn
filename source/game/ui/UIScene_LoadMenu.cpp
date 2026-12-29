@@ -785,6 +785,11 @@ void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, b
             LOG_INFO(kWorldFlowLog, "event=movie_input_begin action=%d focus=%d child_focus=%d", action,
                      static_cast<int>(m_focus), static_cast<int>(m_childFocus));
         sendInputToMovie(action, repeat, pressed, released);
+        if (pressed && !m_actionPending && m_saveIndex >= 0 && m_focus < 0.0)
+        {
+            LOG_WARN(kWorldFlowLog, "event=load_button_fallback reason=no_ui_focus save_index=%d", m_saveIndex);
+            handlePress(6, 0);
+        }
         if (!m_launchData.mHostMiniGame && !m_launchData.mJoinMiniGame)
         {
             bool checked = m_onlineGameCheckBox.IsChecked();

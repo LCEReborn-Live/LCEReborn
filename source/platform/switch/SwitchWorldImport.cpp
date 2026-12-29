@@ -192,7 +192,12 @@ bool ReadEntities(unsigned char* data, size_t size, int dimension, Entities& ent
             return false;
         pos += consumed;
     }
-    return pos == size;
+    if (pos > size)
+        return false;
+    // NSWE can retain obsolete entity records after the count-delimited table.
+    if (pos < size)
+        LOG_WARN(kLog, "entity_data_stale_tail bytes=%u records=%u", static_cast<unsigned>(size - pos), count);
+    return true;
 }
 
 bool ConvertChunk(Bytes& chunk, const Coordinates& coordinates, Entities& entities)

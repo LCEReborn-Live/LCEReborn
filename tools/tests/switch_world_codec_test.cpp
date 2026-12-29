@@ -36,4 +36,11 @@ int main()
     assert((restored == Bytes{0x42, 0x42, 0x42, 0x42, 0xff}));
     PutLittle(packed.data() + 4, 4);
     assert(!ReadChunk(packed.data(), size + 8, restored));
+
+    Bytes entityData{0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+        10, 0, 0, 9, 0, 8, 'E', 'n', 't', 'i', 't', 'i', 'e', 's', 10, 0, 0, 0, 1, 0, 0,
+        0x74, 0x61, 0x6e, 0x63, 0x65};
+    Entities entities;
+    assert(ReadEntities(entityData.data(), entityData.size(), 0, entities));
+    assert(entities.size() == 1 && entities.begin()->second->size() == 1);
 }

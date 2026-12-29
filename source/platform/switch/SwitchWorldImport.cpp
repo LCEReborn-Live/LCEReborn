@@ -4,6 +4,7 @@
 #include "game/core/StringConversion.hpp"
 #include "game/data/CompoundTag.hpp"
 #include "game/data/ListTag.hpp"
+#include "platform/pc/CProfile.hpp"
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcPaths.hpp"
 
@@ -438,6 +439,22 @@ bool ConvertWorld(const fs::path& source, Bytes& world, const wchar_t*& stage)
                 break;
             name.push_back(static_cast<char16_t>(unit));
         }
+        const bool remapPlayerData = name.compare(0, 2, u"P_") == 0;
+        if (remapPlayerData)
+        {
+            stage = L"player data identity";
+            if (!gProfileInstance || !gProfileInstance->IsValidPlayer(0))
+                return false;
+            const auto uid = gProfileInstance->QuadrantOfflineXUID(0).toString();
+            name = u"players/";
+            for (const auto character : uid)
+            {
+                if (character < 0 || character > 0x7f)
+                    return false;
+                name.push_back(static_cast<char16_t>(character));
+            }
+            name += u".dat";
+        }
         if (name.empty() || !names.insert(name).second)
             return false;
         if (name == u"level.dat")
@@ -457,7 +474,17 @@ bool ConvertWorld(const fs::path& source, Bytes& world, const wchar_t*& stage)
         if (dimension < 0)
         {
             entries.emplace_back();
-            std::copy_n(entry, kEntry, entries.back().data());
+            auto* convertedEntry = entries.back().data();
+            std::copy_n(entry, kEntry, convertedEntry);
+            if (remapPlayerData)
+            {
+                std::fill_n(convertedEntry, 128, 0);
+                for (size_t j = 0; j < name.size(); ++j)
+                {
+                    convertedEntry[j * 2] = static_cast<unsigned char>(name[j]);
+                    convertedEntry[j * 2 + 1] = static_cast<unsigned char>(name[j] >> 8);
+                }
+            }
         }
         else if (!ReadEntities(world.data() + start, size, dimension, entities))
         {

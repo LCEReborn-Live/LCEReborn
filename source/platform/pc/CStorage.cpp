@@ -1048,6 +1048,19 @@ void CStorage::FinishWorldSave()
 {
     JoinThread(m_saveThreads[0]);
 }
+
+std::string CStorage::ReadVideoSettings(const std::string& path)
+{
+    std::vector<unsigned char> contents;
+    if (!ReadWholeFile(path, contents, 4096))
+        return {};
+    return std::string(contents.begin(), contents.end());
+}
+
+bool CStorage::WriteVideoSettings(const std::string& path, const std::string& contents)
+{
+    return WriteTextFile(path, contents) == eWriteResult_Ok;
+}
 #endif
 
 int CStorage::IsOptionsWriteInProgress()

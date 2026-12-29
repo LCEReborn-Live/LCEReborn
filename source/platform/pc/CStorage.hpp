@@ -140,6 +140,8 @@ public:
 #if LCE_PLATFORM_SWITCH
     void FinishSettingsWrites();
     void FinishWorldSave();
+    std::string ReadVideoSettings(const std::string& path);
+    bool WriteVideoSettings(const std::string& path, const std::string& contents);
 #endif
     int IsOptionsWriteInProgress();
     void DeleteOptionsFile(int);

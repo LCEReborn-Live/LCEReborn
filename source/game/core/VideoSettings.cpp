@@ -3,9 +3,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 #include <sstream>
-#include "platform/wiiu/CStorage.hpp"
+#include "platform/CStorage.hpp"
 extern C4JStorage* gStorage;
 #endif
 
@@ -14,9 +14,6 @@ extern C4JStorage* gStorage;
 #include "game/core/Options.hpp"
 #if LCE_PLATFORM_PC
 #include "platform/pc/Log.hpp"
-#endif
-#if LCE_PLATFORM_SWITCH
-#include "platform/switch/SwitchSaveFile.hpp"
 #endif
 
 int VideoSettings::sFov = VideoSettings::FOV_NORMAL;
@@ -239,20 +236,16 @@ void VideoSettings::SetHostVisible(bool visible)
 void VideoSettings::Load(const std::string& path)
 {
     sPath = path;
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     std::istringstream file(static_cast<CStorage*>(gStorage)->ReadVideoSettings(path));
 #else
-#if LCE_PLATFORM_SWITCH
-    FILE* file = std::fopen(SwitchReadableSaveFile(path).c_str(), "r");
-#else
     FILE* file = std::fopen(path.c_str(), "r");
-#endif
     if (file == NULL)
         return;
 #endif
 
     char line[512];
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     while (file.getline(line, sizeof(line)))
 #else
     while (std::fgets(line, sizeof(line), file) != NULL)
@@ -293,7 +286,7 @@ void VideoSettings::Load(const std::string& path)
         else if (std::strcmp(key, "HostVisible") == 0)
             sHostVisible = value != 0;
     }
-#if !LCE_PLATFORM_WIIU
+#if !LCE_PLATFORM_WIIU && !LCE_PLATFORM_SWITCH
     std::fclose(file);
 #endif
 }
@@ -315,23 +308,11 @@ void VideoSettings::Save()
 #if LCE_PLATFORM_WIIU
     static_cast<CStorage*>(gStorage)->QueueVideoSettings(sPath, contents);
 #elif LCE_PLATFORM_SWITCH
-    const auto pending = sPath + ".tmp";
-    if (FILE* file = std::fopen(pending.c_str(), "wb"))
+    if (!static_cast<CStorage*>(gStorage)->WriteVideoSettings(sPath, contents))
     {
-        const auto size = static_cast<size_t>(length);
-        const bool written = std::fwrite(contents, 1, size, file) == size;
-        const bool closed = std::fclose(file) == 0;
-        if (written && closed)
-        {
-            std::error_code error;
-            SwitchPublishSaveFile(pending, sPath, error);
-            if (!error)
-                return;
-        }
-        std::remove(pending.c_str());
+        static const Logger log("VideoSettings");
+        LOG_WARN(log, "Video settings could not be written to %s", sPath.c_str());
     }
-    static const Logger log("VideoSettings");
-    LOG_WARN(log, "Video settings could not be written to %s", sPath.c_str());
 #else
     FILE* file = std::fopen(sPath.c_str(), "w");
     if (file == NULL)

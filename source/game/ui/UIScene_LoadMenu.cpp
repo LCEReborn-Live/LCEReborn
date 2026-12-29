@@ -754,8 +754,9 @@ void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, b
         return;
     }
     if (pressed && (action == EControllerActions_MenuOk || action == EControllerActions_MenuCancel))
-        LOG_INFO(kWorldFlowLog, "event=load_menu_input action=%d repeat=%d player=%d", action, repeat ? 1 : 0,
-                 m_playerId);
+        LOG_INFO(kWorldFlowLog,
+                 "event=load_menu_input action=%d repeat=%d player=%d focus=%d child_focus=%d", action,
+                 repeat ? 1 : 0, m_playerId, static_cast<int>(m_focus), static_cast<int>(m_childFocus));
     gConsoleUIController.AnimateKeyPress(m_playerId, action, repeat, pressed, released);
     if (OpenOnlineSettings(action, pressed))
     {
@@ -780,6 +781,9 @@ void UIScene_LoadMenu::handleInput(int, int action, bool repeat, bool pressed, b
     case EControllerActions_MenuOtherStickDown:
     case EControllerActions_MenuOk:
     {
+        if (pressed)
+            LOG_INFO(kWorldFlowLog, "event=movie_input_begin action=%d focus=%d child_focus=%d", action,
+                     static_cast<int>(m_focus), static_cast<int>(m_childFocus));
         sendInputToMovie(action, repeat, pressed, released);
         if (!m_launchData.mHostMiniGame && !m_launchData.mJoinMiniGame)
         {
@@ -1031,6 +1035,7 @@ void UIScene_LoadMenu::handleGainFocus(bool hadFocus)
 
 void UIScene_LoadMenu::handleFocusChange(int focus, int childFocus)
 {
+    LOG_INFO(kWorldFlowLog, "event=load_menu_focus control=%d child=%d", focus, childFocus);
     m_focus = static_cast<double>(focus);
     m_childFocus = static_cast<double>(childFocus);
     UpdateOnlineFocus(focus);

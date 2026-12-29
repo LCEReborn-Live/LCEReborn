@@ -3354,10 +3354,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
         std::memset(key, 0, sizeof(key));
         char* keyOut = key;
         while (cursor < end && *cursor != '\0' && keyOut < key + sizeof(key) - 1)
-        {
             *keyOut++ = *cursor++;
-            ++keyLength;
-        }
         if (cursor == end || *cursor != '\0')
             break;
         ++cursor;

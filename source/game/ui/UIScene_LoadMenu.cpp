@@ -1,6 +1,7 @@
 #include "game/ui/UIScene_LoadMenu.hpp"
 #include "game/core/StringIds.hpp"
 
+#include <cstring>
 #include <cwchar>
 
 #include "game/client/audio/SoundEvents.hpp"
@@ -85,8 +86,7 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
       m_playButton(),
       m_loadSettings(),
       m_levelIcon(),
-      m_list(),
-      m_thumbnailName()
+      m_list()
 {
     initialiseMovie();
     m_publicGamesAllowed = true;
@@ -127,11 +127,6 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
         _initCustom();
         hostMiniGame = m_launchData.mHostMiniGame;
     }
-    m_thumbnailStateUnknown = false;
-    m_thumbnailFailed = false;
-    m_thumbnailPending = true;
-    m_loadRequested = false;
-    m_thumbnailLoaded = false;
     if (!hostMiniGame && !m_launchData.mJoinMiniGame)
     {
         m_state614 = 0;
@@ -159,31 +154,13 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
         }
         m_onlineGameCheckBox.init(UIString(L10N::GetString(IDS_ONLINE_GAME)), 5, initialOnlineChecked);
 
-        wchar_t thumbnailName[64];
         if (m_levelGenerationOptions == NULL)
         {
             if (sceneData->saveDetails != NULL)
             {
-                std::wstring saveFileName = convUtf8ToWstring(sceneData->saveDetails->m_filename);
+                m_saveFilename = sceneData->saveDetails->m_filename;
                 LOG_INFO(kWorldFlowLog, "event=load_menu_open save_index=%d filename=%s title=%ls", m_saveIndex,
                          sceneData->saveDetails->m_filename, sceneData->saveDetails->m_title);
-                wcsncpy(thumbnailName, saveFileName.c_str(), 32);
-
-                m_thumbnailName = thumbnailName;
-
-                if (sceneData->saveDetails->m_thumbnail == NULL)
-                {
-                    SAVE_DETAILS* saves = gStorage->ReturnSavesInfo();
-                    gStorage->LoadSaveDataThumbnail(&saves->saves[m_saveIndex], LoadSaveDataThumbnailReturned,
-                                                    reinterpret_cast<void*>(GetCallbackUniqueId()));
-                    m_loadRequested = m_thumbnailPending;
-                }
-                else
-                {
-                    m_thumbnailData = sceneData->saveDetails->m_thumbnail;
-                    m_thumbnailSize = sceneData->saveDetails->m_thumbnailSize;
-                    m_thumbnailLoaded = true;
-                }
                 m_gameName.init(UIString(sceneData->saveDetails->m_title));
             }
         }
@@ -219,6 +196,20 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
     }
     m_state614 = 0;
     _init();
+    if (!m_saveFilename.empty())
+    {
+        const SAVE_INFO* save = FindSelectedSave();
+        const bool hasThumbnail = save && save->thumbnail && save->thumbnailSize;
+        LOG_INFO(kWorldFlowLog, "event=thumbnail_available present=%d save_index=%d", hasThumbnail, m_saveIndex);
+        if (hasThumbnail)
+            ApplyThumbnail(*save);
+        else
+        {
+            const CMinecraftApp::PngTagData noThumbnail;
+            gApp.SetCurrentImageTextData(&noThumbnail);
+            CGameNetworkManager::sInstance.SetWorldThumbnail(nullptr, 0);
+        }
+    }
     ::operator delete(sceneData);
     gConsoleUIController.TouchBoxRebuild(this);
     m_updateInProgress = false;
@@ -479,31 +470,6 @@ void UIScene_LoadMenu::_initCustom()
     }
 }
 
-int UIScene_LoadMenu::LoadSaveDataThumbnailReturned(void* context, unsigned char* data, unsigned int size)
-{
-    UIScene_LoadMenu* scene = static_cast<UIScene_LoadMenu*>(
-        gConsoleUIController.GetSceneFromCallbackId(static_cast<unsigned int>(reinterpret_cast<uintptr_t>(context))));
-    if (scene != NULL)
-    {
-        LOG_INFO(kWorldFlowLog, "event=thumbnail_callback data=%d size=%u save_index=%d",
-                 data != NULL ? 1 : 0, size, scene->m_saveIndex);
-        if (data != NULL && size != 0)
-        {
-            scene->registerSubstitutionTexture(scene->m_thumbnailName, data, size, false);
-            scene->m_thumbnailData = data;
-            scene->m_thumbnailSize = size;
-            scene->m_thumbnailLoaded = true;
-            scene->m_thumbnailPending = false;
-        }
-        else
-        {
-            scene->m_thumbnailFailed = true;
-            scene->m_thumbnailPending = false;
-        }
-    }
-    return 0;
-}
-
 unsigned int UIScene_LoadMenu::mapElementsAndNames()
 {
     IUIScene_StartGame::mapElementsAndNames();
@@ -604,29 +570,19 @@ void UIScene_LoadMenu::tick()
             }
         }
     }
-    if (m_loadRequested)
-    {
-        m_loadRequested = false;
-        LOG_INFO(kWorldFlowLog, "event=thumbnail_wait_scene save_index=%d", m_saveIndex);
-        gConsoleUIController.NavigateToScene(m_playerId, EUIScene_Timer, NULL, EUILayer_Scene, EUIGroup_PlayerDefault);
-    }
+}
 
-    if (m_thumbnailFailed)
-    {
-        LOG_WARN(kWorldFlowLog, "event=thumbnail_unavailable action=keep_load_menu save_index=%d", m_saveIndex);
-        m_thumbnailFailed = false;
-        if (gConsoleUIController.IsSceneInStack(m_playerId, EUIScene_Timer))
-            gConsoleUIController.NavigateBack(m_playerId, false, EUIScene_LoadMenu, EUILayer_Count);
-    }
-    if (!m_thumbnailLoaded)
-        return;
+void UIScene_LoadMenu::ApplyThumbnail(const SAVE_INFO& save)
+{
+    const std::wstring textureName = L"LoadMenuPreview-" + std::to_wstring(GetCallbackUniqueId());
+    auto* textureData = new unsigned char[save.thumbnailSize];
+    std::memcpy(textureData, save.thumbnail, save.thumbnailSize);
+    registerSubstitutionTexture(textureName, textureData, save.thumbnailSize, true);
+    m_levelIcon.setTextureName(textureName.c_str(), true);
 
-    m_thumbnailLoaded = false;
-    m_levelIcon.setTextureName(m_thumbnailName.c_str(), true);
-
-    CGameNetworkManager::sInstance.SetWorldThumbnail(m_thumbnailData, m_thumbnailSize);
+    CGameNetworkManager::sInstance.SetWorldThumbnail(save.thumbnail, save.thumbnailSize);
     CMinecraftApp::PngTagData tagData;
-    gApp.GetImageTextData(m_thumbnailData, m_thumbnailSize, &tagData);
+    gApp.GetImageTextData(save.thumbnail, save.thumbnailSize, &tagData);
     tagData.flags |= CMinecraftApp::PngTagData::eFlag_NumLoads;
     ++tagData.numLoads;
     gApp.SetCurrentImageTextData(&tagData);
@@ -735,7 +691,6 @@ void UIScene_LoadMenu::tick()
     m_selectedSlot = getCurrentTextureSelectorIndex(m_launchData.mTexturePackId);
     UpdateTexturePackDescription(m_launchData.mTexturePackId);
     m_texturePackList.selectSlot(m_selectedSlot);
-    gConsoleUIController.NavigateBack(m_playerId, false, static_cast<EUIScene>(getSceneType()), EUILayer_Count);
 }
 
 std::wstring UIScene_LoadMenu::getMoviePath()

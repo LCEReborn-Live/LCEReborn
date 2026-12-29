@@ -24,7 +24,6 @@ public:
     void UpdateIfPublicGamesAllowed();
     void UpdateDescriptionText();
     void _initCustom();
-    static int LoadSaveDataThumbnailReturned(void* context, unsigned char* data, unsigned int size);
     virtual unsigned int mapElementsAndNames();
     virtual void updateTooltips();
     virtual void updateComponents();
@@ -50,6 +49,7 @@ public:
     virtual int getSceneType();
 
 private:
+    void ApplyThumbnail(const SAVE_INFO& save);
     SliderLogic m_seedLogic;
     SliderLogic m_sizeLogic;
     SliderLogic m_gameModeLogic;
@@ -62,11 +62,6 @@ private:
     UIControl_Button m_loadSettings;
     UIControl_BitmapIcon m_levelIcon;
     UIControl_MultiList m_list;
-    bool m_thumbnailPending;
-    bool m_thumbnailLoaded;
-    bool m_loadRequested;
-    bool m_thumbnailStateUnknown;
-    bool m_thumbnailFailed;
     bool m_updateInProgress;
     bool m_publicGamesAllowed;
     double m_focus;
@@ -74,9 +69,6 @@ private:
     bool m_resetNetherPending;
     bool m_updateEndPending;
     bool m_hasGameData;
-    unsigned char* m_thumbnailData;
-    unsigned int m_thumbnailSize;
-    std::wstring m_thumbnailName;
 };
 
 #endif

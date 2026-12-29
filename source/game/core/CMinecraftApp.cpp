@@ -275,8 +275,8 @@ CMinecraftApp::PngTagData::PngTagData() : hostOptions(0), texturePack(0), extraD
     for (int index = 0; index < 5; ++index)
         exploredChunks[index] = 0;
     seed = 0;
-    flags &= ~(eFlag_ExploredChunks | eFlag_ExtraData | eFlag_TexturePack | eFlag_HostOptions | eFlag_BaseSaveName
-               | eFlag_Seed);
+    flags = 0;
+    numLoads = 0;
     memset(baseSaveName, 0, sizeof(baseSaveName));
 }
 CMinecraftApp::_TipData::_TipData() : m_index(0), m_count(0), m_tips(0)
@@ -3353,32 +3353,23 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
         char key[80];
         std::memset(key, 0, sizeof(key));
         char* keyOut = key;
-        const char* keyLimit = cursor + 999;
-        unsigned int keyLength = 0;
-        while (*cursor != '\0' && cursor < keyLimit && keyLength < 0x4fU)
+        while (cursor < end && *cursor != '\0' && keyOut < key + sizeof(key) - 1)
         {
             *keyOut++ = *cursor++;
             ++keyLength;
         }
+        if (cursor == end || *cursor != '\0')
+            break;
         ++cursor;
 
         if (std::strcmp(key, "4J_SEED") == 0)
         {
-            char seedText[22];
-            std::memset(seedText, 0, sizeof(seedText));
-            std::strncpy(seedText, cursor, 0x16);
-            const char* seedEnd = seedText;
-            while (*seedEnd != '\0')
-                ++seedEnd;
-            const unsigned int seedLength = static_cast<unsigned int>(seedEnd - seedText);
-            if (seedLength > 0x16U)
-            {
-                cursor += 0x17;
-            }
-            else
-            {
-                cursor += seedLength + 1;
-            }
+            char seedText[22] = {};
+            size_t seedLength = 0;
+            while (cursor < end && *cursor != '\0' && seedLength < sizeof(seedText) - 1)
+                seedText[seedLength++] = *cursor++;
+            if (cursor < end)
+                ++cursor;
             data->flags |= PngTagData::eFlag_Seed;
             const long long seed = std::strtoll(seedText, NULL, 10);
             data->seed = seed;
@@ -3388,7 +3379,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[12];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 8U)
+            while (cursor < end && *cursor != '\0' && valueLength < 8U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3406,7 +3397,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[12];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 8U)
+            while (cursor < end && *cursor != '\0' && valueLength < 8U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3424,7 +3415,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[12];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 8U)
+            while (cursor < end && *cursor != '\0' && valueLength < 8U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3442,7 +3433,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[41];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 0x28U)
+            while (cursor < end && *cursor != '\0' && valueLength < 0x28U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3457,7 +3448,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[21];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 0x14U)
+            while (cursor < end && *cursor != '\0' && valueLength < 0x14U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3471,7 +3462,7 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
             char valueText[12];
             std::memset(valueText, 0, sizeof(valueText));
             unsigned int valueLength = 0;
-            while (*cursor != '\0' && cursor < end && valueLength < 8U)
+            while (cursor < end && *cursor != '\0' && valueLength < 8U)
             {
                 valueText[valueLength++] = *cursor++;
             }
@@ -3489,17 +3480,22 @@ void CMinecraftApp::ParseImageTextData(const unsigned char* image, unsigned int 
 void CMinecraftApp::GetImageTextData(const unsigned char* image, unsigned int size, PngTagData* data)
 {
     static const unsigned char signature[8] = {0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
-    if (std::memcmp(image, signature, sizeof(signature)) != 0)
+    *data = {};
+    if (!image || size < sizeof(signature) || std::memcmp(image, signature, sizeof(signature)) != 0)
         return;
     unsigned int offset = sizeof(signature);
-    while (offset < size)
+    while (size - offset >= 12)
     {
-        unsigned int chunkSize = *(const unsigned int*)(image + offset);
-        unsigned int chunkType = *(const unsigned int*)(image + offset + 4);
+        unsigned int chunkSize;
+        unsigned int chunkType;
+        std::memcpy(&chunkSize, image + offset, sizeof(chunkSize));
+        std::memcpy(&chunkType, image + offset + 4, sizeof(chunkType));
 #if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
         System::ReverseULONG(&chunkSize);
         System::ReverseULONG(&chunkType);
 #endif
+        if (chunkSize > size - offset - 12)
+            return;
         if (chunkType == PNG_CHUNK_TYPE_TEXT)
             ParseImageTextData(image + offset + 8, chunkSize, data);
         offset += chunkSize + 12;

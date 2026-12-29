@@ -1161,9 +1161,11 @@ int IUIScene_StartGame::DeleteSaveDialogReturned(void* context, int, C4JStorage:
     IUIScene_StartGame* scene = static_cast<IUIScene_StartGame*>(context);
     if (result == C4JStorage::EMessageResult_Decline)
     {
-        SAVE_DETAILS* details = gStorage->ReturnSavesInfo();
-        gStorage->DeleteSaveData(&details->saves[scene->m_saveIndex], DeleteSaveDataReturned, scene);
-        return 0;
+        if (SAVE_INFO* save = scene->FindSelectedSave())
+        {
+            gStorage->DeleteSaveData(save, DeleteSaveDataReturned, scene);
+            return 0;
+        }
     }
     scene->m_actionPending = false;
     return 0;
@@ -1179,12 +1181,19 @@ int IUIScene_StartGame::LoadDataComplete(void* context)
         scene->CheckPermissionsAndContinue(true);
         return 0;
     }
+    scene->m_actionPending = false;
+#if LCE_PLATFORM_SWITCH
+    int button = IDS_CONFIRM_OK;
+    wchar_t message[] = L"Could not read the selected world. See latest.log for details.";
+    gConsoleUIController.RequestAlertMessage(IDS_LOAD, -1, &button, 1, scene->m_playerId, nullptr, nullptr,
+                                             message, true);
+#else
     int parameters[2];
     parameters[0] = IDS_CONFIRM_CANCEL;
-    scene->m_actionPending = false;
     parameters[1] = IDS_CONFIRM_OK;
     gConsoleUIController.RequestAlertMessage(-0x75879076, -0x637D3399, parameters, 2, scene->m_playerId,
                                              DeleteSaveDialogReturned, scene, NULL, true);
+#endif
     return 0;
 }
 
@@ -1205,6 +1214,19 @@ int IUIScene_StartGame::LoadSaveDataReturned(void* context, bool corrupt, bool c
     return 0;
 }
 
+SAVE_INFO* IUIScene_StartGame::FindSelectedSave()
+{
+    SAVE_DETAILS* details = gStorage->ReturnSavesInfo();
+    if (!details || !details->saves || m_saveFilename.empty())
+        return nullptr;
+    for (int index = 0; index < details->count; ++index)
+    {
+        if (m_saveFilename == details->saves[index].filename)
+            return &details->saves[index];
+    }
+    return nullptr;
+}
+
 int IUIScene_StartGame::CheckCreativeReturned(void* context, int, C4JStorage::EMessageResult result)
 {
     IUIScene_StartGame* scene = static_cast<IUIScene_StartGame*>(context);
@@ -1217,8 +1239,22 @@ int IUIScene_StartGame::CheckCreativeReturned(void* context, int, C4JStorage::EM
         }
         else if (scene->m_customGame && !scene->m_launchData.mJoinMiniGame)
         {
-            SAVE_DETAILS* details = gStorage->ReturnSavesInfo();
-            gStorage->LoadSaveData(&details->saves[scene->m_saveIndex], LoadSaveDataReturned, scene);
+            SAVE_INFO* save = scene->FindSelectedSave();
+            if (save)
+            {
+                LOG_INFO(kWorldFlowLog, "event=save_load_requested filename=%s", save->filename);
+                if (gStorage->LoadSaveData(save, LoadSaveDataReturned, scene) == C4JStorage::ESaveGame_Load)
+                    return 0;
+            }
+            const char* reason = save ? "storage_busy" : "save_not_found";
+            LOG_WARN(kWorldFlowLog, "event=save_load_rejected filename=%s reason=%s", scene->m_saveFilename.c_str(),
+                     reason);
+            scene->m_actionPending = false;
+            int button = IDS_CONFIRM_OK;
+            wchar_t missing[] = L"The selected world is no longer available.";
+            wchar_t busy[] = L"Save storage is busy. Try again.";
+            gConsoleUIController.RequestAlertMessage(IDS_LOAD, -1, &button, 1, scene->m_playerId, nullptr, nullptr,
+                                                     save ? busy : missing, true);
         }
         else
         {

@@ -1272,36 +1272,40 @@ C4JStorage::ESaveGameState CStorage::LoadSaveDataThumbnail(SAVE_INFO* info,
 
 unsigned int CStorage::LoadGameThreadProc()
 {
+    static const Logger log("World storage");
+    const auto path = SaveFolder(m_saveUniqueFilename) / SAVE_DATA_FILE;
     std::vector<unsigned char> contents;
     bool loaded;
     {
         std::lock_guard<std::mutex> lock(m_storageMutex);
-        loaded = ReadWholeFile(SaveFolder(m_saveUniqueFilename) / SAVE_DATA_FILE, contents);
+        loaded = ReadWholeFile(path, contents);
     }
-    if (loaded)
+    if (loaded && !contents.empty())
     {
         std::free(m_saveData);
-        m_saveData = static_cast<unsigned char*>(std::malloc(contents.empty() ? 1 : contents.size()));
+        m_saveData = static_cast<unsigned char*>(std::malloc(contents.size()));
         if (m_saveData != NULL)
         {
-            if (!contents.empty())
-                std::memcpy(m_saveData, contents.data(), contents.size());
+            std::memcpy(m_saveData, contents.data(), contents.size());
             m_saveSize = static_cast<unsigned int>(contents.size());
+            LOG_INFO(log, "event=world_read path=%s bytes=%zu", path.string().c_str(), contents.size());
             m_saveState = C4JStorage::ESaveGame_LoadComplete;
             return 0;
         }
         m_saveSize = 0;
     }
+    LOG_ERROR(log, "event=world_read_failed path=%s reason=%s", path.string().c_str(),
+              !loaded ? "read_failed" : contents.empty() ? "empty_file" : "out_of_memory");
     m_saveState = C4JStorage::ESaveGame_LoadFailed;
     return 0;
 }
 
 C4JStorage::ESaveGameState CStorage::LoadSaveData(SAVE_INFO* info, LoadCallback callback, void* context)
 {
-    m_loadCallback = callback;
-    m_loadCallbackContext = context;
     if (m_saveState != C4JStorage::ESaveGame_Idle)
         return C4JStorage::ESaveGame_Idle;
+    m_loadCallback = callback;
+    m_loadCallbackContext = context;
     SetSaveUniqueFilename(info->filename);
     std::memcpy(m_saveTitle, info->title, sizeof(m_saveTitle));
     m_saveState = C4JStorage::ESaveGame_Load;

@@ -71,6 +71,7 @@ public:
     virtual void SetEnablePlayGameButton(bool enable) = 0;
 
 protected:
+    SAVE_INFO* FindSelectedSave();
     UIControl_TexturePackList m_texturePackList;
     UIControl m_mainPanel;
     UIControl_Label m_texturePackName;
@@ -87,6 +88,7 @@ protected:
     LevelGenerationOptions* m_levelGenerationOptions;
     std::vector<TEXTUREPACKSORTSTRUCT> m_texturePacks;
     std::wstring m_worldName;
+    std::string m_saveFilename;
     int m_difficulty;
     int m_state614;
     int m_gameTypeId;

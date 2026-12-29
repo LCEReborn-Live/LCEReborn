@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -82,12 +83,16 @@ bool ReadWorld(const fs::path& path, Bytes& world)
 bool ReadRegion(const fs::path& path, Bytes& region)
 {
     Bytes packed;
-    if (!ReadFile(path, packed, kRegionLimit) || packed.size() < 4)
+    if (!ReadFile(path, packed, kRegionLimit))
+        return false;
+    region.clear();
+    if (packed.empty())
+        return true;
+    if (packed.size() < 4)
         return false;
     const size_t size = Little(packed.data(), 4);
     if (size > kRegionLimit || (size != 0 && size < 2 * kSector))
         return false;
-    region.clear();
     region.reserve(size);
     for (size_t i = 4; i < packed.size();)
     {
@@ -180,8 +185,8 @@ bool ReadEntities(unsigned char* data, size_t size, int dimension, Entities& ent
             {data + pos, static_cast<unsigned int>(size - pos)}, consumed));
         if (!root || !root->contains(L"Entities", Tag::TAG_LIST))
             return false;
-        auto* list = root->getList(L"Entities", Tag::TAG_COMPOUND);
-        if (!list)
+        auto* list = static_cast<ListTag*>(root->get(L"Entities"));
+        if (!list->isEmpty() && list->getType() != Tag::TAG_COMPOUND)
             return false;
         if (list->size() != 0 && !entities.emplace(Coordinates{dimension, x, z}, list->copy()).second)
             return false;
@@ -211,16 +216,47 @@ bool ConvertChunk(Bytes& chunk, const Coordinates& coordinates, Entities& entiti
         constexpr size_t directorySize = 50;
         if (chunk.size() - pos < directorySize)
             return false;
-        const size_t pages = Big(chunk.data() + pos, 2);
-        for (size_t i = 0; i < 16; ++i)
-        {
-            const auto offset = Big(chunk.data() + pos + 2 + 2 * i, 2);
-            const auto length = chunk[pos + 34 + i];
-            if (offset > pages || length > pages - offset)
-                return false;
-        }
+        auto* directory = chunk.data() + pos;
+        const size_t pages = Big(directory, 2);
         if (pages * 256 > chunk.size() - pos - directorySize)
             return false;
+        size_t expected = 0;
+        bool pageOffsets = true, byteOffsets = true;
+        for (size_t i = 0; i < 16; ++i)
+        {
+            const auto* offset = directory + 2 + 2 * i;
+            pageOffsets &= Little(offset, 2) == expected;
+            byteOffsets &= Big(offset, 2) == expected * 256;
+            expected += directory[34 + i];
+        }
+        if (expected != pages || (!pageOffsets && !byteOffsets))
+            return false;
+
+        // Local offsets are little-endian page indices. Legacy listings can use
+        // big-endian byte offsets into the same section data.
+        size_t page = 0;
+        constexpr size_t gridSizes[] = {0, 0, 12, 20, 24, 40, 40, 64, 64, 96, 0, 0, 0, 0, 128, 256};
+        for (size_t i = 0; i < 16; ++i)
+        {
+            const size_t length = directory[34 + i] * 256;
+            auto* offset = directory + 2 + 2 * i;
+            offset[0] = static_cast<unsigned char>(page);
+            offset[1] = static_cast<unsigned char>(page >> 8);
+            const auto* section = directory + directorySize + page * 256;
+            page += directory[34 + i];
+            if (length == 0)
+                continue;
+            for (size_t grid = 0; grid < 64; ++grid)
+            {
+                const auto descriptor = Little(section + grid * 2, 2);
+                const auto type = descriptor >> 12;
+                if (type == 0)
+                    continue;
+                const size_t start = 128 + (descriptor & 0xfff) * 4;
+                if (gridSizes[type] == 0 || start + gridSizes[type] > length)
+                    return false;
+            }
+        }
         pos += directorySize + pages * 256;
     }
     else
@@ -270,10 +306,14 @@ bool ConvertChunk(Bytes& chunk, const Coordinates& coordinates, Entities& entiti
         return true;
     if (it != entities.end())
     {
-        auto* embedded = tags->getList(L"Entities", Tag::TAG_COMPOUND);
-        if (embedded)
+        if (tags->contains(L"Entities", Tag::TAG_LIST))
+        {
+            auto* embedded = static_cast<ListTag*>(tags->get(L"Entities"));
+            if (!embedded->isEmpty() && embedded->getType() != Tag::TAG_COMPOUND)
+                return false;
             for (int i = 0; i < embedded->size(); ++i)
                 it->second->add(embedded->get(i)->copy());
+        }
         tags->put(L"Entities", it->second.release());
         entities.erase(it);
     }
@@ -363,17 +403,19 @@ bool ConvertRegion(const fs::path& path, const Coordinates& coords, Bytes& resul
     return true;
 }
 
-bool ConvertWorld(const fs::path& source, Bytes& world)
+bool ConvertWorld(const fs::path& source, Bytes& world, const wchar_t*& stage)
 {
+    stage = L"world archive";
     if (!ReadWorld(source, world))
         return false;
+    stage = L"world index or metadata";
     const size_t index = Little(world.data(), 4);
     const size_t count = Little(world.data() + 4, 4);
     const auto version = Little(world.data() + 10, 2);
     if (version < 2 || version > 13 || index < 12 || index > world.size() || count > (world.size() - index) / kEntry)
         return false;
 
-    Bytes footer;
+    std::vector<std::array<unsigned char, kEntry>> entries;
     Entities entities;
     std::set<std::u16string> names;
     bool hasLevel = false;
@@ -408,13 +450,20 @@ bool ConvertWorld(const fs::path& source, Bytes& world)
         else if (name == u"DIM1/entities.dat")
             dimension = 2;
         if (dimension < 0)
-            footer.insert(footer.end(), entry, entry + kEntry);
+        {
+            entries.emplace_back();
+            std::copy_n(entry, kEntry, entries.back().data());
+        }
         else if (!ReadEntities(world.data() + start, size, dimension, entities))
+        {
+            stage = L"entity data";
             return false;
+        }
     }
     if (!hasLevel)
         return false;
 
+    stage = L"external region files";
     auto folder = source;
     folder.replace_extension(".sub");
     std::error_code ec;
@@ -427,7 +476,7 @@ bool ConvertWorld(const fs::path& source, Bytes& world)
         if (ec)
             return false;
         const auto name = files->path().filename().string();
-        if (name.compare(0, 9, "GAMEDATA_") != 0)
+        if (name.compare(0, 12, "GAMEDATA_000") != 0)
             continue;
         Coordinates coords;
         if (!files->is_regular_file(ec) || ec || !RegionName(name, coords))
@@ -440,7 +489,30 @@ bool ConvertWorld(const fs::path& source, Bytes& world)
     if (ec || regions.empty())
         return false;
 
-    world.resize(index);
+    stage = L"world index or metadata";
+    // LCEReborn calculates its next write position from the sum of file sizes.
+    // Close gaps left by external entity files before appending merged regions.
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
+        return Little(a.data() + 132, 4) < Little(b.data() + 132, 4);
+    });
+    size_t next = 12, previousEnd = 12;
+    Bytes footer;
+    for (auto& entry : entries)
+    {
+        const size_t size = Little(entry.data() + 128, 4), start = Little(entry.data() + 132, 4);
+        if (size != 0)
+        {
+            if (start < previousEnd)
+                return false;
+            std::memmove(world.data() + next, world.data() + start, size);
+            previousEnd = start + size;
+        }
+        PutLittle(entry.data() + 132, static_cast<uint32_t>(next));
+        next += size;
+        footer.insert(footer.end(), entry.begin(), entry.end());
+    }
+    world.resize(next);
+    stage = L"chunk data or unsupported chunk format";
     bool hasChunks = false;
     for (const auto& [parent, siblings] : regions)
     {
@@ -464,7 +536,12 @@ bool ConvertWorld(const fs::path& source, Bytes& world)
         world.insert(world.end(), region.begin(), region.end());
         footer.insert(footer.end(), entry.begin(), entry.end());
     }
-    if (!hasChunks || !entities.empty())
+    if (!entities.empty())
+    {
+        stage = L"entities without a matching chunk";
+        return false;
+    }
+    if (!hasChunks)
         return false;
     PutLittle(world.data(), static_cast<uint32_t>(world.size()));
     PutLittle(world.data() + 4, static_cast<uint32_t>(footer.size() / kEntry));
@@ -512,9 +589,19 @@ std::wstring SwitchConvertMinecraftSwitchEditionBackup(const std::string& backup
     std::error_code ec;
     fs::create_directories(games, ec);
     if (ec)
-        return L"Could not open the LCEReborn world folder.";
+    {
+        LOG_WARN(kLog, "stage=world_folder error=%d", ec.value());
+        Log::Flush();
+        return L"Could not open the LCEReborn world folder. Error: " + std::to_wstring(ec.value());
+    }
 
     unsigned int found = 0, successful = 0;
+    std::wstring firstError;
+    const auto report = [&](const wchar_t* stage, const fs::path& source, int code) {
+        LOG_WARN(kLog, "stage=%ls file=%s error=%d", stage, source.string().c_str(), code);
+        if (firstError.empty())
+            firstError = std::wstring(stage) + L". Error: " + std::to_wstring(code);
+    };
     fs::recursive_directory_iterator files(backup, ec);
     for (const fs::recursive_directory_iterator end; !ec && files != end; files.increment(ec))
     {
@@ -525,9 +612,10 @@ std::wstring SwitchConvertMinecraftSwitchEditionBackup(const std::string& backup
             continue;
         ++found;
         Bytes world;
-        if (!ConvertWorld(source, world))
+        const wchar_t* stage = nullptr;
+        if (!ConvertWorld(source, world, stage))
         {
-            LOG_WARN(kLog, "stage=unsupported_world file=%s", source.string().c_str());
+            report(stage, source, static_cast<int>(std::errc::invalid_argument));
             continue;
         }
         const auto id = fs::path(backup).filename().string() + "-" + std::to_string(found);
@@ -546,7 +634,7 @@ std::wstring SwitchConvertMinecraftSwitchEditionBackup(const std::string& backup
         }
         if (!reserved || writeError)
         {
-            LOG_WARN(kLog, "stage=publish_world file=%s error=%d", source.string().c_str(), writeError.value());
+            report(L"publish world", source, writeError ? writeError.value() : static_cast<int>(std::errc::file_exists));
             if (reserved)
                 fs::remove_all(pending, writeError);
             continue;
@@ -557,10 +645,12 @@ std::wstring SwitchConvertMinecraftSwitchEditionBackup(const std::string& backup
     LOG_INFO(kLog, "stage=conversion_complete found=%u imported=%u scan_error=%d", found, successful, ec.value());
     Log::Flush();
     if (ec)
-        return L"Could not finish reading the backup. Worlds imported: " + std::to_wstring(successful);
+        return L"Could not finish reading the backup. Error: " + std::to_wstring(ec.value())
+            + L". Worlds imported: " + std::to_wstring(successful);
     if (found == 0)
         return L"No Switch Edition world files were found.";
-    if (successful == 0)
-        return L"No worlds imported. Unsupported data or write error. See latest.log.";
-    return L"Worlds imported: " + std::to_wstring(successful) + L" of " + std::to_wstring(found);
+    auto status = L"Worlds imported: " + std::to_wstring(successful) + L" of " + std::to_wstring(found);
+    if (!firstError.empty())
+        status += L"\nFailed: " + firstError;
+    return status;
 }

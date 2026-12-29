@@ -485,6 +485,8 @@ int UIScene_LoadMenu::LoadSaveDataThumbnailReturned(void* context, unsigned char
         gConsoleUIController.GetSceneFromCallbackId(static_cast<unsigned int>(reinterpret_cast<uintptr_t>(context))));
     if (scene != NULL)
     {
+        LOG_INFO(kWorldFlowLog, "event=thumbnail_callback data=%d size=%u save_index=%d",
+                 data != NULL ? 1 : 0, size, scene->m_saveIndex);
         if (data != NULL && size != 0)
         {
             scene->registerSubstitutionTexture(scene->m_thumbnailName, data, size, false);
@@ -605,13 +607,14 @@ void UIScene_LoadMenu::tick()
     if (m_loadRequested)
     {
         m_loadRequested = false;
+        LOG_INFO(kWorldFlowLog, "event=thumbnail_wait_scene save_index=%d", m_saveIndex);
         gConsoleUIController.NavigateToScene(m_playerId, EUIScene_Timer, NULL, EUILayer_Scene, EUIGroup_PlayerDefault);
     }
 
     if (m_thumbnailFailed)
     {
-        gConsoleUIController.NavigateBack(m_playerId, false, EUIScene_LoadCreateJoinMenu, EUILayer_Count);
-        return;
+        LOG_WARN(kWorldFlowLog, "event=thumbnail_unavailable action=keep_load_menu save_index=%d", m_saveIndex);
+        m_thumbnailFailed = false;
     }
     if (!m_thumbnailLoaded)
         return;

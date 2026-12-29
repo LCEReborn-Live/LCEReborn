@@ -590,6 +590,19 @@ PlayerUID CProfile::QuadrantOfflineXUID(int quadrant)
     return uid;
 }
 
+#if LCE_PLATFORM_SWITCH
+PlayerUID CProfile::LocalOptionsXUID(int quadrant)
+{
+    PlayerUID uid(0);
+    if (IsSignedIn(quadrant))
+    {
+        uid.uuid = mProfiles[quadrant].uuid;
+        uid.flags = PlayerUID::FlagUuid;
+    }
+    return uid;
+}
+#endif
+
 PlayerUID CProfile::QuadrantOnlineXUID(int quadrant)
 {
 #if LCE_PLATFORM_SWITCH

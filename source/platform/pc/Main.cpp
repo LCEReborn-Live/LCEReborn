@@ -281,6 +281,9 @@ int main(int argc, char** argv)
 #endif
         PIXEndNamedEvent();
         PIXBeginNamedEvent(timingColour, "Storage manager tick");
+#if LCE_PLATFORM_SWITCH
+        GameSettings::CheckGameSettingsChanged(false, 255);
+#endif
         gStorage->Tick();
         PIXEndNamedEvent();
         PIXBeginNamedEvent(timingColour, "Render manager tick");

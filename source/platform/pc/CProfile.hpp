@@ -156,6 +156,9 @@ public:
 
     void SetSignInChange(bool);
     PlayerUID QuadrantOfflineXUID(int);
+#if LCE_PLATFORM_SWITCH
+    PlayerUID LocalOptionsXUID(int quadrant);
+#endif
     PlayerUID QuadrantOnlineXUID(int);
     bool GetChatAndContentRestrictions(int, bool*, bool*, int*);
     void CheckForSignInChange();

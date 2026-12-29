@@ -18,6 +18,12 @@
 #include "platform/C4JProfile.hpp"
 #include "platform/pc/FileApi.hpp"
 #include "platform/pc/PcPaths.hpp"
+#if LCE_PLATFORM_SWITCH
+#include "platform/pc/CProfile.hpp"
+#include "platform/pc/Log.hpp"
+#include "platform/switch/SwitchSaveFile.hpp"
+#include "platform/wiiu/WiiULiveSignIn.hpp"
+#endif
 
 extern C_4JProfile* gProfile;
 
@@ -25,7 +31,11 @@ namespace fs = std::filesystem;
 
 static CStorage* s_storage;
 static const unsigned int MAX_SAVES_LISTED = 100;
+#if LCE_PLATFORM_SWITCH
+static const unsigned int PROFILE_WRITE_INTERVAL = 250;
+#else
 static const unsigned int PROFILE_WRITE_INTERVAL = 300000;
+#endif
 static const unsigned int DLC_MOUNT_PENDING = 0x3e5;
 static const char* const SAVE_DATA_FILE = "world.bin";
 static const char* const SAVE_TITLE_FILE = "title.txt";
@@ -250,14 +260,22 @@ static fs::path TMSPath(const wchar_t* name)
 static unsigned long long FileSizeOrZero(const fs::path& path)
 {
     std::error_code error;
+#if LCE_PLATFORM_SWITCH
+    unsigned long long size = fs::file_size(SwitchReadableSaveFile(path), error);
+#else
     unsigned long long size = fs::file_size(path, error);
+#endif
     return error ? 0 : size;
 }
 
 static bool ReadWholeFile(const fs::path& path, std::vector<unsigned char>& contents,
                           size_t maxSize = static_cast<size_t>(-1))
 {
+#if LCE_PLATFORM_SWITCH
+    std::ifstream stream(SwitchReadableSaveFile(path), std::ios::binary);
+#else
     std::ifstream stream(path, std::ios::binary);
+#endif
     if (!stream)
         return false;
     stream.seekg(0, std::ios::end);
@@ -291,17 +309,24 @@ static EWriteResult WriteWholeFile(const fs::path& path, const void* data, size_
             return eWriteResult_Failed;
         if (size > 0)
             stream.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
-        stream.flush();
+        stream.close();
         if (!stream)
         {
-            stream.close();
             fs::remove(temporary, error);
             return eWriteResult_Failed;
         }
     }
+#if LCE_PLATFORM_SWITCH
+    SwitchPublishSaveFile(temporary, path, error);
+#else
     fs::rename(temporary, path, error);
+#endif
     if (error)
     {
+#if LCE_PLATFORM_SWITCH
+        static const Logger log("Switch storage");
+        LOG_WARN(log, "publish_failed path=%s error=%d", path.string().c_str(), error.value());
+#endif
         fs::remove(temporary, error);
         return eWriteResult_Failed;
     }
@@ -752,7 +777,7 @@ void CStorage::DeleteOptionsData(int profile)
 
 void CStorage::ForceQueuedProfileWrites(int profile)
 {
-    if (profile == 255)
+    if (profile == -1 || profile == 255)
     {
         for (int index = 0; index < 4; ++index)
             ClearProfileWriteTimer(index);
@@ -794,7 +819,12 @@ unsigned char* CStorage::GetOptionsIconData()
 
 std::string CStorage::GetOptionsFilename(int profile)
 {
+#if LCE_PLATFORM_SWITCH
+    const auto id = static_cast<CProfile*>(gProfile)->LocalOptionsXUID(profile).toString();
+    return "options_" + EscapeFileName(WideToUtf8(id.c_str(), id.size()));
+#else
     return std::string("options_") + PlayerFolderName(profile);
+#endif
 }
 
 unsigned int CStorage::SaveOptionsThreadProc(int profile)
@@ -811,6 +841,10 @@ unsigned int CStorage::SaveOptionsThreadProc(int profile)
         m_profileWriteState[profile].state = 3;
     else
     {
+#if LCE_PLATFORM_SWITCH
+        static const Logger log("Switch storage");
+        LOG_WARN(log, "options_write_failed path=%s result=%d", path.string().c_str(), static_cast<int>(result));
+#endif
         if (result == eWriteResult_NoSpace)
             m_profileResult = 4;
         m_profileWriteState[profile].state = 4;
@@ -829,13 +863,28 @@ unsigned int CStorage::LoadOptionsThreadProc(int profile)
     }
     fs::path path = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
     std::error_code error;
-    if (!fs::exists(path, error))
+    auto source = path;
+#if LCE_PLATFORM_SWITCH
+    const auto liveUuid = profile == 0 ? WiiULiveSignIn::SavedPlayerUuid() : std::string();
+    if (liveUuid.size() == 32)
+    {
+        const auto legacy = path.parent_path() / ("options_" + liveUuid + ".dat");
+        std::error_code legacyError, localError;
+        const auto legacyTime = fs::last_write_time(SwitchReadableSaveFile(legacy), legacyError);
+        const auto localTime = fs::last_write_time(SwitchReadableSaveFile(path), localError);
+        if (!legacyError && (localError == std::errc::no_such_file_or_directory || (!localError && legacyTime > localTime)))
+            source = legacy;
+    }
+    if (!fs::exists(SwitchReadableSaveFile(source), error))
+#else
+    if (!fs::exists(source, error))
+#endif
     {
         m_profileReadState[profile].state = 8;
         return 0;
     }
     std::vector<unsigned char> contents;
-    if (!ReadWholeFile(path, contents) || contents.size() < 2)
+    if (!ReadWholeFile(source, contents) || contents.size() < 2)
     {
         m_profileUpdateRequired[profile] = true;
         m_profileReadState[profile].state = 8;
@@ -868,6 +917,10 @@ unsigned int CStorage::LoadOptionsThreadProc(int profile)
     m_profileReadBuffers[profile] = buffer;
     if (storedVersion != m_profileVersion)
         m_oldProfileVersionCallback(m_oldProfileVersionContext, buffer, storedVersion, profile);
+#if LCE_PLATFORM_SWITCH
+    if (source != path)
+        WriteWholeFile(path, contents.data(), contents.size());
+#endif
     m_profileReadState[profile].state = 7;
     return 0;
 }
@@ -895,7 +948,11 @@ void CStorage::CheckForProfileUpdatesRequired()
                 std::memcpy(buffer + 2, m_gameProfileData + m_gameProfileStride * profile, m_gameProfileStride);
             m_profileWriteState[profile].state = 2;
             m_profileWriteState[profile].timer = CurrentTickCount() + PROFILE_WRITE_INTERVAL;
+#if LCE_PLATFORM_SWITCH
+            SaveOptionsThreadProc(profile);
+#else
             StartThread(m_profileSaveThreads[profile], &CStorage::SaveOptionsThreadProc, profile);
+#endif
         }
     }
     for (int profile = 0; profile < 4; ++profile)
@@ -903,7 +960,11 @@ void CStorage::CheckForProfileUpdatesRequired()
         if (m_profileReadState[profile].state == 5)
         {
             m_profileReadState[profile].state = 6;
+#if LCE_PLATFORM_SWITCH
+            LoadOptionsThreadProc(profile);
+#else
             StartThread(m_profileLoadThreads[profile], &CStorage::LoadOptionsThreadProc, profile);
+#endif
         }
     }
 }
@@ -973,6 +1034,22 @@ void CStorage::TickOptions()
     ProcessOptionsUpdate();
 }
 
+#if LCE_PLATFORM_SWITCH
+void CStorage::FinishSettingsWrites()
+{
+    if (m_gameProfileData != nullptr)
+    {
+        ForceQueuedProfileWrites(-1);
+        TickOptions();
+    }
+}
+
+void CStorage::FinishWorldSave()
+{
+    JoinThread(m_saveThreads[0]);
+}
+#endif
+
 int CStorage::IsOptionsWriteInProgress()
 {
     for (int profile = 0; profile < 4; ++profile)
@@ -989,8 +1066,13 @@ void CStorage::DeleteOptionsFile(int profile)
         if (gProfile->IsSignedIn(profile) && !gProfile->IsGuest(profile))
         {
             std::error_code error;
-            deleted = fs::remove(SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat"), error)
-                      && !error;
+            const auto path = SaveRoot() / "options" / fs::u8path(GetOptionsFilename(profile) + ".dat");
+#if LCE_PLATFORM_SWITCH
+            deleted = fs::remove(path.string() + ".bak", error);
+#endif
+            if (!error)
+                deleted = fs::remove(path, error) || deleted;
+            deleted = deleted && !error;
         }
     }
     if (deleted && m_optionsDataCallback != NULL)

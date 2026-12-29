@@ -137,6 +137,10 @@ public:
     void CheckForProfileUpdatesRequired();
     void ProcessOptionsUpdate();
     void TickOptions();
+#if LCE_PLATFORM_SWITCH
+    void FinishSettingsWrites();
+    void FinishWorldSave();
+#endif
     int IsOptionsWriteInProgress();
     void DeleteOptionsFile(int);
     static int saveInfoSortfn(const void*, const void*);

@@ -23,7 +23,7 @@ const std::string& Username();
 std::wstring ErrorDetail();
 bool IsSignedIn();
 std::string PlayerUuid();
-#if LCE_PLATFORM_WIIU
+#if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
 // Options migration uses the account's saved UUID on the main thread, including offline boots.
 std::string SavedPlayerUuid();
 #endif

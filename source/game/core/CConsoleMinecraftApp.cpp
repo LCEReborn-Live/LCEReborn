@@ -31,6 +31,9 @@ extern "C" void ProcUIShutdown();
 #include "platform/pc/Log.hpp"
 #include "platform/pc/PcApplication.hpp"
 #include "platform/pc/PcPlatform.hpp"
+#if LCE_PLATFORM_SWITCH
+#include "game/core/GameSettings.hpp"
+#endif
 
 static const Logger sLog("App");
 #endif
@@ -99,6 +102,11 @@ void ShutdownAndExit()
     ShutdownManager::MainThreadHandleShutdown();
     ProcUIShutdown();
 #elif LCE_PLATFORM_PC
+#if LCE_PLATFORM_SWITCH
+    GameSettings::CheckGameSettingsChanged(true, 255);
+    static_cast<CStorage*>(gStorage)->FinishSettingsWrites();
+    static_cast<CStorage*>(gStorage)->FinishWorldSave();
+#endif
     ShutdownManager::MainThreadHandleShutdown();
     Log::Stop();
 #endif

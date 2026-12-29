@@ -1185,7 +1185,7 @@ void GameSettings::CheckGameSettingsChanged(bool changed, int profile)
         }
         return;
     }
-    if (gGameSettings[profile]->mChanged)
+    if (gGameSettings[profile] != nullptr && gGameSettings[profile]->mChanged)
     {
         gStorage->WriteToProfile(profile, true, changed);
         gGameSettings[profile]->mChanged = 0;

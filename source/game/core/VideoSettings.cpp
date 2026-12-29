@@ -15,6 +15,9 @@ extern C4JStorage* gStorage;
 #if LCE_PLATFORM_PC
 #include "platform/pc/Log.hpp"
 #endif
+#if LCE_PLATFORM_SWITCH
+#include "platform/switch/SwitchSaveFile.hpp"
+#endif
 
 int VideoSettings::sFov = VideoSettings::FOV_NORMAL;
 std::atomic<int> VideoSettings::sRenderDistance{VideoSettings::RENDER_DISTANCE_DEFAULT};
@@ -239,7 +242,11 @@ void VideoSettings::Load(const std::string& path)
 #if LCE_PLATFORM_WIIU
     std::istringstream file(static_cast<CStorage*>(gStorage)->ReadVideoSettings(path));
 #else
+#if LCE_PLATFORM_SWITCH
+    FILE* file = std::fopen(SwitchReadableSaveFile(path).c_str(), "r");
+#else
     FILE* file = std::fopen(path.c_str(), "r");
+#endif
     if (file == NULL)
         return;
 #endif
@@ -307,6 +314,24 @@ void VideoSettings::Save()
         return;
 #if LCE_PLATFORM_WIIU
     static_cast<CStorage*>(gStorage)->QueueVideoSettings(sPath, contents);
+#elif LCE_PLATFORM_SWITCH
+    const auto pending = sPath + ".tmp";
+    if (FILE* file = std::fopen(pending.c_str(), "wb"))
+    {
+        const auto size = static_cast<size_t>(length);
+        const bool written = std::fwrite(contents, 1, size, file) == size;
+        const bool closed = std::fclose(file) == 0;
+        if (written && closed)
+        {
+            std::error_code error;
+            SwitchPublishSaveFile(pending, sPath, error);
+            if (!error)
+                return;
+        }
+        std::remove(pending.c_str());
+    }
+    static const Logger log("VideoSettings");
+    LOG_WARN(log, "Video settings could not be written to %s", sPath.c_str());
 #else
     FILE* file = std::fopen(sPath.c_str(), "w");
     if (file == NULL)

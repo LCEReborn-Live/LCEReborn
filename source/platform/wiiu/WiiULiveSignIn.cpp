@@ -8,6 +8,7 @@
 #if LCE_PLATFORM_SWITCH
 #include "platform/pc/PcPaths.hpp"
 #include "platform/switch/SwitchLiveWorker.hpp"
+#include "platform/switch/SwitchSaveFile.hpp"
 #include <cstdio>
 #else
 #include "platform/wiiu/CProfile.hpp"
@@ -118,7 +119,7 @@ void ReadSavedSession()
     // One fixed-size record with a hex token and a zero-padded optional UUID.
     alignas(64) uint8_t buffer[kTokenLength + kUuidLength + 1];
 #if LCE_PLATFORM_SWITCH
-    FILE* file = std::fopen(SessionPath().c_str(), "rb");
+    FILE* file = std::fopen(SwitchReadableSaveFile(SessionPath()).c_str(), "rb");
     if (file == NULL)
         return;
     const int count = static_cast<int>(std::fread(buffer, 1, sizeof(buffer), file));
@@ -162,8 +163,13 @@ bool WriteSavedSession()
         return false;
     const bool written = std::fwrite(buffer, 1, sizeof(buffer), file) == sizeof(buffer);
     const bool closed = std::fclose(file) == 0;
-    if (written && closed && std::rename(partial.c_str(), path.c_str()) == 0)
-        return true;
+    if (written && closed)
+    {
+        std::error_code error;
+        SwitchPublishSaveFile(partial, path, error);
+        if (!error)
+            return true;
+    }
     std::remove(partial.c_str());
     return false;
 #else
@@ -196,7 +202,9 @@ void ClearSession()
     if (!saveClientReady)
         return;
 #if LCE_PLATFORM_SWITCH
-    std::remove(SessionPath().c_str());
+    const auto path = SessionPath();
+    std::remove((path + ".bak").c_str());
+    std::remove(path.c_str());
 #else
     gProfileInstance->EnterInitSaveDirCS();
     if (SAVERemove(&saveClient, &saveCommand, saveSlot, kSessionFile, FS_ERROR_FLAG_ALL) == FS_STATUS_OK)
@@ -800,9 +808,7 @@ std::string PlayerUuid()
     return uuid;
 }
 
-#if LCE_PLATFORM_WIIU
 std::string SavedPlayerUuid() { return savedUuid; }
-#endif
 
 bool RequestApi(const char* path, const char* body,
                 const std::function<void(long, const std::string&)>& complete)

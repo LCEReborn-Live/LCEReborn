@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <dirent.h>
 #include <switch.h>
@@ -125,17 +127,100 @@ void SwitchLogStartupStage(const char* stage)
     Log::Flush();
 }
 
-std::wstring SwitchProbeMinecraftSwitchEditionSave()
+namespace
 {
-    static const Logger log("Switch save import");
+const Logger kSaveImportLog("Switch save import");
+constexpr char kBackupRoot[] = "sdmc:/switch/LCEReborn/backups";
+
+int CopySaveTree(const std::string& source, const std::string& destination, unsigned int& files)
+{
+    DIR* directory = opendir(source.c_str());
+    if (directory == nullptr)
+        return errno;
+
+    int error = 0;
+    while (error == 0)
+    {
+        errno = 0;
+        const dirent* entry = readdir(directory);
+        if (entry == nullptr)
+        {
+            error = errno;
+            break;
+        }
+        if (std::strcmp(entry->d_name, ".") == 0 || std::strcmp(entry->d_name, "..") == 0)
+            continue;
+
+        const auto from = source + (source.back() == '/' ? "" : "/") + entry->d_name;
+        const auto to = destination + "/" + entry->d_name;
+        struct stat info{};
+        if (stat(from.c_str(), &info) != 0)
+            error = errno;
+        else if (S_ISDIR(info.st_mode))
+        {
+            if (mkdir(to.c_str(), 0777) != 0)
+                error = errno;
+            else
+                error = CopySaveTree(from, to, files);
+        }
+        else if (!S_ISREG(info.st_mode))
+            error = EINVAL;
+        else
+        {
+            FILE* input = std::fopen(from.c_str(), "rb");
+            if (input == nullptr)
+                error = errno;
+            else
+            {
+                FILE* output = std::fopen(to.c_str(), "wb");
+                if (output == nullptr)
+                    error = errno;
+                else
+                {
+                    char buffer[8192];
+                    std::uint64_t copied = 0;
+                    while (const auto bytes = std::fread(buffer, 1, sizeof(buffer), input))
+                    {
+                        if (std::fwrite(buffer, 1, bytes, output) != bytes)
+                        {
+                            error = errno ? errno : EIO;
+                            break;
+                        }
+                        copied += bytes;
+                    }
+                    if (error == 0 && (std::ferror(input) || copied != static_cast<std::uint64_t>(info.st_size)))
+                        error = EIO;
+                    if (error == 0 && (std::fflush(output) != 0 || fsync(fileno(output)) != 0))
+                        error = errno;
+                    if (std::fclose(output) != 0 && error == 0)
+                        error = errno;
+                    if (error == 0)
+                        ++files;
+                }
+                std::fclose(input);
+            }
+        }
+        if (error != 0)
+            LOG_WARN(kSaveImportLog, "copy_failed path=%s errno=%d", from.c_str(), error);
+        else
+            LOG_INFO(kSaveImportLog, "backup_entry=%s", from.c_str());
+    }
+    if (closedir(directory) != 0 && error == 0)
+        error = errno;
+    return error;
+}
+}
+
+std::wstring SwitchBackupMinecraftSwitchEditionSave()
+{
     constexpr u64 kMinecraftSwitchEditionTitleId = 0x01006BD001E06000ULL;
     const auto error = [](const char* stage, unsigned int code, const wchar_t* message) {
-        LOG_WARN(log, "stage=%s code=0x%08X", stage, code);
+        LOG_WARN(kSaveImportLog, "stage=%s code=0x%08X", stage, code);
+        Log::Flush();
         wchar_t text[256];
         std::swprintf(text, 256, L"%ls\nError: 0x%08X", message, code);
         return std::wstring(text);
     };
-    LOG_INFO(log, "Checking Minecraft: Nintendo Switch Edition save access");
     Result result = accountInitialize(AccountServiceType_Application);
     if (R_FAILED(result))
         return error("account_init", result, L"Could not open the Switch account service.");
@@ -150,39 +235,41 @@ std::wstring SwitchProbeMinecraftSwitchEditionSave()
     if (R_FAILED(result))
         return error("mount_read_only", result, L"Could not open the Minecraft: Nintendo Switch Edition save.");
 
-    DIR* directory = opendir("mcsource:/");
-    if (directory == nullptr)
+    if (mkdir(kBackupRoot, 0777) != 0 && errno != EEXIST)
     {
-        const int openError = errno;
+        const int mkdirError = errno;
         fsdevUnmountDevice("mcsource");
-        return error("open_root_errno", openError, L"Save opened, but its folder could not be listed.");
+        return error("backup_root", mkdirError, L"Could not create the backup folder on the SD card.");
     }
 
-    unsigned int entries = 0;
-    int readError;
-    for (;;)
+    char pending[sizeof(kBackupRoot) + 32];
+    std::snprintf(pending, sizeof(pending), "%s/.pending-XXXXXX", kBackupRoot);
+    if (mkdtemp(pending) == nullptr)
     {
-        errno = 0;
-        const dirent* entry = readdir(directory);
-        if (entry == nullptr)
-        {
-            readError = errno;
-            break;
-        }
-        if (entry->d_name[0] == '.')
-            continue;
-        ++entries;
-        LOG_INFO(log, "save_entry=%s", entry->d_name);
+        const int mkdirError = errno;
+        fsdevUnmountDevice("mcsource");
+        return error("backup_directory", mkdirError, L"Could not start a backup on the SD card.");
     }
-    closedir(directory);
-    fsdevUnmountDevice("mcsource");
-    if (readError != 0)
-        return error("read_root_errno", readError, L"Could not finish reading the save folder.");
 
-    LOG_INFO(log, "stage=complete root_entries=%u", entries);
-    if (entries == 0)
-        return L"Save opened, but no files were found.";
-    return L"Save files are readable. This QA build checks access only; no world was imported.";
+    unsigned int files = 0;
+    const int copyError = CopySaveTree("mcsource:/", pending, files);
+    fsdevUnmountDevice("mcsource");
+    if (copyError != 0)
+    {
+        LOG_WARN(kSaveImportLog, "incomplete_backup=%s", pending);
+        return error("backup_copy", copyError, L"Backup incomplete. No world was imported.");
+    }
+    if (files == 0)
+        return error("empty_save", 0, L"The save contains no files. No world was imported.");
+
+    const auto backup = std::string(kBackupRoot) + "/NSWE-" + (pending + std::strlen(pending) - 6);
+    if (rename(pending, backup.c_str()) != 0)
+        return error("backup_publish", errno, L"Could not finalize the backup folder. No world was imported.");
+
+    LOG_INFO(kSaveImportLog, "stage=backup_complete files=%u path=%s", files, backup.c_str());
+    Log::Flush();
+    return L"Backup created:\n" + std::wstring(backup.begin(), backup.end())
+        + L"\nWorld conversion is not available in this build.";
 }
 
 void SwitchShowStartupError(const std::string& message)

@@ -612,10 +612,22 @@ void UIScene_LoadCreateJoinMenu::handlePress(int controlId, int childId)
             if (m_activeTab == 0 && !m_hideLoadTab && m_saveInfoReady && !m_ignoreInput
                 && !gConsoleUIController.IsReloadingSkin())
             {
-                auto message = SwitchProbeMinecraftSwitchEditionSave();
-                int button = IDS_CONFIRM_OK;
-                gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, IDS_SAVE_TRANSFER_FAILED,
-                                                         &button, 1, m_playerId, nullptr, nullptr, &message[0], true);
+                wchar_t message[] = L"Create a backup of the original save on the SD card? "
+                                    L"This may take a while. The original save will not change.";
+                int buttons[] = {IDS_CONFIRM_CANCEL, IDS_CONFIRM_OK};
+                gConsoleUIController.RequestAlertMessage(
+                    IDS_TITLE_SAVETRANSFER, -1, buttons, 2, m_playerId,
+                    [](void*, int player, C4JStorage::EMessageResult result) {
+                        if (result == C4JStorage::EMessageResult_Accept && !gConsoleUIController.IsReloadingSkin())
+                        {
+                            auto status = SwitchBackupMinecraftSwitchEditionSave();
+                            int button = IDS_CONFIRM_OK;
+                            gConsoleUIController.RequestAlertMessage(IDS_TITLE_SAVETRANSFER, -1, &button, 1, player,
+                                                                     nullptr, nullptr, &status[0], true);
+                        }
+                        return 0;
+                    },
+                    nullptr, message, true);
             }
             break;
         }

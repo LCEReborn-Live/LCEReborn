@@ -566,7 +566,8 @@ void UIScene_LoadCreateJoinMenu::handleInput(int playerId, int action, bool repe
                 gConsoleUIController.RequestAlertMessage(
                     IDS_TITLE_SAVETRANSFER, -1, buttons, 2, m_playerId,
                     [](void* context, int player, C4JStorage::EMessageResult result) {
-                        if (result == C4JStorage::EMessageResult_Accept && !gConsoleUIController.IsReloadingSkin())
+                        // The message box reports button position: Cancel is first, OK is second.
+                        if (result == C4JStorage::EMessageResult_Decline && !gConsoleUIController.IsReloadingSkin())
                         {
                             bool imported = false;
                             auto status = SwitchImportMinecraftSwitchEditionSave(imported);

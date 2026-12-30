@@ -48,7 +48,8 @@ LayerTheme* TextureThemeRuleDefinition::Generate() const
         DLCPack* pack = options->mPack;
         DLCFile* file = pack->getFile(DLCManager::eDLCType_Texture, texture->mFilename, true, true);
         unsigned int length;
-        BufferedImage* image = new BufferedImage(file->getData(length), length);
+        unsigned char* data = file->getData(length);
+        BufferedImage* image = new BufferedImage(data, length);
         theme->addAsset(static_cast<unsigned int>(texture->mMinimumWidth), image);
     }
     for (std::vector<BlockStackGetter*>::const_iterator it = mBlockStackGetters.begin(); it != mBlockStackGetters.end();

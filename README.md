@@ -149,12 +149,6 @@ Game assets are restored and verified separately for source builds; full player 
       <img src="docs/assets/contributors/kkerneldev-light.png" width="220" height="200" alt="@kkerneldev — Project owner" />
     </picture>
   </a>
-  <a href="https://github.com/Snotchy-archbtw">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/Snotchy-archbtw-dark.png" />
-      <img src="docs/assets/contributors/Snotchy-archbtw-light.png" width="220" height="200" alt="@Snotchy-archbtw — Contributor" />
-    </picture>
-  </a>
   <a href="https://github.com/Hedwig7s">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/contributors/hedwig-dark.png" />

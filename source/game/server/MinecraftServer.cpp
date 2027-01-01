@@ -78,6 +78,9 @@
 #include "platform/CProfile.hpp"
 #include "platform/CStorage.hpp"
 #include "platform/PlatformTiming.hpp"
+#if LCE_PLATFORM_SWITCH
+#include "platform/pc/Log.hpp"
+#endif
 #include "vendor/DiskSaveBuffer.hpp"
 #include "vendor/_NetworkGameInitData.hpp"
 
@@ -492,13 +495,24 @@ bool MinecraftServer::loadLevel(LevelStorageSource* storageSource, const std::ws
     postProcessThread->SetProcessor(2);
     postProcessThread->Run();
 
-    const int radius = 196;
-    const int span = radius * 2 + 1;
+#if LCE_PLATFORM_SWITCH
+    static const Logger loadLog("Switch world load");
+    const auto spawnStart = System::processTimeInMilliSecs();
+    const bool miniGame = Minecraft::InMiniGame(eMiniGameId_Any, true);
+#endif
     for (unsigned int i = 0; i < mLevels.length; ++i)
     {
         if (i != 0 && !mSettings->getBoolean(eServerSetting_AllowNether, true))
             continue;
 
+#if LCE_PLATFORM_SWITCH
+        // Warm 10 chunks around the spawn dimension and 4 around secondary spawns.
+        // The server loads the remaining chunks on demand; keep minigame preloads intact.
+        const int radius = miniGame ? 196 : (i == 0 ? 164 : 68);
+#else
+        constexpr int radius = 196;
+#endif
+        const int span = radius * 2 + 1;
         ServerLevel* level = mLevels.data[i];
         long long lastStorageTick = System::processTimeInMilliSecs();
         BlockPos spawnPos = level->getSharedSpawnPos();
@@ -533,6 +547,10 @@ bool MinecraftServer::loadLevel(LevelStorageSource* storageSource, const std::ws
 
     postProcessTerminating = true;
     postProcessTerminate(progressRenderer);
+#if LCE_PLATFORM_SWITCH
+    const auto saveStart = System::processTimeInMilliSecs();
+    LOG_INFO(loadLog, "Spawn chunks and post-processing: %lld ms", saveStart - spawnStart);
+#endif
 
     if (mLevels.data[0]->mDimension->getType() == DimensionType::OVERWORLD)
     {
@@ -573,6 +591,9 @@ bool MinecraftServer::loadLevel(LevelStorageSource* storageSource, const std::ws
 
     if (s_haltRequested || !CGameNetworkManager::sInstance.IsInSession())
         return false;
+#if LCE_PLATFORM_SWITCH
+    LOG_INFO(loadLog, "World finalization and initial save: %lld ms", System::processTimeInMilliSecs() - saveStart);
+#endif
     endProgress();
     return true;
 }

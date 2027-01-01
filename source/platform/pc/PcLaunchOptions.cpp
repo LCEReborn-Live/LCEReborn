@@ -107,6 +107,18 @@ bool PcParseLaunchOptions(int argc, char** argv, int& exitCode, PcProgram progra
             return false;
         }
 
+        // Emerald passes a debug bridge token; this client does not use EDB.
+        if (program == PcProgram::Game && name == "-edbtoken")
+        {
+            if (index + 1 == arguments.size() || arguments[index + 1].empty() || arguments[index + 1][0] == '-')
+            {
+                std::fputs("Missing value for -edbtoken\n", stderr);
+                return false;
+            }
+            ++index;
+            continue;
+        }
+
         if (program == PcProgram::Server && name != "--content-dir" && name != "--save-dir" && name != "--packs-dir"
             && name != "--log-dir" && name != "--village-templates-dir")
         {

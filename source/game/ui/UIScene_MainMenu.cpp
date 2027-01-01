@@ -35,6 +35,7 @@
 #include "game/ui/UIPacksPage.hpp"
 #include "game/ui/UIScene_LiveFriends.hpp"
 #include "game/ui/FJ_Base.hpp"
+#include "game/ui/FJ_Button.hpp"
 #include "game/ui/FJ_Factory.hpp"
 #include "game/ui/FJ_FuiNode.hpp"
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
@@ -211,6 +212,14 @@ void UIScene_MainMenu::handleReload()
 {
 #if LCE_PLATFORM_WIIU || LCE_PLATFORM_SWITCH
     m_buttons[7].setLabel(UIString(L"LCE Live"), false, false);
+#if LCE_PLATFORM_SWITCH
+    // Allow device sign-in from the main menu, including when reusing legacy Upsell artwork.
+    if (auto* renderNode = m_buttons[7].getFuiRenderNode())
+    {
+        if (auto* button = renderNode->getFuiNode()->asFJ_Button())
+            button->EnableButton(true);
+    }
+#endif
     layoutLiveMenuButtons();
 #else
 #if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH

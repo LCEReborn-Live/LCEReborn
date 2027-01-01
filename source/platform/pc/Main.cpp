@@ -164,6 +164,9 @@ int main(int argc, char** argv)
         uiWidth = 640;
         uiHeight = 480;
     }
+#if LCE_PLATFORM_SWITCH
+    SwitchLogStartupStage("Loading user interface assets");
+#endif
     gConsoleUIController.init(uiWidth, uiHeight);
     gApp.InitTime();
     static unsigned int s_profileDefaults[5];
@@ -211,6 +214,9 @@ int main(int argc, char** argv)
     ElementStorage::staticCtor();
     ElementStorage::CreateNewThreadStorage(ElementStorage::eHESThreadId_Main);
 
+#if LCE_PLATFORM_SWITCH
+    SwitchLogStartupStage("Initialising Minecraft");
+#endif
     Minecraft::main();
     Minecraft* minecraft = Minecraft::GetInstance();
     gApp.InitGameSettings();
@@ -224,6 +230,7 @@ int main(int argc, char** argv)
     CGameNetworkManager::sInstance.Initialise();
     CGameNetworkManager::sInstance.SetLocalGame(true);
 #if LCE_PLATFORM_SWITCH
+    SwitchLogStartupStage("Starting LCE Live session restore");
     WiiULiveSignIn::Init();
     WiiULiveSignIn::RestoreSavedSession();
 #else

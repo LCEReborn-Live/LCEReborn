@@ -1,0 +1,68 @@
+name: Publish full Nintendo Switch build
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Successful Nintendo Switch build run ID
+        required: true
+        type: string
+      release_tag:
+        description: Existing release tag
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" > source-run.json
+          python - <<'PY'
+          import json
+          run = json.load(open('source-run.json', encoding='utf-8'))
+          assert run['status'] == 'completed' and run['conclusion'] == 'success', 'Switch build did not succeed'
+          assert run['path'] == '.github/workflows/switch-build.yml', 'Unexpected source workflow'
+          assert run['head_branch'] == 'qa/switch-pc-parity-20261228', 'Unexpected Switch source branch'
+          PY
+
+      - name: Download full NRO only
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Full.nro
+          path: switch-full
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+
+      - name: Verify and name full NRO
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python - <<'PY'
+          from pathlib import Path
+          source = Path('switch-full/LCEReborn-Full.nro')
+          assert source.is_file() and source.stat().st_size > 1_000_000_000, 'Full NRO is missing or incomplete'
+          with source.open('rb') as stream:
+              stream.seek(16)
+              assert stream.read(4) == b'NRO0', 'Downloaded file is not an NRO'
+          PY
+          cp switch-full/LCEReborn-Full.nro "LCEReborn-Live-Switch-${RELEASE_TAG}.nro"
+
+      - name: Publish full NRO to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" "LCEReborn-Live-Switch-${RELEASE_TAG}.nro#Nintendo Switch full NRO with game assets" --clobber

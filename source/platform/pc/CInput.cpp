@@ -44,6 +44,20 @@ const int kKeyboardTextLimit = 256;
 const float kTouchSpaceWidth = 1280.0f;
 const float kTouchSpaceHeight = 720.0f;
 
+#if LCE_PLATFORM_SWITCH
+// Native SDL reports positions (south, east, west, north), even for a generic pad.
+constexpr struct
+{
+    unsigned int button;
+    EPcPadElement prompt;
+} kSwitchFaceButtons[] = {{EPcButton_Face1, EPcPadElement_FaceB},
+                          {EPcButton_Face2, EPcPadElement_FaceA},
+                          {EPcButton_Face4, EPcPadElement_FaceY},
+                          {EPcButton_Face3, EPcPadElement_FaceX}};
+static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_EAST == 1
+              && SDL_GAMEPAD_BUTTON_WEST == 2 && SDL_GAMEPAD_BUTTON_NORTH == 3);
+#endif
+
 int ClampStick(int value)
 {
     if (value > kStickMaximum)
@@ -422,8 +436,10 @@ void CInput::ResolveFaceButtons(Joypad& joypad)
 {
     int faceCount = 0;
     const int* faceButtons = PcInputGamepadFaceButtons(faceCount);
+#if !LCE_PLATFORM_SWITCH
     int labelCount = 0;
     const PcGamepadLabelBinding* labels = PcInputGamepadLabelBindings(labelCount);
+#endif
     for (int face = 0; face < 4; ++face)
     {
         joypad.padFaceButtons[face] = 0;
@@ -432,6 +448,9 @@ void CInput::ResolveFaceButtons(Joypad& joypad)
             continue;
         }
         SDL_GamepadButton button = static_cast<SDL_GamepadButton>(faceButtons[face]);
+#if LCE_PLATFORM_SWITCH
+        joypad.padFaceButtons[face] = kSwitchFaceButtons[button].button;
+#else
         if (button == SDL_GAMEPAD_BUTTON_NORTH)
         {
             joypad.padFaceButtons[face] = EPcButton_Face4;
@@ -455,6 +474,7 @@ void CInput::ResolveFaceButtons(Joypad& joypad)
                 break;
             }
         }
+#endif
     }
 }
 
@@ -1884,11 +1904,13 @@ void CInput::SetMenuDrawsPointer(bool drawsPointer)
 int CInput::PromptJoypad(int pad)
 {
     int mappedPad = pad;
-    if (RemapIpad(mappedPad))
-    {
-        return mappedPad;
-    }
-    return lastInputJoypad;
+    const int joypad = RemapIpad(mappedPad) ? mappedPad : lastInputJoypad;
+#if LCE_PLATFORM_SWITCH
+    // Show Nintendo prompts before the first controller input.
+    if (joypad == kKeyboardJoypad)
+        return -1;
+#endif
+    return joypad;
 }
 
 bool CInput::UseKeyboardPrompts(int pad)
@@ -1898,6 +1920,10 @@ bool CInput::UseKeyboardPrompts(int pad)
 
 int CInput::PadFamily(int joypad)
 {
+#if LCE_PLATFORM_SWITCH
+    (void)joypad;
+    return EPcPadFamily_Nintendo;
+#else
     SDL_Gamepad* gamepad = joypad > 0 && joypad < JOYPAD_COUNT ? joypads[joypad].gamepad : 0;
     switch (gamepad != 0 ? SDL_GetGamepadType(gamepad) : SDL_GAMEPAD_TYPE_UNKNOWN)
     {
@@ -1919,6 +1945,7 @@ int CInput::PadFamily(int joypad)
     default:
         return EPcPadFamily_Generic;
     }
+#endif
 }
 
 int CInput::PadElement(int joypad, unsigned int button)
@@ -1953,6 +1980,15 @@ int CInput::PadElement(int joypad, unsigned int button)
         }
     }
 
+#if LCE_PLATFORM_SWITCH
+    (void)joypad;
+    for (const auto& face : kSwitchFaceButtons)
+    {
+        if ((button & face.button) != 0)
+            return face.prompt;
+    }
+    return -1;
+#else
     int family = PadFamily(joypad);
     SDL_Gamepad* gamepad = joypad > 0 && joypad < JOYPAD_COUNT ? joypads[joypad].gamepad : 0;
     SDL_GamepadButtonLabel label = SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
@@ -2006,6 +2042,7 @@ int CInput::PadElement(int joypad, unsigned int button)
     default:
         return -1;
     }
+#endif
 }
 
 bool CInput::IsJoyCon(int pad)

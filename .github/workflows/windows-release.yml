@@ -336,11 +336,20 @@ jobs:
             build/partial-linux/*
           if-no-files-found: error
 
+  switch:
+    if: >-
+      (github.event_name != 'workflow_dispatch' || inputs.publish_release) &&
+      (startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v'))
+    uses: ./.github/workflows/switch-build.yml
+    with:
+      release_tag: ${{ inputs.release_tag || github.ref_name }}
+      attach_to_release: false
+
   release:
     if: >-
       (github.event_name != 'workflow_dispatch' || inputs.publish_release) &&
       (startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v'))
-    needs: [windows, linux, setup]
+    needs: [windows, linux, setup, switch]
     runs-on: ubuntu-24.04
     concurrency:
       group: update-manifest-publication
@@ -374,7 +383,7 @@ jobs:
           merge-multiple: true
           path: build/release-assets/linux
 
-      - name: Read console artifact sources
+      - name: Read legacy Wii U artifact source
         id: consoles
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -384,8 +393,7 @@ jobs:
           sources="docs/releases/$RELEASE_TAG-artifacts.json"
           if [[ -f "$sources" ]]; then
             wiiu=$(jq -er '.wiiu_run | tostring | select(test("^[0-9]+$"))' "$sources")
-            switch=$(jq -er '.switch_run | tostring | select(test("^[0-9]+$"))' "$sources")
-            printf 'wiiu=%s\nswitch=%s\n' "$wiiu" "$switch" >> "$GITHUB_OUTPUT"
+            printf 'wiiu=%s\n' "$wiiu" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Download the complete Wii U WUHB
@@ -397,17 +405,21 @@ jobs:
           run-id: ${{ steps.consoles.outputs.wiiu }}
           github-token: ${{ github.token }}
 
-      - name: Download the complete Switch NRO
-        if: steps.consoles.outputs.switch != ''
+      - name: Download Switch NROs from this release build
         uses: actions/download-artifact@v7
         with:
-          name: LCEReborn-Full.nro
-          path: build/console-artifacts/switch
-          run-id: ${{ steps.consoles.outputs.switch }}
-          github-token: ${{ github.token }}
+          pattern: LCEReborn*.nro
+          merge-multiple: true
+          path: build/release-assets/switch
 
-      - name: Stage console release assets
-        if: steps.consoles.outputs.switch != ''
+      - name: Verify Switch release files
+        shell: bash
+        run: |
+          test -s build/release-assets/switch/LCEReborn.nro
+          test -s build/release-assets/switch/LCEReborn-Full.nro
+
+      - name: Stage Wii U release assets
+        if: steps.consoles.outputs.wiiu != ''
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         shell: bash
@@ -422,7 +434,6 @@ jobs:
           }
           stage 'wiiu/LCEReborn-complete.wuhb' "LCEReborn-WiiU-Full-Beta-$RELEASE_TAG.wuhb"
           stage 'wiiu/BearSSL-LICENSE.txt' 'BearSSL-LICENSE.txt'
-          stage 'switch/LCEReborn-Full.nro' 'LCEReborn-Full.nro'
 
       - name: Publish GitHub Release
         env:

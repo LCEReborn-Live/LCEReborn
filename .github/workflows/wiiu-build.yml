@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to receive the experimental Wii U builds (optional)
+        description: Existing release tag to receive the Wii U full bundle (optional)
         type: string
   workflow_call:
     inputs:
@@ -142,60 +142,49 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download the Wii U build
-        uses: actions/download-artifact@v7
-        with:
-          name: wiiu-rpx
-          path: wiiu-rpx
-
       - name: Download the complete Wii U homebrew bundle
         uses: actions/download-artifact@v7
         with:
           name: wiiu-wuhb-complete
           path: wiiu-wuhb
 
-      - name: Attach the experimental build to the existing release
+      - name: Attach the full Wii U bundle to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9][a-zA-Z0-9._-]*$ ]]; then
-            echo '::error::Expected an existing version tag such as v1.2.6.'
+            echo '::error::Expected a version tag such as v1.4.5.'
             exit 1
           fi
           gh release view "$RELEASE_TAG" --json body > release.json
-          asset="LCEReborn-Live-WiiU-Experimental-$RELEASE_TAG.rpx"
-          bundle="LCEReborn-WiiU-Full-Beta-$RELEASE_TAG.wuhb"
-          cp wiiu-rpx/Minecraft.Client.rpx "$asset"
+          bundle="LCEReborn-WiiU-Full-$RELEASE_TAG.wuhb"
           cp wiiu-wuhb/LCEReborn-complete.wuhb "$bundle"
-          test -s "$asset"
           test -s "$bundle"
-          gh release upload "$RELEASE_TAG" "$asset#Experimental Wii U RPX" \
-            "$bundle#Complete Wii U WUHB with game assets" wiiu-wuhb/BearSSL-LICENSE.txt wiiu-wuhb/libmocha-LICENSE.txt --clobber
+          gh release upload "$RELEASE_TAG" "$bundle#Full Wii U WUHB with game assets" \
+            wiiu-wuhb/BearSSL-LICENSE.txt wiiu-wuhb/libmocha-LICENSE.txt --clobber
           python3 - <<'PY'
           import json
           import os
           from pathlib import Path
           import re
 
-          start = '<!-- wiiu-experimental:start -->'
-          end = '<!-- wiiu-experimental:end -->'
+          start = '<!-- wiiu-console:start -->'
+          end = '<!-- wiiu-console:end -->'
           old = json.loads(Path('release.json').read_text(encoding='utf-8'))['body'] or ''
           old = re.sub(re.escape(start) + r'.*?' + re.escape(end), '', old, flags=re.S).rstrip()
           repo = os.environ['GH_REPO']
           revision = os.environ['GITHUB_SHA']
           tag = os.environ['RELEASE_TAG']
           notes = f'''{start}
-          ## Wii U console build (Beta)
+          ## Wii U
 
-          Download `LCEReborn-WiiU-Full-Beta-{tag}.wuhb` from Assets. It includes the prepared game assets, Village & Pillage resources and structure templates. No separate content download or import is needed.
+          Download `LCEReborn-WiiU-Full-{tag}.wuhb` from Assets. It includes the prepared game assets, Village & Pillage resources and structure templates. No separate content download or import is needed.
 
           1. Copy the WUHB to `wiiu/apps/` on the Wii U SD card and launch it with Aroma.
           2. For Cemu, use `python tools/launch_cemu.py "<path to Cemu>" --bundle "<downloaded WUHB>"` from this build's source.
           3. In the game, select **LCE Live**. Enter the code at [lcereborn.xyz/authorize](https://lcereborn.xyz/authorize) on a phone or PC, then confirm the sign-in.
-
-          The RPX is also provided for development and requires external prepared content. This is a beta console build; a successful build does not establish testing on physical Wii U hardware.
 
           See the [Wii U setup guide](https://github.com/{repo}/blob/{revision}/docs/building.md) for details.
           {end}'''

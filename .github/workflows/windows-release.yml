@@ -416,17 +416,6 @@ jobs:
           run-id: ${{ steps.consoles.outputs.wiiu }}
           github-token: ${{ github.token }}
 
-      - name: Download Switch NROs from this release build
-        uses: actions/download-artifact@v7
-        with:
-          name: LCEReborn.nro
-          path: build/release-assets/switch
-
-      - name: Verify Switch release files
-        shell: bash
-        run: |
-          test -s build/release-assets/switch/LCEReborn.nro
-
       - name: Stage Wii U release assets
         if: steps.consoles.outputs.wiiu != ''
         env:
@@ -485,10 +474,47 @@ jobs:
         run: python tools/publish_manifests.py build/release-assets --tag "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
 
   release-banner:
-    needs: release
+    needs: [release, switch-release]
     uses: ./.github/workflows/release-banner.yml
     with:
       release_tag: ${{ inputs.release_tag || github.ref_name }}
+
+  switch-release:
+    if: >-
+      (github.event_name != 'workflow_dispatch' || inputs.publish_release) &&
+      (startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v'))
+    needs: [release, switch]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download standalone Switch NRO
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn.nro
+          path: build/switch-release
+
+      - name: Download full Switch NRO
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Full.nro
+          path: build/switch-release
+
+      - name: Attach Switch builds to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build/switch-release/LCEReborn.nro
+          test -s build/switch-release/LCEReborn-Full.nro
+          gh release upload "$RELEASE_TAG" \
+            'build/switch-release/LCEReborn.nro#Nintendo Switch NRO (requires prepared game content)' \
+            'build/switch-release/LCEReborn-Full.nro#Nintendo Switch full NRO with game assets' \
+            --repo "$RELEASE_REPOSITORY" --clobber
 
   wiiu-release-candidate:
     if: contains(inputs.release_tag || github.ref_name, '-rc.')

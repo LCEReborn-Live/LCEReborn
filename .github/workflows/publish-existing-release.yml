@@ -45,6 +45,30 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download Windows installer
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Setup-x86_64-pc-windows-msvc
+          path: build/release-assets/setup/windows
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Linux x64 installer
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Setup-x86_64-unknown-linux-gnu
+          path: build/release-assets/setup/linux-x64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Linux ARM64 installer
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Setup-aarch64-unknown-linux-gnu
+          path: build/release-assets/setup/linux-arm64
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' assets < <(find build/release-assets -type f ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
+          mapfile -d '' assets < <(find build/release-assets -type f ! -name '*.lcepatch' ! -name 'LCE-*-Install.json' ! -name 'LCE-*-Updates.json' ! -name 'LCE-*-AppImage.json' -print0)
           if (( ${#assets[@]} == 0 )); then echo "No release assets were downloaded" >&2; exit 1; fi
           notes="docs/releases/$RELEASE_TAG.md"
           title="LCEReborn Live $RELEASE_TAG"

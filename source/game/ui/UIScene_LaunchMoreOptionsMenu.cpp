@@ -272,10 +272,6 @@ void UIScene_LaunchMoreOptionsMenu::_init()
         {
             m_focusedItemId = 0;
             m_gameOptionsList.AddNewLabel(std::wstring(L10N::GetString(IDS_GAME_OPTIONS)), 0x34);
-            m_gameOptionsList.AddNewSlider(
-                std::wstring(m_initData->mPlayerSettings.mMaxPlayers == 16 ? L"Max players: 16" : L"Max players: 8"),
-                0x50, 0, 1, m_initData->mPlayerSettings.mMaxPlayers == 16 ? 1 : 0, false, 7, 3);
-
             if (MiniGameDef::GetCustomGameModeById(m_initData->mMiniGameId, true)->HasGameVariants())
             {
                 int variant = m_initData->mMatchmakingFilters[1];
@@ -299,6 +295,9 @@ void UIScene_LaunchMoreOptionsMenu::_init()
                                         m_initData->mMiniGameId, true);
                 m_lootSet.AddTo(m_gameOptionsList, m_initData->mMatchmakingFilters[0]);
             }
+            m_gameOptionsList.AddNewSlider(
+                std::wstring(m_initData->mPlayerSettings.mMaxPlayers == 16 ? L"Max players: 16" : L"Max players: 8"),
+                0x50, 0, 1, m_initData->mPlayerSettings.mMaxPlayers == 16 ? 1 : 0, false, 7, 3);
             if (MiniGameDef::GetCustomGameModeById(m_initData->mMiniGameId, true)->HasCentralSpawnOption())
                 m_gameOptionsList.AddNewCheckbox(
                     std::wstring(L10N::GetString(IDS_MG_OPTION_CENTRE_SPAWN)), 0x1a,

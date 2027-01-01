@@ -7,6 +7,7 @@
 #include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/ExtraStrings.hpp"
 #include "game/core/ShieldStrings.hpp"
+#include "game/core/StringIds.hpp"
 #include "game/data/StringTable.hpp"
 
 static StringTable* g_stringTable = NULL;
@@ -79,6 +80,16 @@ const wchar_t* ExtraString(int id)
 
     switch (id)
     {
+    case IDS_MG01_MAP_SIZE_DESC:
+        return XGetLanguage() == XC_LANGUAGE_RUSSIAN
+            ? L"Выберите маленькую или большую карту либо доверьте выбор системе.\n\n"
+              L"Карты Large+ похожи на большие, но содержат дополнительные сундуки!\n\n"
+              L"Примечание: если на маленькой или большой карте больше 8 игроков, "
+              L"центральное появление автоматически отключается."
+            : L"Choose between Small and Large maps or let the system decide automatically.\n\n"
+              L"Large+ maps are like Large maps but come with an extra helping of chests!\n\n"
+              L"Note: Playing on a Small or Large map with more than 8 players will automatically "
+              L"disable the Central Spawn option.";
     case IDS_LCE_SHOW_CRAFTABLE_RECIPES:
         return XGetLanguage() == XC_LANGUAGE_RUSSIAN ? L"Только доступные" : L"Only Craftable";
     case IDS_LCE_SHOW_ALL_RECIPES:

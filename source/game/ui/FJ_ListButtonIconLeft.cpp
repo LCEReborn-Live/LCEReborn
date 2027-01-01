@@ -23,16 +23,6 @@ void FJ_ListButtonIconLeft::Init(const std::wstring& name, int id)
     SetLabelAlignment(4);
     m_textOnly = true;
     FJ_Button::Init(name, id);
-    // Align single-icon labels to the icon rather than the template's reserved slot area.
-    FJ_FuiNode* icon = getChildByName("IconPlaceholder");
-    FJ_FuiNode* container = getChildByName("FJ_TextContainer");
-    fuiRenderNodeEditText* field = GetTextField();
-    if (icon != NULL && container != NULL && field != NULL
-        && getChildByName("IconPlaceholder1") == NULL && container->getScaleX() > 0.0f)
-    {
-        const float gap = icon->getWidth() * 0.5f;
-        field->setX((icon->getX() + icon->getWidth() + gap - container->getX()) / container->getScaleX());
-    }
 }
 
 void FJ_ListButtonIconLeft::UseHtmlText()

@@ -107,7 +107,7 @@ UIScene_LoadMenu::UIScene_LoadMenu(int sceneType, void* data, UILayer* layer)
     m_launchData.mHostMiniGame = gameModeLobby && miniGameId != eMiniGameId_Any && miniGameId > eMiniGameId_Lobby;
 
     m_texturePackList.init(std::wstring(L10N::GetString(IDS_DLC_MENU_TEXTUREPACKS)), 4);
-    m_launchData.mMatchmaking = false;
+    m_launchData.mMatchmaking = m_launchData.mHostMiniGame || m_launchData.mJoinMiniGame;
     if (m_launchData.mJoinMiniGame)
         m_launchData.mOnlineGame = true;
     SetUpVariants();

@@ -18,11 +18,12 @@ void FJ_List_ListButtonIconLeft::addNewItem(const std::wstring& label, int id, c
                                             const std::wstring& textureName1)
 {
     const char* objectName;
+    const bool useLayerIcon = m_useLayerIcon && !textureName1.empty();
     if (m_checkboxTick)
-        objectName = m_useLayerIcon ? "fourj.Buttons.FJ_ListButtonIconX2Left_Small"
+        objectName = useLayerIcon ? "fourj.Buttons.FJ_ListButtonIconX2Left_Small"
                                     : "fourj.Buttons.FJ_ListButtonIconLeft_Small";
     else
-        objectName = m_useLayerIcon ? "fourj.Buttons.FJ_ListButtonIconX2Left_Normal"
+        objectName = useLayerIcon ? "fourj.Buttons.FJ_ListButtonIconX2Left_Normal"
                                     : "fourj.Buttons.FJ_ListButtonIconLeft_Normal";
 
     FJ_ListButtonIconLeft* item = static_cast<FJ_ListButtonIconLeft*>(

@@ -33,8 +33,7 @@ jobs:
           import json
           run = json.load(open('source-run.json', encoding='utf-8'))
           assert run['status'] == 'completed' and run['conclusion'] == 'success', 'Switch build did not succeed'
-          assert run['path'] == '.github/workflows/switch-build.yml', 'Unexpected source workflow'
-          assert run['head_branch'] == 'qa/switch-pc-parity-20261228', 'Unexpected Switch source branch'
+          assert run['path'] == '.github/workflows/windows-release.yml', 'Unexpected source workflow'
           PY
 
       - name: Download full NRO only

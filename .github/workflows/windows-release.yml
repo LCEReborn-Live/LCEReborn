@@ -369,12 +369,23 @@ jobs:
           name: LCEReborn-Live-Windows
           path: build/release-assets/windows
 
-      - name: Download Tauri installers
+      - name: Download Windows installer
         uses: actions/download-artifact@v7
         with:
-          pattern: LCEReborn-Setup-*
-          merge-multiple: true
-          path: build/release-assets/setup
+          name: LCEReborn-Setup-x86_64-pc-windows-msvc
+          path: build/release-assets/setup/windows
+
+      - name: Download Linux x64 installer
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Setup-x86_64-unknown-linux-gnu
+          path: build/release-assets/setup/linux-x64
+
+      - name: Download Linux ARM64 installer
+        uses: actions/download-artifact@v7
+        with:
+          name: LCEReborn-Setup-aarch64-unknown-linux-gnu
+          path: build/release-assets/setup/linux-arm64
 
       - name: Download Linux artifacts
         uses: actions/download-artifact@v7
@@ -408,15 +419,13 @@ jobs:
       - name: Download Switch NROs from this release build
         uses: actions/download-artifact@v7
         with:
-          pattern: LCEReborn*.nro
-          merge-multiple: true
+          name: LCEReborn.nro
           path: build/release-assets/switch
 
       - name: Verify Switch release files
         shell: bash
         run: |
           test -s build/release-assets/switch/LCEReborn.nro
-          test -s build/release-assets/switch/LCEReborn-Full.nro
 
       - name: Stage Wii U release assets
         if: steps.consoles.outputs.wiiu != ''

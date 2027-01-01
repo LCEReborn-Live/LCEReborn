@@ -353,7 +353,7 @@ void UIScene_LaunchMoreOptionsMenu::_init()
                 int mapSizeValue = 0;
                 if (m_initData->mPlayerSettings.mMapSizeOverride.isSet())
                     mapSizeValue = m_initData->mPlayerSettings.mMapSizeOverride.get();
-                m_gameOptionsList.AddNewSlider(label, 0x24, 0, 2, mapSizeValue, false, 7, 3);
+                m_gameOptionsList.AddNewSlider(label, 0x24, 0, 3, mapSizeValue, false, 7, 3);
                 m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_MG01_NATURAL_REGENERATION)), 0x25,
                                                  m_initData->mPlayerSettings.mNaturalRegeneration);
                 m_gameOptionsList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_MG01_SMALL_INVENTORY)), 0x27,

@@ -66,38 +66,47 @@ def publish(root, output):
     gh('release', 'upload', 'game-assets', str(archive), str(checksum), str(descriptor), '--clobber')
 
 
-def restore(lock, cache, destination):
+def restore(lock, cache, destination, base_only=False):
     data = json.loads(lock.read_text(encoding='utf-8'))
-    sha = data['sha256']
-    if data['schema'] != 1 or len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
-        raise ValueError('Invalid game asset lock')
-    if data['url'] != BASE + f'assets-{sha}.zip':
-        raise ValueError('Unexpected game asset URL')
+    layers = [(data, 'assets')]
+    if not base_only:
+        layers.extend((overlay, 'battle-largeplus') for overlay in data.get('overlays', []))
     cache.mkdir(parents=True, exist_ok=True)
-    archive = cache / f'{sha}.zip'
-    if not archive.exists():
-        partial = archive.with_suffix('.part')
-        with urlopen(data['url'], timeout=120) as source, partial.open('wb') as target:
-            shutil.copyfileobj(source, target)
-        partial.replace(archive)
-    if archive.stat().st_size != data['bytes'] or digest(archive) != sha:
-        archive.unlink()
-        raise ValueError('Game asset archive SHA-256/size mismatch')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
         staging = Path(staging)
-        with zipfile.ZipFile(archive) as source:
-            names = set()
-            for entry in source.infolist():
-                path = PurePosixPath(entry.filename)
-                if (path.is_absolute() or '..' in path.parts or not path.parts
-                        or path.parts[0] != 'assets' or '\\' in entry.filename
-                        or ':' in entry.filename or entry.filename.casefold() in names
-                        or (entry.external_attr >> 16) & 0o170000 == 0o120000):
-                    raise ValueError('Unsafe or duplicate game asset path: ' + entry.filename)
-                names.add(entry.filename.casefold())
-            source.extractall(staging)
-        verify(staging / 'assets')
+        for layer, prefix in layers:
+            sha = layer['sha256']
+            if layer['schema'] != 1 or len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
+                raise ValueError('Invalid game asset lock')
+            if layer['url'] != BASE + f'{prefix}-{sha}.zip':
+                raise ValueError('Unexpected game asset URL')
+            archive = cache / f'{sha}.zip'
+            if not archive.exists():
+                partial = archive.with_suffix('.part')
+                with urlopen(layer['url'], timeout=120) as source, partial.open('wb') as target:
+                    shutil.copyfileobj(source, target)
+                partial.replace(archive)
+            if archive.stat().st_size != layer['bytes'] or digest(archive) != sha:
+                archive.unlink()
+                raise ValueError('Game asset archive SHA-256/size mismatch')
+            with zipfile.ZipFile(archive) as source:
+                names = set()
+                for entry in source.infolist():
+                    path = PurePosixPath(entry.filename)
+                    if (path.is_absolute() or '..' in path.parts or not path.parts
+                            or path.parts[0] != 'assets' or '\\' in entry.filename
+                            or ':' in entry.filename or entry.filename.casefold() in names
+                            or (entry.external_attr >> 16) & 0o170000 == 0o120000):
+                        raise ValueError('Unsafe or duplicate game asset path: ' + entry.filename)
+                    if prefix == 'battle-largeplus' and not (
+                            entry.filename == 'assets/.bundle-manifest.json'
+                            or (len(path.parts) == 6 and path.parts[:3] == ('assets', 'WiiU', 'DLC')
+                                and path.parts[-2] == 'Data' and path.name.endswith('Huge_MG01.mcs'))):
+                        raise ValueError('Unexpected map overlay entry: ' + entry.filename)
+                    names.add(entry.filename.casefold())
+                source.extractall(staging)
+            verify(staging / 'assets')
         if destination.exists():
             shutil.rmtree(destination)
         shutil.move(str(staging / 'assets'), destination)
@@ -110,11 +119,12 @@ def main():
     parser.add_argument('--lock', type=Path, default=Path('resources/game-assets.json'))
     parser.add_argument('--cache', type=Path, default=Path('build/asset-cache'))
     parser.add_argument('--output', type=Path, default=Path('build/game-assets'))
+    parser.add_argument('--base-only', action='store_true', help='Restore without map overlays for base publication')
     args = parser.parse_args()
     if args.command == 'publish':
         publish(args.assets, args.output)
     else:
-        restore(args.lock, args.cache, args.assets)
+        restore(args.lock, args.cache, args.assets, args.base_only)
 
 
 if __name__ == '__main__':

@@ -7,5 +7,6 @@ runs:
       with:
         path: build/asset-cache
         key: game-assets-${{ hashFiles('resources/game-assets.json') }}
+        restore-keys: game-assets-
     - shell: bash
       run: python tools/game_assets.py restore

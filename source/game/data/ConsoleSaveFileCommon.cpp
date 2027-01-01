@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <stdint.h>
+#include <zlib.h>
 
 #include "game/core/CConsoleMinecraftApp.hpp"
 #include "game/core/CMinecraftApp.hpp"
@@ -28,6 +29,40 @@ ConsoleSaveFileCommon::ConsoleSaveFileCommon() : mFileHeader()
 ConsoleSaveFileCommon::~ConsoleSaveFileCommon()
 {
     DeleteCriticalSection(&mSaveAccessMutex);
+}
+
+ESavePlatform ConsoleSaveFileCommon::BaseSavePlatform(const void* data, unsigned int size)
+{
+    const unsigned char* bytes = static_cast<const unsigned char*>(data);
+    if (bytes == NULL || size < 8 || bytes[0] || bytes[1] || bytes[2] || bytes[3])
+        return eSavePlatform_WIIU;
+
+    // Inspect the container header, not a guessed size limit: both byte orders can look plausible.
+    unsigned char header[12];
+    z_stream stream = {};
+    stream.next_in = const_cast<unsigned char*>(bytes + 8);
+    stream.avail_in = size - 8;
+    stream.next_out = header;
+    stream.avail_out = sizeof(header);
+    if (inflateInit(&stream) != Z_OK)
+        return eSavePlatform_WIIU;
+    const int result = inflate(&stream, Z_NO_FLUSH);
+    const bool decoded = (result == Z_OK || result == Z_STREAM_END) && stream.total_out == sizeof(header);
+    inflateEnd(&stream);
+    if (!decoded)
+        return eSavePlatform_WIIU;
+
+    const auto readLittle = [](const unsigned char* p) -> uint32_t {
+        return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+    };
+    const uint32_t length = readLittle(bytes + 4);
+    const uint32_t index = readLittle(header);
+    const uint32_t count = readLittle(header + 4);
+    if (length >= sizeof(header) && index >= sizeof(header) && index <= length
+        && count <= (length - index) / 136 // Smallest supported file entry (save version 1).
+        && header[10] >= 1 && header[10] <= 12 && header[11] == 0)
+        return eSavePlatform_PS4;
+    return eSavePlatform_WIIU;
 }
 
 void ConsoleSaveFileCommon::_initSaveFromData(const std::wstring& filename, unsigned int dataSize, void* data,

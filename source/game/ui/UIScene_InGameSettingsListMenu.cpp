@@ -197,7 +197,7 @@ void UIScene_InGameSettingsListMenu::Init()
                       ->GetMapSizeOverrideText(
                           m_playerSettings.mMapSizeOverride.isSet() ? m_playerSettings.mMapSizeOverride.get() : 0);
         m_multiList.AddNewSlider(
-            label, 10, 0, 2, m_playerSettings.mMapSizeOverride.isSet() ? m_playerSettings.mMapSizeOverride.get() : 0,
+            label, 10, 0, 3, m_playerSettings.mMapSizeOverride.isSet() ? m_playerSettings.mMapSizeOverride.get() : 0,
             false, 7, 3);
         m_multiList.AddNewCheckbox(std::wstring(L10N::GetString(IDS_MG01_NATURAL_REGENERATION)), 11,
                                    m_playerSettings.mNaturalRegeneration);

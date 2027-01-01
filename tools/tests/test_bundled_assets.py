@@ -22,6 +22,8 @@ class BundledAssetsTest(unittest.TestCase):
         self.assets = self.root / 'assets'
         for name in ('Common/Media/MediaWiiU.arc', 'Common/Media/MediaOrbis.arc', 'music/song.binka',
                      'WiiU/DLC/Old_Textures/TexturePack.pck', 'WiiU/DLC/Old_Textures/Data/x16Data.pck',
+                     'WiiU/DLC/Battle Map Pack 0/Data/CavernHuge_MG01.mcs',
+                     'WiiU/DLC/Chinese Mythology/Data/ValleyHuge_MG01.mcs',
                      'WiiU/Sound/Minecraft.msscmp', 'custom-villages/outpost/watchtower.nbt'):
             path = self.assets / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -37,7 +39,7 @@ class BundledAssetsTest(unittest.TestCase):
             files.append((str(path), 'resources/ui/' + name))
         source = {'commit': '1' * 40, 'dirty': False, 'repository': 'https://example.test/repo',
                   'date': datetime.datetime(2026, 11, 28, tzinfo=datetime.timezone.utc)}
-        for linux in (False, True):
+        for linux, architecture in ((False, 'x86_64'), (True, 'x86_64'), (True, 'aarch64')):
             programs = (("LCEReborn", "LCERebornLauncher", "LCERebornServer") if linux else
                         ("LCEReborn.exe", "LCERebornLauncher.exe", "LCERebornServer.exe", "LCERebornUpdateHelper.exe"))
             distribution = list(files)
@@ -45,11 +47,12 @@ class BundledAssetsTest(unittest.TestCase):
                 path = self.root / name
                 path.write_bytes(b'package fixture')
                 distribution.append((str(path), name))
-            with self.subTest(linux=linux), \
+            with self.subTest(linux=linux, architecture=architecture), \
                  patch.dict('os.environ', {'LCE_RELEASE_TAG': 'v1.4.2'}), \
                  patch.object(package_pc, 'ROOT', str(self.root)), \
                  patch.object(package_pc, 'OUTPUT_DIR', str(self.root)), \
                  patch.object(package_pc, 'LINUX', linux), \
+                 patch.object(package_pc, 'linux_arch', return_value=architecture), \
                  patch.object(package_pc, 'PROGRAMS', programs), \
                  patch.object(package_pc, 'SYSTEM', 'linux' if linux else 'pc'), \
                  patch.object(package_pc, 'ALLOWED_NAME',
@@ -70,6 +73,7 @@ class BundledAssetsTest(unittest.TestCase):
                         manifest = partial_update.parse(archive.extractfile(prefix + partial_update.LOCAL_MANIFEST).read())
                         self.assertEqual(manifest['version'], 'v1.4.2')
                         self.assertEqual(manifest['platform'], 'linux')
+                        self.assertEqual(manifest['architecture'], 'arm64' if architecture == 'aarch64' else 'x64')
                         self.assertTrue(manifest['files']['LCERebornLauncher']['executable'])
                         for name, fingerprint in manifest['files'].items():
                             data = archive.extractfile(prefix + name).read()
@@ -125,6 +129,8 @@ class BundledAssetsTest(unittest.TestCase):
             self.assertIn('assets/custom-villages/outpost/watchtower.nbt', names)
             self.assertIn('assets/Common/Media/MediaWiiU.arc', names)
             self.assertIn('assets/.bundle-manifest.json', names)
+            self.assertIn('assets/WiiU/DLC/Battle Map Pack 0/Data/CavernHuge_MG01.mcs', names)
+            self.assertIn('assets/WiiU/DLC/Chinese Mythology/Data/ValleyHuge_MG01.mcs', names)
             self.assertFalse(any('1.14 Texture Pack' in name for name in names))
         self.assertEqual({name for _, name in client if name.startswith('assets/')},
                          {name for _, name in server if name.startswith('assets/')})

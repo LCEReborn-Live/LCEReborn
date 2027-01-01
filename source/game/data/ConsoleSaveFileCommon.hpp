@@ -49,6 +49,7 @@ public:
     virtual void AllocInitialQuota(unsigned int size) = 0;
     virtual void ReAlloc(unsigned int size) = 0;
     virtual bool isLocalEndianDifferent(ESavePlatform platform);
+    static ESavePlatform BaseSavePlatform(const void* data, unsigned int size);
     void _initSaveFromData(const std::wstring& filename, unsigned int dataSize, void* data, ESavePlatform platform);
     void _deleteFile(FileEntry* entry);
     void MoveDataBeyond(FileEntry* entry, unsigned int size);

@@ -40,15 +40,11 @@ ConsoleSaveFileOriginal::ConsoleSaveFileOriginal(const std::wstring& filename, v
     if (resetData)
         saveDataSize = 0;
 
-#if LCE_PLATFORM_PC
     if (deleteBaseSaveData)
-        platform = eSavePlatform_WIIU;
-#endif
+        platform = BaseSavePlatform(data, saveDataSize);
     _initSaveFromData(filename, saveDataSize, data, platform);
-#if LCE_PLATFORM_PC
     if (deleteBaseSaveData)
         ConvertToLocalPlatform();
-#endif
     if (deleteBaseSaveData)
         options->deleteBaseSaveData();
 }
@@ -76,12 +72,8 @@ void ConsoleSaveFileOriginal::refreshFromLevelgen()
             VirtualFree(s_saveData, ConsoleSaveFileOriginal::SAVE_DATA_RESERVE, 0x4000);
             s_saveDataSize = 0;
             mFileHeader.Reset();
-#if LCE_PLATFORM_PC
-            _initSaveFromData(mFilename, dataSize, data, eSavePlatform_WIIU);
+            _initSaveFromData(mFilename, dataSize, data, BaseSavePlatform(data, dataSize));
             ConvertToLocalPlatform();
-#else
-            _initSaveFromData(mFilename, dataSize, data, mFileHeader.m_savePlatform);
-#endif
             options->deleteBaseSaveData();
         }
     }

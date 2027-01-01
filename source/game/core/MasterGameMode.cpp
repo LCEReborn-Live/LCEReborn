@@ -122,6 +122,7 @@ const int WALL_DISSOLVE_PASSES = 5;
 const int WALL_DISSOLVE_TICKS_PER_PASS = 15;
 const unsigned int PUMPKIN_SPECTATOR_TEXTURE_PACK_ID = 1029;
 const unsigned int CENTRAL_SPAWN_MAX_PLAYERS = 8;
+const unsigned int LARGE_MAP_MAX_PLAYERS = 8;
 const int ACHIEVEMENT_EXPLOIT_PLAYER_COUNT = 2;
 const int MAX_KICK_VOTES_REQUIRED = 3;
 const int SPAWN_LAYER_REMAINING_BLOCKS = 11;
@@ -646,7 +647,7 @@ void MasterGameMode::ChooseNextGameRules(bool preview)
         unsigned int mapSize;
         if (GetMiniGame()->GetMapSizeOverride() == 0)
         {
-            mapSize = static_cast<unsigned int>(GetPlayerCount(false, false)) > MAX_PLAYERS
+            mapSize = static_cast<unsigned int>(GetPlayerCount(false, false)) > LARGE_MAP_MAX_PLAYERS
                           ? LevelGenerationOptions::eMapSize_Large
                           : LevelGenerationOptions::eMapSize_Medium;
             if (static_cast<unsigned int>(GetPlayerCount(false, false)) <= GetMiniGame()->GetMaxPlayersForSmallMaps())
@@ -2644,7 +2645,8 @@ void MasterGameMode::OnJoin(boost::shared_ptr<ServerPlayer> player)
     {
         const unsigned int networkPlayerCount = CGameNetworkManager::sInstance.GetPlayerCount();
         const unsigned int mapSize = Minecraft::GetInstance()->GetMiniGame()->GetMapSizeOverride();
-        if ((mapSize == LevelGenerationOptions::eMapSize_Medium || mapSize == LevelGenerationOptions::eMapSize_Large)
+        if ((mapSize == LevelGenerationOptions::eMapSize_Medium + 1
+             || mapSize == LevelGenerationOptions::eMapSize_Large + 1)
             && networkPlayerCount > CENTRAL_SPAWN_MAX_PLAYERS)
         {
             MiniGamePlayerSettings settings;

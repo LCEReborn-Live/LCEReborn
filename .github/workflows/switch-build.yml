@@ -120,6 +120,12 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: ./.github/actions/game-assets
 
+      - name: Verify bundled assets and map supplements
+        if: github.event_name != 'pull_request'
+        run: |
+          python3 tools/bundled_assets.py
+          python3 -m unittest discover -s tools/tests -p test_game_assets.py
+
       - name: Build the complete single-file Switch client
         id: full-nro
         if: github.event_name != 'pull_request'

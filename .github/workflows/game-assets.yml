@@ -39,8 +39,10 @@ jobs:
           if [[ -n "$ASSET_REF" ]]; then
             python tools/game_assets.py publish --assets asset-source/assets
           else
-            python tools/game_assets.py restore
+            # Map supplements stay separate; do not flatten them into the base ZIP.
+            python tools/game_assets.py restore --base-only
             python tools/game_assets.py publish
+            cp resources/game-assets.json build/game-assets/game-assets.json
           fi
       - uses: actions/upload-artifact@v7
         with:

@@ -19,6 +19,7 @@ class WiiUPackageTest(unittest.TestCase):
         for name in ('Common/Media/MediaWiiU.arc', 'Common/Media/MediaOrbis.arc',
                      'music/song.binka', 'WiiU/Sound/Minecraft.msscmp',
                      'WiiU/DLC/Old_Textures/TexturePack.pck', 'WiiU/DLC/Old_Textures/Data/x16Data.pck',
+                     'WiiU/DLC/Battle Map Pack 0/Data/CavernHuge_MG01.mcs',
                      'custom-villages/pillager_outpost/watchtower.nbt', '.prepared.json'):
             path = self.assets / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -50,6 +51,7 @@ class WiiUPackageTest(unittest.TestCase):
         self.assertIn('custom-villages/pillager_outpost/watchtower.nbt', files)
         self.assertIn('WiiU/DLC/Old_Textures/TexturePack.pck', files)
         self.assertIn('WiiU/DLC/Old_Textures/Data/x16Data.pck', files)
+        self.assertIn('WiiU/DLC/Battle Map Pack 0/Data/CavernHuge_MG01.mcs', files)
 
     def test_corrupted_prepared_content_fails_before_packaging(self):
         (self.assets / 'Common/Media/MediaWiiU.arc').write_bytes(b'wrong')
@@ -58,7 +60,12 @@ class WiiUPackageTest(unittest.TestCase):
                 package.prepared_content()
 
     def test_code_only_wuhb_includes_both_old_textures_files(self):
-        bundle = package.build_bundle(str(self.rpx), None, {})
+        for name in ('shield_base_1_14.png', 'shield_icon.png'):
+            path = self.root / 'resources/pc/experimental' / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'shield fixture')
+        with patch.object(package, 'ROOT', str(self.root)):
+            bundle = package.build_bundle(str(self.rpx), None, {})
         files = {}
 
         def collect(folder, prefix=''):
@@ -75,7 +82,7 @@ class WiiUPackageTest(unittest.TestCase):
         with output.open('rb') as handle:
             for name in ('TexturePack.pck', 'Data/x16Data.pck'):
                 entry = files['content/packs/Old_Textures/' + name]
-                source = Path(package.ROOT, 'assets', 'WiiU', 'DLC', 'Old_Textures', name)
+                source = self.assets / 'WiiU/DLC/Old_Textures' / name
                 handle.seek(wuhb.FILE_PARTITION_OFFSET + entry.data_offset)
                 self.assertEqual(handle.read(entry.size), source.read_bytes())
 

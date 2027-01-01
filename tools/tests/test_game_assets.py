@@ -9,6 +9,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bundled_assets
 import game_assets
+import partial_update
 
 
 class AssetRestoreTests(unittest.TestCase):
@@ -67,6 +68,89 @@ class AssetRestoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 game_assets.restore(lock, cache, root / 'assets')
             self.assertFalse((root / 'escape').exists())
+
+    def overlay(self, root, lock, cache, extra=None):
+        source = root / 'source'
+        name = 'WiiU/DLC/Battle Map Pack 0/Data/CavernHuge_MG01.mcs'
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'largeplus map')
+        bundled_assets.write_manifest(source)
+        archive = cache / 'overlay.zip'
+        with zipfile.ZipFile(archive, 'w') as target:
+            target.write(path, 'assets/' + name)
+            target.write(source / bundled_assets.MANIFEST, 'assets/' + bundled_assets.MANIFEST)
+            if extra:
+                target.writestr(extra, b'unexpected')
+        sha = game_assets.digest(archive)
+        pinned = cache / (sha + '.zip')
+        archive.rename(pinned)
+        data = json.loads(lock.read_text())
+        data['overlays'] = [{'schema': 1, 'sha256': sha, 'bytes': pinned.stat().st_size,
+                             'url': game_assets.BASE + 'battle-largeplus-' + sha + '.zip'}]
+        lock.write_text(json.dumps(data))
+        return name, pinned
+
+    def test_overlay_adds_maps_and_updates_manifest_without_network(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            lock, cache, _ = self.fixture(root)
+            name, _ = self.overlay(root, lock, cache)
+            destination = root / 'assets'
+            game_assets.restore(lock, cache, destination)
+            bundled_assets.verify(destination)
+            self.assertEqual((destination / name).read_bytes(), b'largeplus map')
+            self.assertEqual((destination / 'music/a').read_bytes(), b'content')
+
+    def test_base_publication_excludes_overlay(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            lock, cache, _ = self.fixture(root)
+            name, _ = self.overlay(root, lock, cache)
+            destination = root / 'assets'
+            game_assets.restore(lock, cache, destination, base_only=True)
+            bundled_assets.verify(destination)
+            self.assertFalse((destination / name).exists())
+
+    def test_linux_partial_updates_exclude_unchanged_base_assets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            lock, cache, _ = self.fixture(root)
+
+            def entries():
+                return [(name, b'binary') for name in sorted(partial_update.LINUX_REQUIRED)] + [
+                    ('assets/' + path.relative_to(root / 'source').as_posix(), path.read_bytes())
+                    for path in (root / 'source').rglob('*') if path.is_file()]
+
+            old = entries()
+            name, _ = self.overlay(root, lock, cache)
+            for architecture in ('x64', 'arm64'):
+                with self.subTest(architecture=architecture):
+                    def manifest(files, version):
+                        return partial_update.parse(partial_update.from_entries(
+                            files, version, version, 'linux', architecture,
+                            executables=partial_update.LINUX_REQUIRED))
+                    plan = partial_update.delta(manifest(old, 'old'), manifest(entries(), 'new'))
+                    self.assertEqual(plan['add'], ['assets/' + name])
+                    self.assertEqual(plan['replace'], ['assets/' + bundled_assets.MANIFEST])
+                    self.assertEqual(plan['remove'], [])
+                    self.assertTrue(partial_update.compatible(plan, 'linux'))
+
+    def test_bad_overlay_leaves_existing_assets_untouched(self):
+        for extra in ('assets/../../escape', 'assets/LCEReborn.exe', None):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                lock, cache, _ = self.fixture(root)
+                _, archive = self.overlay(root, lock, cache, extra)
+                if extra is None:
+                    archive.write_bytes(b'corrupt')
+                destination = root / 'assets'
+                destination.mkdir()
+                (destination / 'keep').write_bytes(b'old')
+                with self.assertRaises(ValueError):
+                    game_assets.restore(lock, cache, destination)
+                self.assertEqual((destination / 'keep').read_bytes(), b'old')
+                self.assertFalse((root / 'escape').exists())
 
 
 if __name__ == '__main__':

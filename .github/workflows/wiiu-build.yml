@@ -46,6 +46,7 @@ jobs:
       - name: Verify bundled game assets and Wii U packaging
         run: |
           python3 tools/bundled_assets.py
+          python3 -m unittest discover -s tools/tests -p test_game_assets.py
           python3 -m unittest discover -s tools/tests -p test_wiiu_package.py
           python3 tools/tests/run_wiiu_dlc_test.py
           g++ -std=c++14 -I source tools/tests/http_response_test.cpp -o /tmp/lce-http-test

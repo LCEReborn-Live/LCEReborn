@@ -62,6 +62,12 @@ For a dedicated world or mini-game lobby, use the separate **Windows or Linux se
 
 Choose **Max players: 8 / 16** under **More Options** when creating a mini-game, or set `minigame-max-players=16` on a dedicated server. Use matching updated clients and check the selected release's notes. The HUD shows up to eight player icons; colours repeat after eight, and some maps share spawn points.
 
+Battle's **Map size** setting offers **Auto / Small / Large / Large+**. Auto requests Large+ above eight players. Large+ requires a matching variant in your locally supplied map packs; when absent, the game falls back to Large, then Small. This repository does not include the map assets.
+
+![Added Battle map size option: Large+](docs/assets/battle-largeplus.png)
+
+The 21 Large+ variants are available as a separate [map ZIP](https://github.com/LCEReborn-Live/LCEReborn/releases/download/game-assets/battle-largeplus.zip). Release builds apply this pinned supplement over the unchanged base assets; compatible Windows and Linux x64/ARM64 partial updates deliver the added maps without downloading the base archive again. Switch full NRO and Wii U complete WUHB builds embed the maps; standalone builds use external content. The macOS build workflow restores the same supplement, but has no release packaging or automatic update workflow.
+
 On PC, Live tries direct TCP, then ICE/STUN peer-to-peer, then relay. [Networking guide](docs/p2p-build.md)
 
 </details>
@@ -123,6 +129,12 @@ Game assets are restored and verified separately for source builds; full player 
 <summary><strong>Сессии на 16 игроков и подключение</strong></summary>
 
 Выберите **Max players: 8 / 16** в **More Options** при создании мини-игры или задайте `minigame-max-players=16` на выделенном сервере. Нужны совместимые обновлённые клиенты; проверьте заметки выбранного релиза. Интерфейс показывает до восьми значков игроков, цвета повторяются после восьмого, а некоторые карты используют общие точки появления.
+
+В Battle настройка **размера карты** предлагает **Auto / Small / Large / Large+**. Auto запрашивает Large+ при числе игроков больше восьми. Нужен соответствующий вариант карты в ваших локальных наборах; если его нет, игра выбирает Large, затем Small. Репозиторий не содержит файлов карт.
+
+![Добавлен размер карты Battle: Large+](docs/assets/battle-largeplus.png)
+
+21 вариант Large+ доступен отдельным [ZIP с картами](https://github.com/LCEReborn-Live/LCEReborn/releases/download/game-assets/battle-largeplus.zip). При сборке релиза дополнение накладывается на неизменённые базовые ассеты; совместимые частичные обновления Windows и Linux x64/ARM64 доставляют новые карты без повторной загрузки базового архива. Полные сборки Switch NRO и Wii U WUHB включают карты внутрь; отдельные клиенты используют внешние ассеты. Сборка macOS восстанавливает то же дополнение, но упаковка релизов и автоматическое обновление для неё пока не настроены.
 
 На ПК Live пробует прямое TCP-подключение, затем P2P через ICE/STUN и подключение через ретранслятор. [Сеть на ПК](docs/p2p-build.md)
 

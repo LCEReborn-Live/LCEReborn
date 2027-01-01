@@ -2834,6 +2834,8 @@ std::wstring MiniGameDef::GetMapSizeOverrideText(int value) const
         return L10N::GetString(IDS_MG01_MAP_SIZE_SMALL);
     if (value == 2)
         return L10N::GetString(IDS_MG01_MAP_SIZE_LARGE);
+    if (value == 3)
+        return std::wstring(L10N::GetString(IDS_MG01_MAP_SIZE_LARGE)) + L"+";
     return L"";
 }
 

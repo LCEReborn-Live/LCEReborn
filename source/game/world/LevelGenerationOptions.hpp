@@ -30,8 +30,8 @@ public:
     enum EMapSize
     {
         eMapSize_Small,
-        eMapSize_Medium,
-        eMapSize_Large
+        eMapSize_Medium, // Battle: Large
+        eMapSize_Large // Battle: Large+
     };
 
     typedef boost::unordered_map<std::wstring, ConsoleSchematicFile*> SchematicFileMap;

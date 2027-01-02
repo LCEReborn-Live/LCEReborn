@@ -2705,7 +2705,12 @@ bool LevelRenderer::getGlobalChunkFlag(int x, int y, int z, Level* level, unsign
 
 unsigned int LevelRenderer::updateDirtyChunks(unsigned int* count)
 {
+#if LCE_PLATFORM_SWITCH
+    static thread_local std::vector<Chunk*> emptyChunks;
+    emptyChunks.clear();
+#else
     std::vector<Chunk*> emptyChunks;
+#endif
 
     ClipChunk* nearest = 0;
     int nearestDistance = 0x7fffffff;

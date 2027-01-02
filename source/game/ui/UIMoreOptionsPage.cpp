@@ -27,7 +27,7 @@ void UIMoreOptionsPage::Build(UIScene_CustomMenu& menu)
                      L"The Minigames lobby and any minigame map that would use the default textures use the Old "
                      L"Textures (Programmer Art) pack instead. Maps that come with their own texture pack are not "
                      L"changed. Takes effect the next time a minigame or the lobby loads.");
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     menu.AddCheckbox(eItem_Fullscreen, L"Fullscreen", PcWindowIsFullscreen(),
                      L"Fills the whole screen with the game. Turn it off to play in a window you can move and resize. "
                      L"F11 switches between the two at any time.");
@@ -90,7 +90,7 @@ void UIMoreOptionsPage::OnToggle(UIScene_CustomMenu&, int id, bool checked)
 {
     switch (id)
     {
-#if LCE_PLATFORM_PC
+#if LCE_PLATFORM_PC && !LCE_PLATFORM_SWITCH
     case eItem_Fullscreen:
         PcWindowSetFullscreen(checked);
         break;

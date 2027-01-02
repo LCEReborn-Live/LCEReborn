@@ -133,6 +133,15 @@ bool PcWindowCreate(int width, int height)
         return false;
     }
 
+#if LCE_PLATFORM_SWITCH
+    const SDL_DisplayMode* displayMode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    if (displayMode != NULL && displayMode->w > 0 && displayMode->h > 0)
+    {
+        width = displayMode->w;
+        height = displayMode->h;
+    }
+#endif
+
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
